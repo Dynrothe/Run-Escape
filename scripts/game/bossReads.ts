@@ -1427,6 +1427,9 @@ function handOnWay(sim: Sim, x: number, y: number, seconds: number): boolean {
 
 // Tiles kept clear of a strip's or a blast's edge, and how far ahead (s) a spoke's landing is read
 const FLOOR_CLEAR = 0.45;
+// and the more kept from the Guardian's beam while it's over the floor (it stays a second: a
+// person keeps well off it, not a hair from it)
+const BEAM_KEEP = 1;
 // How near the boss's middle an anchor's bind is tried from, inside its reach
 const ANCHOR_STAND = 0.6;
 // The ring kept from the boss, between his blows, for the crossbows to reach and his spokes
@@ -1464,6 +1467,7 @@ function ocellusDanger(
     y: number,
     margin: number,
     hands = true,
+    focusing = true,
 ): boolean {
     const radius = sim.player.radius;
     if (!floorHolds(sim, x, y)) {
@@ -1485,10 +1489,11 @@ function ocellusDanger(
         }
     }
     // The Guardian focusing on you (its Hyper Beam): off its line as it follows, so it locks
-    // where you can step from, or behind a pillar that stops it
-    const focus = sim.hazardActor?.focus;
-    if (focus) {
-        const actor = sim.hazardActor!;
+    // where you can step from; and fired, its whole line till it's gone (it sweeps out along it,
+    // through everything)
+    const actor = sim.hazardActor;
+    const focus = actor?.focus;
+    if (actor && focus && focusing) {
         const beam = focus.attack.beam!;
         const along = (x - actor.x) * focus.dirX + (y - actor.y) * focus.dirY;
         const side = Math.abs((x - actor.x) * -focus.dirY + (y - actor.y) * focus.dirX);
@@ -1498,6 +1503,17 @@ function ocellusDanger(
             side < beam.width / 2 + radius + margin
         ) {
             return true;
+        }
+    }
+    const fired = actor?.beam;
+    if (actor && fired) {
+        const beam = fired.attack.beam!;
+        if (sim.beamStretch(beam, sim.tick - fired.firedTick)) {
+            const along = (x - actor.x) * fired.dirX + (y - actor.y) * fired.dirY;
+            const side = Math.abs((x - actor.x) * -fired.dirY + (y - actor.y) * fired.dirX);
+            if (along > beam.from - radius && side < beam.width / 2 + radius + margin + BEAM_KEEP) {
+                return true;
+            }
         }
     }
     const windup = boss.bossState?.windup;
@@ -1611,15 +1627,30 @@ function walkHolds(sim: Sim, x: number, y: number): boolean {
 function lineDodge(sim: Sim, boss: Enemy): Point | undefined {
     const player = sim.player;
     let line: { x: number; y: number; dirX: number; dirY: number; key: number } | undefined;
-    const focus = sim.hazardActor?.focus;
-    if (focus) {
-        const actor = sim.hazardActor!;
+    const actor = sim.hazardActor;
+    // Its beam, following, held, or fired and still over the floor (the same line: the side
+    // chosen as it followed kept)
+    const fired = beamLive(sim) ? actor?.beam : undefined;
+    const focus = actor?.focus ?? fired;
+    if (actor?.focus) {
         line = {
             x: actor.x,
             y: actor.y,
-            dirX: focus.dirX,
-            dirY: focus.dirY,
-            key: -focus.startTick,
+            dirX: actor.focus.dirX,
+            dirY: actor.focus.dirY,
+            key: -actor.focus.startTick,
+        };
+    } else if (actor && fired) {
+        line = {
+            x: actor.x,
+            y: actor.y,
+            dirX: fired.dirX,
+            dirY: fired.dirY,
+            // its focus's key (lineDodge keeps the side it took then)
+            key: -(
+                fired.firedTick -
+                Math.round((fired.attack.beam!.lock + fired.attack.beam!.hold) * TICKS_PER_SECOND)
+            ),
         };
     }
     for (const hazard of sim.hazards) {
@@ -1673,7 +1704,12 @@ function lineDodge(sim: Sim, boss: Enemy): Point | undefined {
         dodging = { key: line.key, sign };
     }
     const half = focus ? focus.attack.beam!.width / 2 : 0.8;
-    const clearOf = Math.abs(off) > half + player.radius + 0.15;
+    // Off the beam by a margin: it's over the floor a while after it fires
+    const margin = focus ? 0.35 : 0.15;
+    const clearOf = Math.abs(off) > half + player.radius + margin;
+    if (fired && clearOf) {
+        return { x: 0, y: 0 };
+    }
     if (room(dodging.sign, 0.6) > 0) {
         return { x: nx * dodging.sign, y: ny * dodging.sign };
     }
@@ -1686,6 +1722,88 @@ function lineDodge(sim: Sim, boss: Enemy): Point | undefined {
 }
 // The line being dodged, and to which side (lineDodge)
 let dodging: { key: number; sign: number } | undefined;
+
+// Whether the Guardian's beam, fired, is still over the floor (its sweep)
+function beamLive(sim: Sim): boolean {
+    const fired = sim.hazardActor?.beam;
+    return (
+        fired !== undefined &&
+        sim.beamStretch(fired.attack.beam!, sim.tick - fired.firedTick) !== undefined
+    );
+}
+
+// How long (s) before the Guardian's beam locks the bot means to be on its way to him, and how
+// near him (tiles, from his edge) it stands
+const LINE_UP_SETTLE = 0.15;
+const LINE_UP_CLEAR = 1;
+
+// The Guardian following you with its beam, its lock still to come: onto its way to him (between
+// it and him, or past him), the nearest spot there that's clear, so the line it locks on runs
+// through him; then off it sideways as it holds (lineDodge): the beam goes through him, not you.
+// Undefined if he can't be put in it from here in time
+function lineUpHim(sim: Sim, boss: Enemy): Point | undefined {
+    const actor = sim.hazardActor;
+    const focus = actor?.focus;
+    const beam = focus?.attack.beam;
+    if (!actor || !focus || !beam?.boss || boss.dead || sim.isStunned(boss)) {
+        return undefined;
+    }
+    const left = (focus.lockTick - sim.tick) / TICKS_PER_SECOND - LINE_UP_SETTLE;
+    const dx = boss.x - actor.x;
+    const dy = boss.y - actor.y;
+    const away = Math.hypot(dx, dy);
+    if (left <= 0 || away < beam.from + boss.radius) {
+        return undefined;
+    }
+    const player = sim.player;
+    const ux = dx / away;
+    const uy = dy / away;
+    // Already on it (its middle within a little): stay
+    const along = (player.x - actor.x) * ux + (player.y - actor.y) * uy;
+    const side = Math.abs((player.x - actor.x) * -uy + (player.y - actor.y) * ux);
+    let best: { x: number; y: number; far: number } | undefined;
+    for (let d = beam.from + 1; d <= away + 6; d += 0.5) {
+        if (Math.abs(d - away) < boss.radius + player.radius + LINE_UP_CLEAR) {
+            continue;
+        }
+        const x = actor.x + ux * d;
+        const y = actor.y + uy * d;
+        const far = Math.hypot(x - player.x, y - player.y);
+        if (far / WALK_PACE > left || (best && far >= best.far)) {
+            continue;
+        }
+        if (ocellusDanger(sim, boss, x, y, FLOOR_CLEAR, true, false) || !walkHolds(sim, x, y)) {
+            continue;
+        }
+        best = { x, y, far };
+    }
+    if (!best) {
+        return undefined;
+    }
+    if (side < 0.2 && along > beam.from) {
+        return ocellusDanger(sim, boss, player.x, player.y, FLOOR_CLEAR, true, false)
+            ? undefined
+            : { x: 0, y: 0 };
+    }
+    // Not through anything else coming (his earth's circle, his water's line): that first
+    const step = { x: (best.x - player.x) / best.far, y: (best.y - player.y) / best.far };
+    const ahead = Math.min(best.far, 0.8);
+    if (
+        ocellusDanger(sim, boss, player.x, player.y, FLOOR_CLEAR, true, false) ||
+        ocellusDanger(
+            sim,
+            boss,
+            player.x + step.x * ahead,
+            player.y + step.y * ahead,
+            FLOOR_CLEAR,
+            true,
+            false,
+        )
+    ) {
+        return undefined;
+    }
+    return step;
+}
 
 // Ocellus's Unleash takes the quadrant you stand on as it begins (BossAttackDef.unleash), so
 // while he may still cast one a person stands where they'd least mind losing: a quadrant whose
@@ -2112,10 +2230,16 @@ export function anchorFightMove(sim: Sim, boss: Enemy, gates = true): Point | un
     if (blade) {
         return blade;
     }
+    // The Guardian following you: put him in its way, if he can be in time
+    const lineUp = lineUpHim(sim, boss);
+    if (lineUp) {
+        return lineUp;
+    }
     // On a line that's about to land (the Guardian's beam focusing or held, his spokes): off it
     // first, onto floor that holds, rather than down it to get off a tile that's going
     const lined =
         sim.hazardActor?.focus !== undefined ||
+        beamLive(sim) ||
         sim.hazards.some((h) => h.strip && h.endTick !== -1 && h.landTick >= sim.tick);
     if (lined && ocellusDanger(sim, boss, player.x, player.y, FLOOR_CLEAR)) {
         const side = lineDodge(sim, boss);

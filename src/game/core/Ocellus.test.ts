@@ -169,14 +169,14 @@ describe("the map", () => {
         // The Archive's: its centre, each quadrant (two slices and its aprons) and straight
         expect(groups.get("a_centre")).toHaveLength(25);
         for (const name of ["ne", "nw", "se", "sw"]) {
-            // Its two slices, but its two pillars
-            expect(groups.get(`a_slice_${name}`)).toHaveLength(85);
+            // Its two slices, whole (no pillars on them now: design 16.10)
+            expect(groups.get(`a_slice_${name}`)).toHaveLength(87);
             expect(groups.get(`a_quadrant_${name}`)!.length).toBeGreaterThan(90);
         }
         for (const name of ["n", "e", "s", "w"]) {
             expect(groups.get(`a_straight_${name}`)).toHaveLength(30);
         }
-        expect(groups.get("a_pillars")).toHaveLength(8);
+        expect(groups.get("a_pillars")).toBeUndefined();
         // Each place, all its tiles, none in two
         const places = ["archive", "rift", "vault"].map((p) => groups.get(p)!);
         expect(places.every((tiles) => tiles.length > 0)).toBe(true);
@@ -217,7 +217,7 @@ describe("the Archivist", () => {
         });
     });
 
-    test("fires left and right in turn at Ocellus, standing on the Archive's centre", () => {
+    test("fires left and right in turn at Ocellus, standing off the Archive's centre", () => {
         const sim = createSim();
         expect(sim.weapons.map((w) => [w.def.id, w.level])).toEqual([[ASCENSION_CROSSBOWS_ID, 5]]);
         const seqs: number[] = [];
@@ -234,8 +234,9 @@ describe("the Archivist", () => {
         expect(seqs).toEqual([fireLeft, fireRight, fireLeft, fireRight]);
         const boss = sim.enemies.find((e) => e.def.id === OCELLUS_ID)!;
         expect(boss.hp).toBeLessThan(boss.maxHp);
-        // He keeps to the Archive's centre
-        expect(Math.hypot(boss.x - A.x, boss.y - A.y)).toBeLessThan(1);
+        // Off the Archive's centre (the Guardian's), between it and you
+        const off = ocellus().boss!.intro!.offMiddle!;
+        expect(Math.hypot(boss.x - A.x, boss.y - (A.y - off))).toBeLessThan(1);
         run(sim, 1);
     });
 });
@@ -325,11 +326,14 @@ describe("Ocellus, phase 1", () => {
         expect(ocellus().hp).toBe(OCELLUS_HITPOINTS);
     });
 
-    test("the Hooded Figure becomes him on the Heart; the bridge falls behind you, for good", () => {
+    test("the Hooded Figure becomes him off the Guardian's centre; the bridge falls behind you, for good", () => {
         const sim = createSim();
         run(sim, 1);
         const boss = sim.enemies.find((e) => e.def.id === OCELLUS_ID)!;
-        expect(Math.hypot(boss.x - A.x, boss.y - A.y)).toBeLessThan(0.01);
+        // South of the centre, between it and you, off the Guardian's
+        const off = ocellus().boss!.intro!.offMiddle!;
+        expect(off).toBeGreaterThanOrEqual(ocellus().boss!.hazardActor!.keepsOff!);
+        expect(Math.hypot(boss.x - A.x, boss.y - (A.y - off))).toBeLessThan(0.01);
         expect(boss.attackSeq).toBe(ocellus().boss!.intro!.seq);
         // Held on the platform, south of him, turned to him
         expect(sim.player.y).toBeCloseTo(A.y - OCELLUS_START_DISTANCE, 5);
@@ -356,7 +360,7 @@ describe("Ocellus, phase 1", () => {
         ] as const) {
             const sim = createSim();
             const boss = startFight(sim);
-            const spot = fromA(6, -Math.PI / 2);
+            const spot = fromA(8, -Math.PI / 4);
             place(sim, spot.x, spot.y);
             use(sim, boss, "Earth");
             const stood = react === Infinity ? earth.windup + 0.2 : react;
@@ -437,8 +441,11 @@ describe("Ocellus, phase 1", () => {
         }
     });
 
-    test("the Rending Charge: from the Heart down the rose's spokes; between them is safe", () => {
+    test("the Rending Charge: from where he stands, spokes across the room; between them is safe", () => {
         const charge = attackNamed("Rending Charge");
+        // Never back to the middle: the Guardian's
+        expect(charge.toMiddle).toBeUndefined();
+        expect(ocellus().boss!.leash!.jump).toBeUndefined();
         // From a spoke's middle off it sideways, after a reaction
         const clear = (charge.ground!.radius + 0.35) / 4;
         expect(charge.windup - clear).toBeGreaterThanOrEqual(REACT);
@@ -450,30 +457,43 @@ describe("Ocellus, phase 1", () => {
         ] as const) {
             const sim = createSim();
             const boss = startFight(sim);
-            // He steps off the Heart first, to come back to it for the charge
-            boss.x = boss.prevX = A.x;
-            boss.y = boss.prevY = A.y + 10;
-            const spot = fromA(6, angle);
-            place(sim, spot.x, spot.y);
+            // Round the rim, south-west
+            const at = fromA(10, (-3 * Math.PI) / 4);
+            boss.x = boss.prevX = at.x;
+            boss.y = boss.prevY = at.y;
+            place(sim, at.x + Math.cos(angle) * 6, at.y + Math.sin(angle) * 6);
             use(sim, boss, "Rending Charge");
             const windup = boss.bossState!.windup!;
             const seconds = (windup.landTick - sim.tick) / TICKS_PER_SECOND + 0.1;
-            // Four strips out from the Heart, shown from the start, east, north, west, south
-            expect(sim.hazards.map((h) => [h.x, h.y])).toEqual(Array(4).fill([A.x, A.y]));
+            // His own warning, no step anywhere first
+            expect(seconds).toBeCloseTo(charge.windup + 0.1, 1);
+            // Four strips out from him, shown from the start, east, north, west, south
+            expect(sim.hazards.map((h) => [h.x, h.y])).toEqual(Array(4).fill([at.x, at.y]));
             expect(
                 sim.hazards.map((h) => Math.round(Math.atan2(h.strip!.dirY, h.strip!.dirX) * 100)),
             ).toEqual([0, 157, 314, -157]);
+            // East and north across the room to the floor's edge, past the centre's side; west
+            // and south off the rim behind him, short
+            const [east, north, west, south] = sim.hazards.map((h) => h.strip!.length);
+            expect(east).toBeGreaterThan(15);
+            expect(north).toBeGreaterThan(15);
+            expect(west).toBeLessThan(6);
+            expect(south).toBeLessThan(6);
             const stood = react === Infinity ? seconds : react;
             let got = hitBy(sim, stood);
             got = hitBy(sim, seconds - Math.min(stood, seconds), 0, 1) || got;
             expect([angle, react, got]).toEqual([angle, react, hit]);
-            expect(Math.hypot(boss.x - A.x, boss.y - A.y)).toBeLessThan(0.01);
+            // Where he stood
+            expect(Math.hypot(boss.x - at.x, boss.y - at.y)).toBeLessThan(0.01);
         }
     });
 
     test("its spokes crack the tiles on them, and drop the ones they cracked before", () => {
         const sim = createSim();
         const boss = startFight(sim);
+        // West of the centre, his east spoke across it
+        boss.x = boss.prevX = A.x - 6;
+        boss.y = boss.prevY = A.y;
         place(sim, A.x + 6, A.y + 6);
         const floor = sim.floor!;
         // The ring of our tiles round the centre, in from the east straight
@@ -521,8 +541,7 @@ describe("Ocellus, phase 1", () => {
         ] as const) {
             const sim = createSim();
             const boss = startFight(sim);
-            const spot = fromA(6, angle);
-            place(sim, spot.x, spot.y);
+            place(sim, boss.x + Math.cos(angle) * 6, boss.y + Math.sin(angle) * 6);
             use(sim, boss, "Rending Charge");
             run(sim, 1.4);
             expect([angle, sim.isExposed(boss)]).toEqual([angle, open]);
@@ -540,9 +559,8 @@ describe("Ocellus, phase 1", () => {
         expect(attackNamed("Rending Charge").whileHp).toEqual({ above: 0.85 });
         const sim = createSim();
         const boss = startFight(sim);
-        // Between a straight spoke and a diagonal, three tiles out: clear of both
-        const spot = fromA(3.2, Math.PI / 8);
-        place(sim, spot.x, spot.y);
+        // Between a straight spoke and a diagonal, three tiles out from him: clear of both
+        place(sim, boss.x + Math.cos(Math.PI / 8) * 3.2, boss.y + Math.sin(Math.PI / 8) * 3.2);
         use(sim, boss, "Rending Charges");
         expect(sim.hazards).toHaveLength(8);
         const lands = [...new Set(sim.hazards.map((h) => h.landTick))];
@@ -645,8 +663,7 @@ describe("the Anchor", () => {
         ] as const) {
             const sim = createSim();
             const boss = startFight(sim);
-            const spot = fromA(distance, -Math.PI / 2);
-            place(sim, spot.x, spot.y);
+            place(sim, boss.x, boss.y - distance);
             sim.useAbility();
             expect([distance, sim.isStunned(boss), sim.isExposed(boss)]).toEqual([
                 distance,
@@ -664,8 +681,8 @@ describe("the Anchor", () => {
     test("spent, he's bound from 5; and not stunned again for 8 s, only his guard dropped", () => {
         const sim = createSim();
         const boss = startFight(sim);
-        const spot = fromA(4.8, -Math.PI / 2 + 0.4);
-        place(sim, spot.x, spot.y);
+        const way = -Math.PI / 2 + 0.4;
+        place(sim, boss.x + Math.cos(way) * 4.8, boss.y + Math.sin(way) * 4.8);
         use(sim, boss, "Rending Charge");
         run(sim, 1.35);
         expect(sim.isExposed(boss)).toBe(true);
@@ -877,12 +894,14 @@ describe("Ocellus, phase 2", () => {
         expect(boss.attackSeq).toBe(ocellus().boss!.phases!.phases[1].threshold!.seq);
         const stood = blade(sim)!;
         expect([stood.x, stood.y]).toEqual([A.x, A.y]);
-        // Off the pinned Guardian it's in (5 across)
+        // Off the pinned Guardian it's in: its centre's its own
         expect(Math.hypot(boss.x - A.x, boss.y - A.y)).toBeCloseTo(
             ocellus().boss!.phases!.phases[1].standsBeside!,
             5,
         );
-        expect(ocellus().boss!.phases!.phases[1].standsBeside!).toBeGreaterThan(2.5 + boss.radius);
+        expect(ocellus().boss!.phases!.phases[1].standsBeside!).toBeGreaterThanOrEqual(
+            ocellus().boss!.hazardActor!.keepsOff!,
+        );
         // Its hand's there from the threshold's end, not before
         expect(sim.hands).toHaveLength(1);
         expect(sim.hands[0].startTick).toBe(boss.bossState!.phase!.pauseEnd);
@@ -999,9 +1018,9 @@ describe("Ocellus, phase 2", () => {
             const boss = startFight(sim);
             toPhase(sim, boss, 2);
             hidehands(sim);
-            // South-east of the Blade: south of it, the Archive's pillars stand in the bolts' way
-            // (and nearer the east, one in the sidestep's)
-            const spot = fromA(4, -Math.PI / 3);
+            // South-east of the Blade, him south of it: the twin's off north-east, the Blade out
+            // of the bolts' way
+            const spot = fromA(5, -Math.PI / 3);
             place(sim, spot.x, spot.y);
             use(sim, boss, "Rift Volley");
             const rift = sim.portals.find((p) => p.kind === "rift")!;
@@ -1102,7 +1121,7 @@ describe("Ocellus, phase 2", () => {
         expect(stood.hp).toBe(stood.maxHp);
     });
 
-    test("full, it throws him off: stunned 4 s, his guard down, 6% of his hitpoints", () => {
+    test("full, it lashes out at him where he stands: stunned 4 s, his guard down, 6% of his hitpoints", () => {
         const sim = createSim();
         const boss = startFight(sim);
         toPhase(sim, boss, 2);
@@ -1122,9 +1141,22 @@ describe("Ocellus, phase 2", () => {
         expect(hp - boss.hp).toBeLessThan(share * 1.16);
         expect(sim.isStunned(boss)).toBe(true);
         expect(sim.isExposed(boss)).toBe(true);
-        // Thrown off it, east, the way he came from
+        // Its discharge laid from it out to him, east, and the root fire on him
+        const lash = stood.def.charge!.lash!;
+        const laid = sim.effects.filter((e) => e.spotAnim === lash.spotAnim && e.enemyUid === 0);
+        expect(laid.length).toBeGreaterThanOrEqual(6);
+        for (const e of laid) {
+            expect(Math.abs(e.y - A.y)).toBeLessThan(0.01);
+            expect(e.x).toBeGreaterThan(A.x);
+            expect(e.x).toBeLessThan(A.x + 10);
+        }
+        expect(
+            sim.effects.some((e) => e.spotAnim === lash.hitSpotAnim && e.enemyUid === boss.uid),
+        ).toBe(true);
+        // Not brought to it, nor thrown: where he stood
         run(sim, 1);
-        expect(boss.x - A.x).toBeGreaterThan(stood.radius + boss.radius + 2.5);
+        expect(boss.flung).toBeUndefined();
+        expect([boss.x, boss.y]).toEqual([A.x + 10, A.y]);
         run(sim, 3.1);
         expect(sim.isStunned(boss)).toBe(false);
     });
@@ -1682,8 +1714,7 @@ describe("the islands' artefacts", () => {
             if (taken) {
                 takeArtefact(sim, "chainlinks");
             }
-            const spot = fromA(5.6, -Math.PI / 2);
-            place(sim, spot.x, spot.y);
+            place(sim, boss.x, boss.y - 5.6);
             sim.useAbility();
             expect([taken, sim.isStunned(boss)]).toEqual([taken, taken]);
             if (taken) {
@@ -2455,14 +2486,6 @@ function wake(sim: Sim): NonNullable<Sim["hazardActor"]> {
 function guardianDoes(sim: Sim, name: string): void {
     expect(sim["hazardActorAttack"](name)).toBe(true);
 }
-// The Archive's pillars' middles (world tiles)
-function archivePillars(sim: Sim): { x: number; y: number }[] {
-    const floor = sim.floor!;
-    return [...floor.layout.groups.get("a_pillars")!].map((i) => {
-        const tile = floor.tileOf(i);
-        return { x: tile.x + 0.5, y: tile.y + 0.5 };
-    });
-}
 // The Archive's floor there for good (not a pillar), and what of it the centre reaches (4-way)
 function archiveHeld(sim: Sim): { present: Set<number>; reached: Set<number> } {
     const floor = sim.floor!;
@@ -2540,6 +2563,7 @@ describe("the Archive Guardian", () => {
         expect([def.lock, def.hold, beam.damage, def.width]).toEqual([1.4, 0.6, 20, 1.4]);
         // From its middle, half its width and the Archivist's 0.35 at his 4 tiles a second
         expect(def.hold - (def.width / 2 + 0.35) / 4).toBeGreaterThanOrEqual(REACT + 0.05);
+        const sweep = def.sweep[def.sweep.length - 1].ticks / TICKS_PER_SECOND;
         for (const [react, hit] of [
             [Infinity, true],
             [REACT, false],
@@ -2547,7 +2571,6 @@ describe("the Archive Guardian", () => {
             const sim = createSim();
             startFight(sim);
             const actor = wake(sim);
-            // South-south-west, clear of the pillars' lines
             const spot = fromA(8, -Math.PI / 2 - 0.2);
             place(sim, spot.x, spot.y);
             guardianDoes(sim, "Hyper Beam");
@@ -2557,73 +2580,166 @@ describe("the Archive Guardian", () => {
             const to = Math.atan2(sim.player.y - A.y, sim.player.x - A.x);
             expect(Math.atan2(focus.dirY, focus.dirX)).toBeCloseTo(to, 3);
             run(sim, (focus.lockTick - sim.tick) / TICKS_PER_SECOND);
-            // Held still: its strip shown, landing as it fires
+            // Held still: its strip shown, gone as it fires (the beam does the hurting)
             const strip = sim.hazards.find((h) => h.attack === beam)!;
             expect(strip.landTick).toBe(focus.fireTick);
+            expect(strip.damage).toBe(0);
             const before = sim.player.hp;
             if (react === Infinity) {
-                run(sim, 0.7);
+                run(sim, def.hold + sweep);
             } else {
                 run(sim, react);
                 run(sim, 0.45, -Math.sin(to), Math.cos(to));
+                run(sim, def.hold - react - 0.45 + sweep);
             }
             expect([react, sim.player.hp < before]).toEqual([react, hit]);
             if (hit) {
                 expect(before - sim.player.hp).toBe(20);
             }
+            expect(sim.hazards.some((h) => h.attack === beam)).toBe(false);
         }
     });
 
-    test("Hyper Beam: a pillar between stops it; behind it you're safe", () => {
+    test("Hyper Beam: the cache's beam (4204), turned down its line, out of the floor as it fires", () => {
+        const def = attackNamed("Hyper Beam").beam!;
+        expect(def.spotAnim).toBe(4204);
         const sim = createSim();
         startFight(sim);
         const actor = wake(sim);
-        const pillar = archivePillars(sim)[0];
-        const away = Math.hypot(pillar.x - A.x, pillar.y - A.y);
-        const dirX = (pillar.x - A.x) / away;
-        const dirY = (pillar.y - A.y) / away;
-        place(sim, A.x + dirX * (away + 1.6), A.y + dirY * (away + 1.6));
+        const spot = fromA(8, -Math.PI / 2 - 0.6);
+        place(sim, spot.x, spot.y);
         guardianDoes(sim, "Hyper Beam");
-        expect(actor.focus!.length).toBeLessThan(away);
-        expect(actor.focus!.length).toBeGreaterThan(away - 1.2);
-        expect(hitBy(sim, 2.2)).toBe(false);
-        expect(actor.beam!.length).toBeLessThan(away);
-        // and with no pillar there, the same spot round the other way is hit
-        const sim2 = createSim();
-        startFight(sim2);
-        wake(sim2);
-        const turned = Math.atan2(dirY, dirX) + Math.PI / 8;
-        const spot = fromA(away + 1.6, turned);
-        place(sim2, spot.x, spot.y);
-        guardianDoes(sim2, "Hyper Beam");
-        expect(hitBy(sim2, 2.2)).toBe(true);
+        const focus = actor.focus!;
+        const effect = sim.effects.find((e) => e.spotAnim === def.spotAnim)!;
+        expect([effect.x, effect.y, effect.height]).toEqual([A.x, A.y, 0]);
+        // Its charge round the eye through the warning, its beam's frame as it fires
+        expect(focus.fireTick - effect.startTick).toBe(def.fireFrame);
+        // Turned with the Guardian as it follows, and held there as it locks
+        run(sim, 0.6, 1, 0);
+        expect(effect.yaw).toBe(actor.yaw);
+        run(sim, (focus.lockTick - sim.tick) / TICKS_PER_SECOND);
+        const locked = effect.yaw;
+        run(sim, 0.3, -1, 0);
+        expect(effect.yaw).toBe(locked);
+        // There till its beam's gone over the floor, and no longer
+        const last = def.sweep[def.sweep.length - 1].ticks;
+        expect(effect.endTick).toBe(focus.fireTick + last);
     });
 
-    test("Hyper Beam: he's in its way, he takes 6% of his hitpoints, his guard down 2 s; you're not hit", () => {
-        const sim = createSim();
-        const boss = startFight(sim);
-        const actor = wake(sim);
-        const way = -Math.PI / 2 - 0.2;
-        const him = fromA(6, way);
-        boss.x = boss.prevX = him.x;
-        boss.y = boss.prevY = him.y;
-        const spot = fromA(10, way);
-        place(sim, spot.x, spot.y);
-        sim.projectiles.length = 0;
-        const hp = boss.hp;
-        guardianDoes(sim, "Hyper Beam");
-        expect(hitBy(sim, 2.1)).toBe(false);
-        // (a hit's roll either way)
-        expect(hp - boss.hp).toBeGreaterThan(boss.maxHp * 0.06 * 0.84);
-        expect(hp - boss.hp).toBeLessThan(boss.maxHp * 0.06 * 1.16);
-        expect(actor.beam!.boss).toBe(true);
-        expect(actor.beam!.length).toBeLessThan(6);
-        expect(sim.isExposed(boss)).toBe(true);
-        expect(sim.isStunned(boss)).toBe(false);
-        expect(sim.beamsOnBoss).toBe(1);
-        run(sim, 2);
-        expect(sim.isExposed(boss)).toBe(false);
+    test("Hyper Beam: it sweeps out along the floor as it's drawn, hurting there; nothing stops it", () => {
+        const beam = attackNamed("Hyper Beam");
+        const def = beam.beam!;
+        // No pillars in the Archive now
+        const sim0 = createSim();
+        expect(sim0.floor!.layout.groups.get("a_pillars")).toBeUndefined();
+        // Hit where it's over the floor and when: by how far out you stand
+        for (const [away, from, to] of [
+            [4, 0, 8],
+            [8, 12, 22],
+            [12, 27, 31],
+        ] as const) {
+            const sim = createSim();
+            startFight(sim);
+            const actor = wake(sim);
+            const way = -Math.PI / 2 - 0.3;
+            const spot = fromA(away, way);
+            place(sim, spot.x, spot.y);
+            guardianDoes(sim, "Hyper Beam");
+            const focus = actor.focus!;
+            // Its warning, to the floor's edge past you
+            expect(focus.length).toBeGreaterThan(11.5);
+            run(sim, (focus.fireTick - sim.tick) / TICKS_PER_SECOND);
+            const before = sim.player.hp;
+            let at = -1;
+            for (let t = 0; t < 70 && at < 0; t++) {
+                sim.step(0, 0);
+                if (sim.player.hp < before) {
+                    at = sim.tick - focus.fireTick;
+                }
+            }
+            expect([away, at >= from && at <= to]).toEqual([away, true]);
+            // and it's over the floor there then
+            const stretch = sim.beamStretch(def, at)!;
+            expect(stretch.front + 0.35).toBeGreaterThanOrEqual(away);
+        }
     });
+
+    test("Hyper Beam: through him, he takes 6% of his hitpoints, his guard down 2 s; and on through", () => {
+        for (const step of [false, true]) {
+            const sim = createSim();
+            const boss = startFight(sim);
+            const actor = wake(sim);
+            const way = -Math.PI / 2 - 0.2;
+            const him = fromA(6, way);
+            boss.x = boss.prevX = him.x;
+            boss.y = boss.prevY = him.y;
+            // Lined up behind him as it follows; stepped out sideways as it's held, or not
+            const spot = fromA(10, way);
+            place(sim, spot.x, spot.y);
+            sim.projectiles.length = 0;
+            const hp = boss.hp;
+            guardianDoes(sim, "Hyper Beam");
+            const focus = actor.focus!;
+            run(sim, (focus.lockTick - sim.tick) / TICKS_PER_SECOND);
+            run(sim, REACT);
+            const hit = hitBy(sim, 0.5, step ? -Math.sin(way) : 0, step ? Math.cos(way) : 0);
+            const rest = hitBy(sim, 1.4);
+            expect([step, hit || rest]).toEqual([step, !step]);
+            // (a hit's roll either way)
+            expect(hp - boss.hp).toBeGreaterThan(boss.maxHp * 0.06 * 0.84);
+            expect(hp - boss.hp).toBeLessThan(boss.maxHp * 0.06 * 1.16);
+            expect(actor.beam!.boss).toBe(true);
+            expect(sim.beamsOnBoss).toBe(1);
+            expect(sim.isStunned(boss)).toBe(false);
+            run(sim, 0.7);
+            expect(sim.isExposed(boss)).toBe(false);
+        }
+    });
+
+    test("the centre's the Guardian's: he's never within 5.5 of it in the Archive, phase 1 and 2", () => {
+        const keep = ocellus().boss!.hazardActor!.keepsOff!;
+        expect(keep).toBeGreaterThanOrEqual(5.5);
+        for (const seed of [1, 2, 3]) {
+            const sim = createSim(seed);
+            let nearest = Infinity;
+            let boss: Enemy | undefined;
+            let charged = false;
+            const check = () => {
+                boss ??= sim.enemies.find((e) => e.def.id === OCELLUS_ID);
+                if (boss && !boss.dead && sim.place?.id === "archive") {
+                    nearest = Math.min(nearest, Math.hypot(boss.x - A.x, boss.y - A.y));
+                }
+            };
+            // Through his intro, phase 1 with everything of his and the Guardian's, then phase 2
+            // (its threshold, the collapse, the Blade lashing out) till before its end
+            for (let i = 0; i < 150 * TICKS_PER_SECOND && !sim.runOver; i++) {
+                sim.player.hp = sim.player.maxHp;
+                sim.player.invulnerable = 100;
+                sim.step(Math.cos(i / 80) * 0.8, Math.sin(i / 130) * 0.8);
+                check();
+                if (!boss) {
+                    continue;
+                }
+                const phase = boss.bossState?.phase?.index ?? 0;
+                if (i === 60 * TICKS_PER_SECOND && phase === 0) {
+                    boss.hp = Math.round(boss.maxHp * 0.75) + 1;
+                    sim.damageEnemy(boss, 50, 0, boss.x, boss.y, 0);
+                }
+                if (phase === 1) {
+                    boss.hp = Math.max(boss.hp, Math.round(boss.maxHp * 0.6));
+                    const stood = blade(sim);
+                    if (stood && !charged && i > 80 * TICKS_PER_SECOND) {
+                        charged = true;
+                        sim["chargeUp"](stood, stood.def.charge!.full);
+                    }
+                }
+            }
+            expect(boss!.bossState!.phase!.index).toBe(1);
+            expect(sim.refusals).toBeGreaterThanOrEqual(1);
+            expect(sim.collapses).toBeGreaterThan(1);
+            expect([seed, nearest >= keep - 1e-6]).toEqual([seed, true]);
+        }
+    }, 120_000);
 
     test("Hyper Beam: the tiles it crosses crack and fall 3 s later, back 10 s after", () => {
         const sim = createSim();
@@ -2702,7 +2818,7 @@ describe("the Archive Guardian", () => {
         expect(sim.effects.some((e) => e.spotAnim === pin.spotAnims![0])).toBe(true);
         // All of it within his threshold, his knee still down
         expect(sim.tick).toBeLessThan(boss.bossState!.phase!.pauseEnd!);
-        // He can't pull it out of it: what's full throws him off, off the Guardian
+        // He can't pull it out of it: what's full lashes out at him (its own test)
         expect(stood.def.charge!.message).toContain("can't pull the Blade out of the Guardian");
     });
 
@@ -2864,17 +2980,18 @@ describe("the Archive Guardian", () => {
 });
 
 describe("a dev's way through", () => {
-    test("the fight moves between its places, the camera's cut by placeIndex, him with it mid-step", () => {
+    test("the fight moves between its places, the camera's cut by placeIndex, him with it mid-throw", () => {
         const sim = createSim();
         const boss = startFight(sim);
         expect(sim.place?.id).toBe("archive");
         expect(sim.bossSquare).toEqual(getMap(OCELLUS_ID).features!.places![0].bossArena);
-        // On the rim, a charge sends him back to the centre (a leap): moved, he lands in the Vault
+        // On the rim, mid-charge (cast where he stands: no leap to the centre now, design 16.10)
         boss.x = boss.prevX = A.x + 10;
         boss.y = boss.prevY = A.y;
         use(sim, boss, "Rending Charge");
-        expect(boss.bossState!.leap).toBeDefined();
-        // and thrown through the air by the Blade, as he can be as a phase ends
+        expect(boss.bossState!.leap).toBeUndefined();
+        expect(sim.hazards.length).toBeGreaterThan(0);
+        // and thrown through the air, as a boss can be as a phase ends
         const t = sim.tick;
         boss.flung = {
             fromX: boss.x,

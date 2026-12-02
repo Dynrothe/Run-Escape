@@ -192,15 +192,14 @@ describe("the Archive's Heart", () => {
         }
     });
 
-    it("is the real Archive's centre, slices and straights in the Archive, round, its pillars on them", () => {
+    it("is the real Archive's centre, slices and straights in the Archive, round, no pillars", () => {
         const counts = countArchiveTiles();
         const R = ARCHIVE_ROOM_CHARS;
         expect(counts[R.centre]).toBe(25);
-        expect(counts[R.pillar]).toBe(8);
         for (const c of ["ne", "nw", "se", "sw"] as const) {
-            // Two slices, 87 tiles, two of them its pillars'
+            // Two slices, 87 tiles (the pillars that stood on two of them gone: design 16.10)
             const slices = [...R.slice[c]].reduce((n, ch) => n + counts[ch], 0);
-            expect(slices).toBe(85);
+            expect(slices).toBe(87);
         }
         for (const s of ["n", "e", "s", "w"] as const) {
             expect([...R.straight[s]].reduce((n, ch) => n + counts[ch], 0)).toBe(30);
@@ -225,15 +224,6 @@ describe("the Archive's Heart", () => {
             }
         }
         expect(charAt(archive.middle.x, archive.middle.y + archive.reach)).toBe(R.straight.n[2]);
-        // The pillars stand between the spokes: off the seams and the diagonals
-        for (const p of archive.pillars) {
-            const angle =
-                (Math.atan2(p.y - archive.middle.y, p.x - archive.middle.x) * 180) / Math.PI;
-            const offSpoke = Math.abs((((angle % 45) + 45) % 45) - 22.5);
-            expect(offSpoke).toBeLessThan(2);
-            // a pillar of the floor's (it blocks once the fight lays its floor, as the Vault's ruins)
-            expect(charAt(p.x, p.y)).toBe(R.pillar);
-        }
         // The real room's walls round it, over the void, and its braziers
         const walls = Object.values(ARCHIVE_WALL_LOCS);
         expect(grid.locs.filter((l) => walls.includes(l.id))).toHaveLength(15);
@@ -248,7 +238,6 @@ describe("the Archive's Heart", () => {
         for (let y = box.y0; y <= box.y1; y++) {
             for (let x = box.x0; x <= box.x1; x++) {
                 const ch = charAt(x, y);
-                // its pillars too: they're the floor's, blocked once it's laid (as the Vault's ruins)
                 const archiveFloor = y >= archive.box.y0 && ch !== ".";
                 const riftFloor = RIFT_CHARS.includes(ch) && ch !== ".";
                 expect(`${x},${y} ${ch} ${inArchive(x, y)}`).toBe(

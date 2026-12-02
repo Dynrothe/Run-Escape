@@ -500,14 +500,21 @@ export type HazardActor = {
         dirX: number;
         dirY: number;
         length: number;
+        // The cache's beam played on it (Effect uid), turned with it as it follows
+        effect?: number;
     };
+    // Fired (BossAttackDef.beam): down its line from firedTick, over the stretch its sweep says;
+    // the heroes it's hit (by index), whether it's hit its boss, and how far out it's cracked the
+    // floor
     beam?: {
+        attack: BossAttackDef;
         dirX: number;
         dirY: number;
-        from: number;
-        length: number;
         firedTick: number;
+        hit: number[];
         boss: boolean;
+        swept: number;
+        effect?: number;
     };
     // Held still by a test or a dev (nothing of its begins)
     quiet?: boolean;

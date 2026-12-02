@@ -327,17 +327,21 @@ export type EnemyDef = {
     // what they'd have done. Aimed at last of all. Full, its boss (the enemy that stood it there)
     // is thrown fling tiles off it, stunned stun seconds with its guard down (BossDef.guard), and
     // hit for share of its hitpoints, saying shout, spotAnim on it; then it starts again.
+    // With lash, its boss isn't put beside it or thrown: it lashes out to him wherever he stands
+    // (Ocellus's Blade, pinned in the Guardian): spotAnim laid every gap tiles from it to him,
+    // height tiles up, and hitSpotAnim on him.
     charge?: {
         full: number;
         bullet: number;
         share: number;
         stun: number;
-        fling: number;
+        fling?: number;
         shout?: string;
         spotAnim?: number;
         message?: string;
         // Its boss's animation as it's thrown off
         seq?: number;
+        lash?: { spotAnim: number; gap: number; height: number; hitSpotAnim?: number };
     };
     // With looks: the seqs baked on each look, by index (all of them on each when unset), for a
     // boss whose forms each play their own (Ocellus's)
@@ -1408,12 +1412,15 @@ export type BossAttackDef = {
     };
     // A beam from its hazard actor (BossHazardActorDef: the Guardian's Hyper Beam): a thin line
     // from it to the nearest player, following them lock seconds, then held still hold seconds (its
-    // strip shown, width across), then it fires, from tiles out from it to reach or the floor's
-    // edge, stopped by a pillar, and by its boss in its way: hit, its boss takes boss.share of its
-    // hitpoints and its guard drops boss.open seconds. The floor's tiles it crosses crack and
-    // fall (the floor's drop warning, and back as it rebuilds); pose: its actor's (MapPropDef)
-    // while it focuses, charge: a spot animation on it meanwhile, its frames from to to (played
-    // at the actor's eye, turned to the player), impactSpotAnim where it ends
+    // strip shown, width across, from tiles out from it to reach or the floor's edge), then it
+    // fires: the cache's own beam, spotAnim, played on the actor and turned down the line (its
+    // frame fireFrame as it fires, from lock + hold before), nothing stopping it. What it covers is
+    // what's drawn of it over the floor: sweep, by ticks after it fires, the stretch of the line
+    // [tail, front] tiles out from the actor (between two, as between), till the last. Whoever's in
+    // that stretch (width across) is hit once; its boss in it takes boss.share of its hitpoints
+    // and its guard drops boss.open seconds. The floor's tiles it sweeps over crack and fall (the
+    // floor's drop warning, and back as it rebuilds); pose: its actor's (MapPropDef) while it
+    // focuses; impactSpotAnim where it reaches.
     beam?: {
         lock: number;
         hold: number;
@@ -1422,7 +1429,9 @@ export type BossAttackDef = {
         width: number;
         boss?: { share: number; open: number };
         pose?: string;
-        charge?: { spotAnim: number; from: number; to: number };
+        spotAnim: number;
+        fireFrame: number;
+        sweep: { ticks: number; tail: number; front: number }[];
         message?: string;
     };
     // A ring that goes out from the arena's middle as it lands, from tiles out to to, speed tiles
@@ -1661,6 +1670,9 @@ export type BossIntroDef = {
     // to distance tiles south of it (a party side by side), rather than beside
     // wherever they are (Phosani's Nightmare, in her square)
     atMiddle?: boolean;
+    // With atMiddle, it rises this many tiles south of the middle, towards the player, rather than
+    // on it (Ocellus, off the Archive Guardian's centre)
+    offMiddle?: number;
     // The player can't move until it's over: they stand and watch it rise, and with faces,
     // turned to it whatever they press (else they can turn)
     holds?: boolean;
@@ -1885,6 +1897,9 @@ export type BossHazardActorDef = {
     prop: string;
     // Its eye's height, tiles (where its beam's drawn from)
     eye: number;
+    // Its boss is never nearer it than this (tiles, middle to middle) while it's in the fight: the
+    // Guardian's centre is its own (Ocellus kept off it, wherever he's put or steps)
+    keepsOff?: number;
     phases: {
         phase: number;
         state: "flying" | "pinned";

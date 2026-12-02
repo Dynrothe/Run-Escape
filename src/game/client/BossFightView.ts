@@ -50,9 +50,6 @@ const PORTAL_TINT = 0.6;
 const HAND_FILL = "rgba(255, 40, 120, 0.32)";
 const HAND_EDGE = "rgba(255, 170, 210, 0.75)";
 const DISCHARGE_FILL = "rgba(255, 70, 140, 0.6)";
-// A hazard actor's beam fired, drawn this many ticks, fading, and this far off the floor at its end
-const BEAM_SHOW_TICKS = 25;
-const BEAM_LIFT = 0.5;
 const RING_STEP = 0.8;
 const MAX_TOTEM_BEAMS = 32;
 // Tiles either way from the player that flowers and lines are drawn: enough to
@@ -620,11 +617,10 @@ export class BossFightView {
         }
     }
 
-    // A hazard actor's beam (BossAttackDef.beam: the Guardian's Hyper Beam): focusing, a thin red
+    // A hazard actor's beam (BossAttackDef.beam: the Guardian's Hyper Beam) focusing: a thin red
     // line from its eye down to where it'd end, through whoever it follows (pulsing, steady once
-    // it's locked, its strip filling then: GameView); fired, the beam itself from its eye to where
-    // it stopped, white-hot, fading. What's drawn is what's hit: its own line, stopped by a pillar
-    // or by him, not the cache's (which isn't)
+    // it's locked, its strip filling then: GameView). Fired, the beam's the cache's own (the
+    // effect the sim plays on it), not drawn here
     private drawHazardBeam(overlay: Overlay, sim: Sim, alpha: number): void {
         const actor = sim.hazardActor!;
         const ctx = overlay.ctx;
@@ -666,25 +662,6 @@ export class BossFightView {
                 ctx.stroke();
                 ctx.strokeStyle = `rgba(255, 70, 50, ${(0.9 * pulse).toFixed(3)})`;
                 ctx.lineWidth = (locked ? 3.5 : 2.5) * scale;
-                ctx.stroke();
-                ctx.lineCap = "butt";
-            }
-        }
-        const beam = actor.beam;
-        const since = beam ? (now - beam.firedTick) / BEAM_SHOW_TICKS : 1;
-        if (beam && since >= 0 && since < 1) {
-            const fade = 1 - since * since;
-            const scale = overlay.uiScale;
-            if (line(beam.dirX, beam.dirY, beam.from, beam.length, BEAM_LIFT, true)) {
-                ctx.lineCap = "round";
-                ctx.strokeStyle = `rgba(255, 50, 40, ${(0.5 * fade).toFixed(3)})`;
-                ctx.lineWidth = 22 * scale;
-                ctx.stroke();
-                ctx.strokeStyle = `rgba(255, 170, 120, ${(0.8 * fade).toFixed(3)})`;
-                ctx.lineWidth = 10 * scale;
-                ctx.stroke();
-                ctx.strokeStyle = `rgba(255, 255, 240, ${fade.toFixed(3)})`;
-                ctx.lineWidth = 4 * scale;
                 ctx.stroke();
                 ctx.lineCap = "butt";
             }

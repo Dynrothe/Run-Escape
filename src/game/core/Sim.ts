@@ -7505,12 +7505,14 @@ export class Sim {
         }
         this.stepHazardPin(actor, boss);
         // Only where its prop is (ArenaFeatures.places)
-        const prop = this.map.props?.find((p) => p.id === def.prop);
-        if (prop?.place !== undefined && this.place && this.place.id !== prop.place) {
+        if (!this.hazardActorHere(actor)) {
             return;
         }
+        this.keepOffHazardActor(boss);
         if (actor.focus) {
             this.stepHazardFocus(actor, boss, actor.focus);
+        } else if (actor.beam && this.tick > actor.beam.firedTick) {
+            this.stepHazardBeam(actor, boss, actor.beam);
         }
         // Back to its phase's pose once its beam's done
         const now = def.phases.find((p) => p.phase === phase.index + 1);
@@ -7554,11 +7556,8 @@ export class Sim {
     private hazardActorPhase(actor: HazardActor, boss: Enemy, phase: BossPhase): void {
         const def = actor.def;
         actor.phase = phase.index;
-        // What it was focusing on is lost, its held strip with it
-        actor.focus = undefined;
-        if (this.hazards.some((h) => h.attack.beam)) {
-            this.hazards = this.hazards.filter((h) => !h.attack.beam);
-        }
+        // What it was focusing on or firing is lost, its held strip and its beam with it
+        this.dropHazardBeam(actor);
         const now = def.phases.find((p) => p.phase === phase.index + 1);
         if (!now) {
             this.hazardActorGone(actor);
@@ -7595,8 +7594,63 @@ export class Sim {
 
     private hazardActorGone(actor: HazardActor): void {
         actor.state = "gone";
-        actor.focus = undefined;
+        this.dropHazardBeam(actor);
         actor.next = [];
+    }
+
+    // Whether the fight's where its prop is (ArenaFeatures.places): it acts only there
+    private hazardActorHere(actor: HazardActor): boolean {
+        const prop = this.map.props?.find((p) => p.id === actor.def.prop);
+        return prop?.place === undefined || !this.place || this.place.id === prop.place;
+    }
+
+    // Its boss kept off it (BossHazardActorDef.keepsOff: the Guardian's centre is its own): put
+    // out from it to that far, on floor that's there, the nearest such spot
+    private keepOffHazardActor(boss: Enemy): void {
+        const actor = this.hazardActor;
+        const keep = actor?.def.keepsOff;
+        if (
+            !actor ||
+            keep === undefined ||
+            actor.state === "gone" ||
+            actor.bossUid !== boss.uid ||
+            boss.dead ||
+            !this.hazardActorHere(actor)
+        ) {
+            return;
+        }
+        const dx = boss.x - actor.x;
+        const dy = boss.y - actor.y;
+        const away = fm.hypot(dx, dy);
+        if (away >= keep) {
+            return;
+        }
+        const [ux, uy] = away < 0.01 ? [0, -1] : [dx / away, dy / away];
+        const floor = this.floor;
+        const spot = findFreeSpot(
+            this.grid,
+            actor.x + ux * (keep + 0.3),
+            actor.y + uy * (keep + 0.3),
+            boss.radius,
+            (tileX, tileY) =>
+                fm.hypot(tileX + 0.5 - actor.x, tileY + 0.5 - actor.y) >= keep + 0.01 &&
+                (!floor || !floor.isFalling(tileX, tileY, this.tick)),
+        );
+        boss.x = boss.prevX = spot.x;
+        boss.y = boss.prevY = spot.y;
+    }
+
+    // Its beam (focusing or fired) gone at once: its strip and the cache's beam with it
+    private dropHazardBeam(actor: HazardActor): void {
+        const effects = [actor.focus?.effect, actor.beam?.effect];
+        actor.focus = undefined;
+        actor.beam = undefined;
+        if (this.hazards.some((h) => h.attack.beam)) {
+            this.hazards = this.hazards.filter((h) => !h.attack.beam);
+        }
+        if (effects.some((uid) => uid !== undefined)) {
+            this.effects = this.effects.filter((e) => !effects.includes(e.uid));
+        }
     }
 
     // The Blade falling onto it (BossHazardActorDef.pin): slammed to the ground as it lands
@@ -7608,7 +7662,7 @@ export class Sim {
         }
         pin.landed = true;
         actor.state = "pinned";
-        actor.focus = undefined;
+        this.dropHazardBeam(actor);
         this.setPropPose(actor.def.prop, def.pose, 0, actor.yaw);
         for (const spotAnim of def.spotAnims ?? []) {
             this.addEffect(spotAnim, actor.x, actor.y, 0, STOOD_SPOT_TICKS);
@@ -7633,31 +7687,32 @@ export class Sim {
         if (beam) {
             const to = this.aimFrom(actor, target);
             actor.yaw = yawFromVector(to.dirX, to.dirY);
+            const lead = secondsToTicks(beam.lock + beam.hold);
+            // The cache's beam, its charge round the eye from now, turned down the line as it
+            // follows; its frame fireFrame as it fires
+            const effect = this.addEffect(
+                beam.spotAnim,
+                actor.x,
+                actor.y,
+                0,
+                lead + this.beamSweepTicks(beam),
+            );
+            if (effect) {
+                effect.startTick -= beam.fireFrame - lead;
+                effect.yaw = actor.yaw;
+            }
             actor.focus = {
                 attack,
                 startTick: this.tick,
                 lockTick: this.tick + secondsToTicks(beam.lock),
-                fireTick: this.tick + secondsToTicks(beam.lock + beam.hold),
+                fireTick: this.tick + lead,
                 dirX: to.dirX,
                 dirY: to.dirY,
                 length: this.beamLength(actor, to.dirX, to.dirY, beam),
+                ...(effect && { effect: effect.uid }),
             };
             if (beam.pose !== undefined) {
-                this.setPropPose(actor.def.prop, beam.pose, beam.charge?.from ?? 0, actor.yaw);
-            }
-            const charge = beam.charge;
-            if (charge) {
-                const effect = this.addEffect(
-                    charge.spotAnim,
-                    actor.x,
-                    actor.y,
-                    0,
-                    charge.to - charge.from,
-                );
-                if (effect) {
-                    effect.startTick -= charge.from;
-                    effect.yaw = actor.yaw;
-                }
+                this.setPropPose(actor.def.prop, beam.pose, 0, actor.yaw);
             }
             if (beam.message) {
                 this.emit({ type: "notice", message: beam.message });
@@ -7726,30 +7781,59 @@ export class Sim {
         return length < 0.01 ? { dirX: 0, dirY: -1 } : { dirX: dx / length, dirY: dy / length };
     }
 
-    // How far its beam reaches from it along a way: to its reach or the floor's edge, or the
-    // first pillar (GroundPatternDef spokes' spokeLength), and not out over floor that's gone for
-    // good (the Archive's bridge)
+    // How far its beam's line runs from it along a way, for its warning: to the last of the floor
+    // along it (nothing stops it: it runs on over holes), no further than its reach, and not out
+    // over floor that's gone for good (the Archive's bridge)
     beamLength(
         at: { x: number; y: number },
         dirX: number,
         dirY: number,
         beam: NonNullable<BossAttackDef["beam"]>,
     ): number {
-        const most = this.spokeLength(at.x, at.y, dirX, dirY, beam.reach);
         const floor = this.floor;
         if (!floor) {
-            return most;
+            return beam.reach;
         }
-        for (let d = beam.from; d <= most; d += SPOKE_STEP) {
+        let length = beam.from;
+        for (let d = beam.from; d <= beam.reach; d += SPOKE_STEP) {
             const i = floor.index(Math.floor(at.x + dirX * d), Math.floor(at.y + dirY * d));
-            if (i >= 0 && floor.lost[i]) {
-                return Math.max(beam.from, d - SPOKE_STEP);
+            if (i >= 0 && floor.layout.mask[i] && !floor.lost[i]) {
+                length = d;
             }
         }
-        return most;
+        return length;
     }
 
-    // Focusing: following the player till it locks, its strip shown from then, firing as it lands
+    // How long its beam's over the floor once it fires (BossAttackDef.beam sweep), ticks
+    private beamSweepTicks(beam: NonNullable<BossAttackDef["beam"]>): number {
+        return beam.sweep[beam.sweep.length - 1].ticks;
+    }
+
+    // The stretch of its line its beam's over, so many ticks after it fired (its sweep, between
+    // two of its steps as between), or undefined once it's gone
+    beamStretch(
+        beam: NonNullable<BossAttackDef["beam"]>,
+        ticks: number,
+    ): { tail: number; front: number } | undefined {
+        const sweep = beam.sweep;
+        if (ticks < 0 || ticks >= sweep[sweep.length - 1].ticks) {
+            return undefined;
+        }
+        let k = 0;
+        while (k + 1 < sweep.length && sweep[k + 1].ticks <= ticks) {
+            k++;
+        }
+        const a = sweep[k];
+        const b = sweep[Math.min(k + 1, sweep.length - 1)];
+        const f = b.ticks > a.ticks ? (ticks - a.ticks) / (b.ticks - a.ticks) : 0;
+        return {
+            tail: Math.max(beam.from, a.tail + (b.tail - a.tail) * f),
+            front: a.front + (b.front - a.front) * f,
+        };
+    }
+
+    // Focusing: following the player till it locks, the cache's beam turned with it, its strip
+    // shown from then; firing as it lands
     private stepHazardFocus(
         actor: HazardActor,
         boss: Enemy,
@@ -7767,10 +7851,17 @@ export class Sim {
             if (posed) {
                 posed.yaw = actor.yaw;
             }
+            const effect =
+                focus.effect === undefined
+                    ? undefined
+                    : this.effects.find((e) => e.uid === focus.effect);
+            if (effect) {
+                effect.yaw = actor.yaw;
+            }
             return;
         }
         if (this.tick === focus.lockTick) {
-            // Held still: its strip, from its start out, landing as it fires
+            // Held still: its strip, from its start out, a warning (the beam does the hurting)
             this.hazards.push({
                 uid: this.nextUid++,
                 enemyUid: boss.uid,
@@ -7779,7 +7870,7 @@ export class Sim {
                 x: actor.x + focus.dirX * beam.from,
                 y: actor.y + focus.dirY * beam.from,
                 radius: beam.width / 2,
-                damage: this.getBossDamage(boss, focus.attack),
+                damage: 0,
                 startTick: this.tick,
                 landTick: focus.fireTick,
                 endTick: focus.fireTick,
@@ -7801,38 +7892,59 @@ export class Sim {
             return;
         }
         actor.focus = undefined;
-        this.fireBeam(actor, boss, focus);
+        // Its strip goes as the beam comes: what's over the floor from now is the beam's
+        this.hazards = this.hazards.filter((h) => !(h.attack === focus.attack && h.strip));
+        actor.beam = {
+            attack: focus.attack,
+            dirX: focus.dirX,
+            dirY: focus.dirY,
+            firedTick: this.tick,
+            hit: [],
+            boss: false,
+            swept: beam.from,
+            ...(focus.effect !== undefined && { effect: focus.effect }),
+        };
+        this.showImpact(focus.attack.impact, actor.x, actor.y);
+        this.emit({
+            type: "bossAttack",
+            enemyId: boss.def.id,
+            sound: focus.attack.sound ?? -1,
+            x: actor.x,
+            y: actor.y,
+        });
+        this.stepHazardBeam(actor, boss, actor.beam);
     }
 
-    // It fires: stopped by its boss in its way (hit, and his guard down), the tiles it crosses
-    // cracking to fall, where it ends thrown up. Its strip (stepHazards) lands this tick, cut
-    // where it stops.
-    private fireBeam(
+    // Its beam, fired: over the stretch of its line its sweep says, nothing stopping it. Whoever's
+    // in it is hit once; its boss in it too (his share, and his guard down); the tiles it sweeps
+    // over crack, to fall on the floor's warning
+    private stepHazardBeam(
         actor: HazardActor,
         boss: Enemy,
-        focus: NonNullable<HazardActor["focus"]>,
+        fired: NonNullable<HazardActor["beam"]>,
     ): void {
-        const beam = focus.attack.beam!;
-        const { dirX, dirY } = focus;
-        let length = focus.length;
-        let hitBoss = false;
-        const along = (boss.x - actor.x) * dirX + (boss.y - actor.y) * dirY;
-        const side = Math.abs((boss.x - actor.x) * -dirY + (boss.y - actor.y) * dirX);
-        const reach = beam.width / 2 + boss.radius;
-        if (beam.boss && along >= beam.from && side < reach) {
-            const into = along - Math.sqrt(Math.max(0, reach * reach - side * side));
-            if (into < length) {
-                length = Math.max(beam.from, into);
-                hitBoss = !boss.dead && !this.isStunned(boss);
-            }
+        const attack = fired.attack;
+        const beam = attack.beam!;
+        const stretch = this.beamStretch(beam, this.tick - fired.firedTick);
+        if (!stretch) {
+            return;
         }
-        const strip = this.hazards.find(
-            (h) => h.attack === focus.attack && h.landTick === this.tick && h.strip,
-        );
-        if (strip?.strip) {
-            strip.strip.length = Math.max(0, length - beam.from);
-        }
-        if (hitBoss && beam.boss) {
+        const { dirX, dirY } = fired;
+        const half = beam.width / 2;
+        const { tail, front } = stretch;
+        const across = (x: number, y: number, radius: number) => {
+            const along = (x - actor.x) * dirX + (y - actor.y) * dirY;
+            const side = Math.abs((x - actor.x) * -dirY + (y - actor.y) * dirX);
+            return along >= tail - radius && along <= front + radius && side < half + radius;
+        };
+        if (
+            beam.boss &&
+            !fired.boss &&
+            !boss.dead &&
+            !this.isStunned(boss) &&
+            across(boss.x, boss.y, boss.radius)
+        ) {
+            fired.boss = true;
             const source = this.damageSource;
             this.damageSource = "other";
             this.damageEnemy(
@@ -7844,15 +7956,26 @@ export class Sim {
                 0,
             );
             this.damageSource = source;
-            this.dropGuard(boss, beam.boss.open, false, focus.attack.name);
+            this.dropGuard(boss, beam.boss.open, false, attack.name);
             this.beamsOnBoss++;
         }
-        // The tiles it crosses crack, to fall on the floor's warning
+        const damage = this.getBossDamage(boss, attack);
+        this.forEachHeroInReach(() => {
+            const player = this.player;
+            const index = this.hero.index;
+            if (this.runOver || fired.hit.includes(index)) {
+                return;
+            }
+            if (across(player.x, player.y, player.radius)) {
+                fired.hit.push(index);
+                this.bossHit(boss.def.id, boss, attack, damage, false);
+            }
+        });
+        // The tiles it's swept over since, our own, crack to fall
         const floor = this.floor;
-        if (floor) {
+        if (floor && front > fired.swept) {
             let last = -1;
-            const half = beam.width / 2;
-            for (let d = beam.from; d <= length; d += SPOKE_STEP) {
+            for (let d = fired.swept; d <= front; d += SPOKE_STEP) {
                 const tileX = Math.floor(actor.x + dirX * d);
                 const tileY = Math.floor(actor.y + dirY * d);
                 const i = floor.index(tileX, tileY);
@@ -7860,26 +7983,13 @@ export class Sim {
                     continue;
                 }
                 last = i;
-                const across = (tileX + 0.5 - actor.x) * -dirY + (tileY + 0.5 - actor.y) * dirX;
-                if (Math.abs(across) <= half) {
+                const side = (tileX + 0.5 - actor.x) * -dirY + (tileY + 0.5 - actor.y) * dirX;
+                if (Math.abs(side) <= half) {
                     this.floorAct({ kind: "dropUnder" }, { x: tileX + 0.5, y: tileY + 0.5 });
                 }
             }
+            fired.swept = front;
         }
-        actor.beam = { dirX, dirY, from: beam.from, length, firedTick: this.tick, boss: hitBoss };
-        const endX = actor.x + dirX * length;
-        const endY = actor.y + dirY * length;
-        if (focus.attack.impactSpotAnim !== undefined) {
-            this.addEffect(focus.attack.impactSpotAnim, endX, endY, 0, 40);
-        }
-        this.showImpact(focus.attack.impact, endX, endY);
-        this.emit({
-            type: "bossAttack",
-            enemyId: boss.def.id,
-            sound: focus.attack.sound ?? -1,
-            x: actor.x,
-            y: actor.y,
-        });
     }
 
     // The square a boss's fight goes by: the map's if it names one, or all of it
@@ -14900,7 +15010,7 @@ export class Sim {
         }
         let at: { x: number; y: number };
         if (atMiddle) {
-            at = findFreeSpot(this.grid, middleX, middleY, def.radius);
+            at = findFreeSpot(this.grid, middleX, middleY - (rise.offMiddle ?? 0), def.radius);
         } else {
             // East or west, as the screen's wider than it's tall and she's tall
             // herself: north of the player, she'd be off the top of it
@@ -15339,7 +15449,7 @@ export class Sim {
         this.discharges = [];
         this.fragments = [];
         if (this.hazardActor) {
-            this.hazardActor.focus = undefined;
+            this.dropHazardBeam(this.hazardActor);
         }
         this.portals = this.portals.filter((portal) => portal.kind === "gate");
         const current = this.hero;
@@ -16797,6 +16907,8 @@ export class Sim {
                     );
                     enemy.x = to.x;
                     enemy.y = to.y;
+                    // and never onto its hazard actor's (the Guardian's centre)
+                    this.keepOffHazardActor(enemy);
                 }
             }
             // and the way round is worked out again, for what's gone and what's back
@@ -20849,42 +20961,11 @@ export class Sim {
                 continue;
             }
             enemy.charge = 0;
-            // Reaching for it, from the side it was on
-            let ux = boss.x - enemy.x;
-            let uy = boss.y - enemy.y;
-            let length = fm.hypot(ux, uy);
-            if (length < 0.01) {
-                ux = 0;
-                uy = 1;
-                length = 1;
+            if (charge.lash) {
+                this.lashFrom(enemy, boss, charge.lash);
+            } else {
+                this.flingOff(enemy, boss, charge.fling ?? 0);
             }
-            ux /= length;
-            uy /= length;
-            const kept = state.phase && boss.def.boss?.phases?.phases[state.phase.index];
-            const beside = kept?.standsBeside ?? enemy.radius + boss.radius + 0.2;
-            const fromX = enemy.x + ux * beside;
-            const fromY = enemy.y + uy * beside;
-            let toX = fromX;
-            let toY = fromY;
-            for (let d = charge.fling; d > 0; d -= 0.5) {
-                const x = fromX + ux * d;
-                const y = fromY + uy * d;
-                if (this.isWalkableTile(Math.floor(x), Math.floor(y))) {
-                    toX = x;
-                    toY = y;
-                    break;
-                }
-            }
-            boss.x = boss.prevX = fromX;
-            boss.y = boss.prevY = fromY;
-            boss.flung = {
-                fromX,
-                fromY,
-                toX,
-                toY,
-                startTick: this.tick,
-                endTick: this.tick + secondsToTicks(CHARGE_FLING_SECONDS),
-            };
             if (charge.spotAnim !== undefined) {
                 this.addEffect(charge.spotAnim, enemy.x, enemy.y, 0, 60, enemy.uid);
             }
@@ -20917,6 +20998,78 @@ export class Sim {
             });
             this.refusals++;
         }
+    }
+
+    // Its boss put beside it, from the side he was on, and thrown fling tiles off it
+    private flingOff(enemy: Enemy, boss: Enemy, fling: number): void {
+        const state = boss.bossState!;
+        let ux = boss.x - enemy.x;
+        let uy = boss.y - enemy.y;
+        let length = fm.hypot(ux, uy);
+        if (length < 0.01) {
+            ux = 0;
+            uy = 1;
+            length = 1;
+        }
+        ux /= length;
+        uy /= length;
+        const kept = state.phase && boss.def.boss?.phases?.phases[state.phase.index];
+        const beside = kept?.standsBeside ?? enemy.radius + boss.radius + 0.2;
+        const fromX = enemy.x + ux * beside;
+        const fromY = enemy.y + uy * beside;
+        let toX = fromX;
+        let toY = fromY;
+        for (let d = fling; d > 0; d -= 0.5) {
+            const x = fromX + ux * d;
+            const y = fromY + uy * d;
+            if (this.isWalkableTile(Math.floor(x), Math.floor(y))) {
+                toX = x;
+                toY = y;
+                break;
+            }
+        }
+        boss.x = boss.prevX = fromX;
+        boss.y = boss.prevY = fromY;
+        boss.flung = {
+            fromX,
+            fromY,
+            toX,
+            toY,
+            startTick: this.tick,
+            endTick: this.tick + secondsToTicks(CHARGE_FLING_SECONDS),
+        };
+    }
+
+    // It lashes out to its boss wherever he stands (EnemyDef.charge lash), not moving him: its
+    // spot animation laid from it to him, and what hits him on him
+    private lashFrom(
+        enemy: Enemy,
+        boss: Enemy,
+        lash: NonNullable<NonNullable<EnemyDef["charge"]>["lash"]>,
+    ): void {
+        const dx = boss.x - enemy.x;
+        const dy = boss.y - enemy.y;
+        const length = fm.hypot(dx, dy);
+        const reach = length - boss.radius * 0.5;
+        if (length > 0.01) {
+            const yaw = yawFromVector(dx / length, dy / length);
+            for (let at = enemy.radius + lash.gap / 2; at < reach; at += lash.gap) {
+                const effect = this.addEffect(
+                    lash.spotAnim,
+                    enemy.x + (dx / length) * at,
+                    enemy.y + (dy / length) * at,
+                    lash.height,
+                    60,
+                );
+                if (effect) {
+                    effect.yaw = yaw;
+                }
+            }
+        }
+        if (lash.hitSpotAnim !== undefined) {
+            this.addEffect(lash.hitSpotAnim, boss.x, boss.y, 0, 90, boss.uid);
+        }
+        boss.yaw = yawFromVector(-dx, -dy);
     }
 
     // Its boss's bullets that reach what it stood there stop on it, and charge it

@@ -291,8 +291,6 @@ const SKIN = {
     bridge: 5,
     plain: 6,
     ruin: 7,
-    ruin2: 8,
-    ruin3: 9,
 };
 const SKINS: FloorSkinDef[] = [
     FLOOR_SKINS.archiveTile,
@@ -312,9 +310,6 @@ const SKINS: FloorSkinDef[] = [
     // A ruin: the Archive's pillar (TFA_PILLAR, 63200, 752 triangles), four tiles up and six down
     // into the void, standing on a quadrant's slices (no tile under it: the slice is the floor)
     { loc: RUIN_PILLAR },
-    // and the Archive's others (TFA_WALLKIT_ARCHIVE01_PILLAR02_FALLOFF02 and 03, 784 each)
-    { loc: RUIN_PILLAR + 1 },
-    { loc: RUIN_PILLAR + 2 },
 ];
 
 const chars = (...list: string[]) => ({ kind: "chars" as const, chars: list.join("") });
@@ -328,10 +323,9 @@ const floorRect = (r: { x0: number; y0: number; x1: number; y1: number }) => ({
 });
 
 // The Archive's own (the map's ocellusArchive.ts), its groups a_ the Vault's names: the centre
-// (the Guardian's, never to fall), the ring of our tiles round it, each quadrant (its slices and
-// its aprons) and straight, a piece each that can fall on its own (phase 2's collapse), and its
-// pillars, which stop shots and lines (the Guardian's beam) and stand when the floor round them
-// goes. The Rift's islands, each its own group, in the order they're crossed.
+// (the Guardian's, never to fall), the ring of our tiles round it, and each quadrant (its slices
+// and its aprons) and straight, a piece each that can fall on its own (phase 2's collapse). No
+// pillars (design 16.10). The Rift's islands, each its own group, in the order they're crossed.
 const R = ARCHIVE_ROOM_CHARS;
 const ARCHIVE_ROOM_TILES: FloorTileRuleDef[] = [
     {
@@ -359,17 +353,6 @@ const ARCHIVE_ROOM_TILES: FloorTileRuleDef[] = [
             }),
         ),
     ]),
-    {
-        where: chars(R.pillar),
-        skin: [
-            { skin: SKIN.ruin, weight: 1 },
-            { skin: SKIN.ruin2, weight: 1 },
-            { skin: SKIN.ruin3, weight: 1 },
-        ],
-        type: "pillar",
-        turn: "random",
-        group: "a_pillars",
-    },
     // The Rift's islands, each its own group: the Archive's stone, lighter and darker by turns, a
     // short way's the rose's purple (the void showing through: more debris falls on it), and the
     // necks between them the gap's rocks, a rock a tile (no tile under: over the void)
@@ -633,10 +616,10 @@ export const ARCHIVE_HEART_LIGHTING: LightingDef = {
 
 // ---- Ocellus, phase 1: the Keeper (the design's 7.1) ----
 //
-// He keeps the Archive from the Heart and the rim: earth thrown at the tile you stood on, which
-// cracks and falls; water fast and straight at you, which pushes; a step round the rim to its far
-// side; and the Rending Charge from the Heart, down the rose's spokes, which cracks the tiles on
-// them and drops the ones it's cracked before. A charge that catches no one leaves him spent, his
+// He keeps the Archive from the rim, off the Guardian's centre: earth thrown at the tile you stood
+// on, which cracks and falls; water fast and straight at you, which pushes; a step round the rim;
+// and the Rending Charge from where he stands, spokes out across the room, which cracks the tiles
+// on them and drops the ones it's cracked before. A charge that catches no one leaves him spent, his
 // guard down: the Anchor's moment. Every warning leaves a person's reaction (a quarter of a
 // second) over the step it asks for (the design's 7.5, Ocellus.test.ts).
 
@@ -647,12 +630,14 @@ const CHARGE_DAMAGE = 9;
 // His guard down after a charge that caught no one, and how much more he takes meanwhile
 const EXPENDED = 2;
 const GUARD_DAMAGE = 2;
-// A spoke's half width (1.6 across), and how far out it could run (the floor's edge stops it)
+// A spoke's half width (1.6 across), and how far out it could run (the floor's edge stops it):
+// from him, wherever he stands, across the Archive
 const SPOKE_HALF = 0.8;
-const SPOKE_REACH = ARCHIVE_HEART.reach + 2;
-// Tiles from the Heart's middle he steps to round the rim (the slices' rim is 14 to 15 out, the
-// straights' ends 15.5; his radius 1.5)
-const RIM = 12;
+const ARCHIVE_SPAN = 2 * ARCHIVE_HEART.reach + 4;
+// Tiles from the Archive's middle he steps to, round it (off the Guardian's centre; at the rim,
+// 12, half the ring the bot and a person keep round him was over the void, and his earth and
+// water took twice what they did: design 16.10)
+const RIM = 9;
 
 // Earth: his orange bolt thrown at where you stood, seen in flight the whole of its warning, and
 // the tile it lands on cracks and falls 3 s later (EARTH_FALL), back 10 s after. 1.3 round the
@@ -720,11 +705,11 @@ const KEEPERS_STEP: BossAttackDef = {
     rim: { distance: RIM, near: 6, far: 13, arriveSeq: OCELLUS_SEQS.teleportIn },
 };
 
-// The Rending Charge: back to the Heart (his step there, out and in), the charge gathering on him,
-// and four of the rose's spokes lit from him to the rim, straight or diagonal, 1.6 wide. From a
-// spoke's middle it's 0.8 and the Archivist's 0.35 to be off it, 0.29 s, against 1.3 s (more as
-// he steps back first). Their tiles crack as it lands; ones it's cracked before fall. Caught by
-// none, he's spent: his guard down, twice the damage.
+// The Rending Charge: cast from where he stands (the Archive's centre is the Guardian's: design
+// 16.10), the charge gathering on him, and four spokes lit out from him across the room to the
+// floor's edge, straight or diagonal, 1.6 wide. From a spoke's middle it's 0.8 and the
+// Archivist's 0.35 to be off it, 0.29 s, against 1.3 s. Their tiles crack as it lands; ones it's
+// cracked before fall. Caught by none, he's spent: his guard down, twice the damage.
 const SPOKES = { radius: SPOKE_HALF, spotAnim: OCELLUS_SPOTS.crack, rends: true };
 const RENDING_CHARGE: BossAttackDef = {
     name: "Rending Charge",
@@ -735,7 +720,6 @@ const RENDING_CHARGE: BossAttackDef = {
     range: 999,
     weight: 1,
     phases: [1],
-    toMiddle: true,
     whileHp: { above: 0.85 },
     seq: OCELLUS_SEQS.charge,
     windupSpotAnim: OCELLUS_SPOTS.charge,
@@ -744,7 +728,7 @@ const RENDING_CHARGE: BossAttackDef = {
     message: "Stand between the spokes, three tiles or more from him!",
     ground: {
         ...SPOKES,
-        spots: [{ shape: "spokes", count: 4, offset: 0, length: SPOKE_REACH }],
+        spots: [{ shape: "spokes", count: 4, offset: 0, length: ARCHIVE_SPAN }],
     },
     opens: EXPENDED,
     missSeq: OCELLUS_SEQS.expend,
@@ -758,7 +742,7 @@ const RENDING_CHARGE_DIAGONAL: BossAttackDef = {
     // crack turned a further eighth, so it'd lie across them)
     ground: {
         ...SPOKES,
-        spots: [{ shape: "spokes", count: 4, offset: 45, length: SPOKE_REACH }],
+        spots: [{ shape: "spokes", count: 4, offset: 45, length: ARCHIVE_SPAN }],
     },
 };
 // From 85%, a pair: straight, then the diagonals 0.6 s later, both shown from the start. The
@@ -772,8 +756,8 @@ const RENDING_CHARGES: BossAttackDef = {
     ground: {
         ...SPOKES,
         spots: [
-            { shape: "spokes", count: 4, offset: 0, length: SPOKE_REACH },
-            { shape: "spokes", count: 4, offset: 45, length: SPOKE_REACH, then: 0.6 },
+            { shape: "spokes", count: 4, offset: 0, length: ARCHIVE_SPAN },
+            { shape: "spokes", count: 4, offset: 45, length: ARCHIVE_SPAN, then: 0.6 },
         ],
     },
 };
@@ -1197,14 +1181,21 @@ const THRASH_DAMAGE = 5;
 // under it), and its eye is about this high
 const GUARDIAN_EDGE = 2.5;
 const GUARDIAN_EYE = 4;
+// Ocellus is never nearer the Archive's middle than this (the centre's the Guardian's: its 5 by 5,
+// corner to corner 3.5 from its middle, his 1.5 and a little): design 16.10
+const GUARDIAN_KEEP_OFF = 5.5;
 
 // Hyper Beam: "The Guardian focuses on you". A thin red line from it to you, following you 1.4 s,
 // then held 0.6 s, its strip shown (1.4 across): off it, 0.7 and the Archivist's 0.35, 0.26 s at
-// his pace, under the hold less a reaction. Then it fires to the rim, stopped by a pillar or by
-// Ocellus: he takes 6% of his hitpoints and his guard drops 2 s. The tiles it crosses crack, fall
-// 3 s later and are back 10 s after (the floor's, as his earth's). Its charge is its enrage's
-// (4204, the charge round its eye, before the cache's own beam, which isn't stopped by pillars:
-// ours is drawn, BossFightView), its pose its enrage's.
+// his pace, under the hold less a reaction. Then it fires: the cache's own beam (its enrage, 4204:
+// the charge round its eye through the warning, then its beam), turned down the line, nothing
+// stopping it, through Ocellus too: in it, he takes 6% of his hitpoints and his guard drops 2 s.
+// What it hits is what's drawn of it over the floor (the probe in plans' h2b/beamsweep.ts, played
+// at the floor as on the Guardian): out of the floor by it as it fires, then swept out along the
+// floor, to 10 tiles in 0.54 s, 17 in 0.6, 24 in 0.9, its near end lifting from 0.9 s, gone at
+// 1.2 s; its middle 1 to 1.4 across. 20 to whoever's in it, once. The tiles it sweeps over crack,
+// fall 3 s later and are back 10 s after (the floor's, as his earth's). Its pose its enrage's.
+const HYPER_BEAM_FIRE_FRAME = 291;
 const HYPER_BEAM: BossAttackDef = {
     name: "Hyper Beam",
     kind: "ground",
@@ -1219,12 +1210,27 @@ const HYPER_BEAM: BossAttackDef = {
         lock: 1.4,
         hold: 0.6,
         from: GUARDIAN_EDGE,
-        reach: SPOKE_REACH,
+        reach: ARCHIVE_SPAN,
         width: 1.4,
         boss: { share: 0.06, open: EXPENDED },
         pose: "enraged",
-        charge: { spotAnim: GUARDIAN_SPOTS.enraged, from: 140, to: 240 },
-        message: "The Guardian focuses on you: off its line, or behind a pillar!",
+        spotAnim: GUARDIAN_SPOTS.enraged,
+        fireFrame: HYPER_BEAM_FIRE_FRAME,
+        // Its frames 291 to 351, every 3 as baked, where some of it's over the floor
+        sweep: [
+            { ticks: 0, tail: 0, front: 3.5 },
+            { ticks: 6, tail: 0, front: 4.5 },
+            { ticks: 15, tail: 0, front: 7.5 },
+            { ticks: 21, tail: 0, front: 8.5 },
+            { ticks: 27, tail: 0, front: 10 },
+            { ticks: 30, tail: 0, front: 17 },
+            { ticks: 42, tail: 0, front: 21 },
+            { ticks: 45, tail: 1.5, front: 24 },
+            { ticks: 51, tail: 9, front: 24 },
+            { ticks: 57, tail: 16, front: 18 },
+            { ticks: 60, tail: 16, front: 18 },
+        ],
+        message: "The Guardian focuses on you: off its line! Put him in it.",
     },
     impactSpotAnim: GUARDIAN_SPOTS.rangedHit,
     impact: { shake: 0.3 },
@@ -1313,6 +1319,7 @@ const ARCHIVE_GUARDIAN: BossHazardActorDef = {
     name: "The Archive Guardian",
     prop: OCELLUS_GUARDIAN_PROP.id!,
     eye: GUARDIAN_EYE,
+    keepsOff: GUARDIAN_KEEP_OFF,
     phases: [
         {
             phase: 1,
@@ -1654,19 +1661,9 @@ export const OCELLUS_ENEMIES: EnemyDef[] = [
             fallSeconds: 6,
             fallRebuild: 4.5,
             fallSpotAnims: [OCELLUS_SPOTS.death, OCELLUS_SPOTS.swordDrop],
-            // Never leashed (his spells reach the whole platform): its jump is his step back to
-            // the Heart for a charge (toMiddle), out and in
-            leash: {
-                distance: 999,
-                keep: 0,
-                jump: {
-                    downSeq: OCELLUS_SEQS.teleportOut,
-                    upSeq: OCELLUS_SEQS.teleportIn,
-                    seconds: 0.5,
-                    land: { spots: [{ spotAnim: OCELLUS_SPOTS.teleportIn, fit: 2.5 }] },
-                    landAt: 0,
-                },
-            },
+            // Never leashed (his spells reach the whole platform), and never back to the middle:
+            // his charges are cast from where he stands (design 16.10)
+            leash: { distance: 999, keep: 0 },
             look: {
                 title: "#9cf08a",
                 subtitle: "#c9b0ff",
@@ -1690,6 +1687,8 @@ export const OCELLUS_ENEMIES: EnemyDef[] = [
                 distance: OCELLUS_START_DISTANCE,
                 alone: true,
                 atMiddle: true,
+                // Off the Guardian's centre, between it and you (design 16.10)
+                offMiddle: GUARDIAN_KEEP_OFF + 0.5,
                 holds: true,
                 faces: true,
                 // The camera on him as he changes, and back to you as the bridge goes
@@ -1734,8 +1733,8 @@ export const OCELLUS_ENEMIES: EnemyDef[] = [
                         // In the Archive, which has no islands: the gates are the Vault's, from
                         // phase 3
                         stands: OCELLUS_BLADE_ID,
-                        // Off the pinned Guardian (5 across), not beside the Blade in it
-                        standsBeside: GUARDIAN_EDGE + 1.5 + 0.3,
+                        // Off the pinned Guardian, its centre its own (design 16.10)
+                        standsBeside: GUARDIAN_KEEP_OFF + 0.5,
                         collapse: ARCHIVE_COLLAPSE,
                         hands: [
                             { attack: "The Hand" },
@@ -1857,10 +1856,17 @@ export const OCELLUS_ENEMIES: EnemyDef[] = [
             bullet: BLADE_BULLET,
             share: 0.06,
             stun: 4,
-            fling: 3,
             shout: "It is mine!",
-            spotAnim: OCELLUS_SPOTS.rootFire,
-            message: "He can't pull the Blade out of the Guardian!",
+            // Its discharge on it, and lashed out to him wherever he stands, the root fire on him:
+            // he isn't brought to it (the centre's the Guardian's, design 16.10)
+            spotAnim: OCELLUS_SPOTS.discharge,
+            lash: {
+                spotAnim: OCELLUS_SPOTS.discharge,
+                gap: 1.2,
+                height: 1.2,
+                hitSpotAnim: OCELLUS_SPOTS.rootFire,
+            },
+            message: "He can't pull the Blade out of the Guardian! It lashes out at him.",
             seq: OCELLUS_SEQS.expend,
         },
     },

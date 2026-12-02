@@ -466,8 +466,8 @@ export function getSpotAnimIds(): number[] {
             const siphon = attack.siphon;
             add(siphon?.spotAnim, siphon?.flightSpotAnim, siphon?.pickupSpotAnim);
             add(siphon?.bossSpotAnim);
-            // A hazard actor's beam's charge on it (BossAttackDef.beam)
-            add(attack.beam?.charge?.spotAnim);
+            // A hazard actor's beam, the cache's, played on it (BossAttackDef.beam)
+            add(attack.beam?.spotAnim);
         }
         // The Blade falling onto its hazard actor (BossHazardActorDef.pin)
         add(...(enemy.boss?.hazardActor?.pin?.spotAnims ?? []));
@@ -484,8 +484,8 @@ export function getSpotAnimIds(): number[] {
             add(chase?.exit.spotAnim, chase?.teleport.out, chase?.teleport.in);
             add(chase?.debris.spotAnim);
         }
-        // What's thrown up as a charge throws its boss off (EnemyDef.charge)
-        add(enemy.charge?.spotAnim);
+        // What's thrown up as a charge throws its boss off (EnemyDef.charge), or lashes out at him
+        add(enemy.charge?.spotAnim, enemy.charge?.lash?.spotAnim, enemy.charge?.lash?.hitSpotAnim);
         // A meteor falling and its shadow, and what's left of it when it's stopped; what a boss
         // raises against a gaze throws up (BossDef.gazeWard)
         for (const attack of enemy.boss?.attacks ?? []) {

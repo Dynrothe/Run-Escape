@@ -13,10 +13,9 @@ import {
 // The Archive is the Fractured Archive's round room as the real one looks, on its real pieces but
 // laid out our own way: the centre piece (the Guardian's, which hovers over it and is pinned to it)
 // on a 5 by 5, a ring of our tiles round it, the real room's eight slices (as four quadrants) moved a
-// tile out along their diagonals and its four straights a tile out along their seams, a strip of
-// our tiles between (the quadrant's apron), and eight of the Archive's pillars standing on the
-// slices between the spokes, for cover from a line (the Guardian's Hyper Beam). Round it, over the
-// void, the real room's walls (WALLKIT_ARCHIVE02) where the real room has them, with a gap south
+// tile out along their diagonals and its four straights a tile out along their seams, and a strip
+// of our tiles between (the quadrant's apron). No pillars: the Guardian's beam goes through
+// everything (docs/design/ocellus.md, 16.10). Round it, over the void, the real room's walls (WALLKIT_ARCHIVE02) where the real room has them, with a gap south
 // for the bridge in, and its four braziers on the diagonals just off the rim, as the real room's
 // are. Every quadrant and straight is a group that can fall on its own (phase 2's collapse).
 //
@@ -43,11 +42,6 @@ const CORE = 3;
 const PUSH = 1;
 const STRAIGHT_OUT = 1;
 const SEAM_HALF = 1;
-// The pillars on the slices, between the spokes (22.5 degrees off a seam), this far out
-const PILLAR_AT = [
-    [3, 7],
-    [7, 3],
-] as const;
 // The braziers on the diagonals, a tile off the slices' rim, as the real room's are
 const BRAZIER_AT = 10;
 // The bridge in from the south, 3 wide, from the south straight's end this many tiles out
@@ -79,7 +73,6 @@ export const ARCHIVE_ROOM_CHARS = {
     slice: { ne: "εζη", nw: "θικ", se: "λμν", sw: "ξπρ" } as Record<Corner, string>,
     // A straight's three bands from the centre out
     straight: { n: "БГД", e: "ЖЗИ", s: "ЛПФ", w: "ЦЧШ" } as Record<Seam, string>,
-    pillar: "Ψ",
     // The bridge in shares the Vault's character: one group, dropped as phase 1 begins
     bridge: "r",
 };
@@ -110,15 +103,6 @@ const RIM = Math.max(
         return Math.ceil(Math.hypot(x, y));
     }),
 );
-
-const PILLARS: Tile[] = CORNERS.flatMap(({ sx, sy }) =>
-    PILLAR_AT.map(([x, y]) => ({ x: sx * x, y: sy * y })),
-);
-for (const p of PILLARS) {
-    if (!SLICE_AT.has(key(p.x, p.y))) {
-        throw new Error(`The Archive's pillar at ${p.x},${p.y} isn't on a slice`);
-    }
-}
 
 const cornerOf = (dx: number, dy: number): Corner =>
     CORNERS.find((c) => Math.sign(dx) === c.sx && Math.sign(dy) === c.sy)!.name;
@@ -163,9 +147,6 @@ function roomCharAt(dx: number, dy: number): string {
     }
     if (ax <= CENTRE_HALF && ay <= CENTRE_HALF) {
         return C.centre;
-    }
-    if (PILLARS.some((p) => p.x === dx && p.y === dy)) {
-        return C.pillar;
     }
     const slice = SLICE_AT.get(key(dx, dy));
     if (slice) {
@@ -583,7 +564,6 @@ export const ARCHIVE_ROOM = {
     },
     // Where the player starts: the bridge's south end
     start: { x: MID_X, y: MID_Y + BRIDGE.y0 + 2 },
-    pillars: PILLARS.map((p) => ({ x: MID_X + p.x, y: MID_Y + p.y })),
     braziers: BRAZIERS.map((b) => ({ x: MID_X + b.x, y: MID_Y + b.y })),
     box: ROOM_BOX,
 };
