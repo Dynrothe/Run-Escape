@@ -1527,7 +1527,7 @@ const PARTING_VOLLEY: BossAttackDef = {
 const OCELLUS_CHASE: BossChaseDef = {
     place: "rift",
     status: "Pursue",
-    message: "After him through the Rift! The islands fall as you step on them: keep moving!",
+    message: "After him through the Rift! It's falling away behind you: keep ahead of it!",
     shout: "You will not follow where I go!",
     exit: {
         seconds: 2.6,
