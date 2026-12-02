@@ -513,6 +513,9 @@ too.
   from the start; the single charges are above 85% only.
 - **Spent**: a charge whose every spoke misses (`GroundHazard.cast`: one cast) drops his guard 2 s
   (`opens`), double damage, and he slumps (`missSeq`, 14810).
+- **Changed by H2b** (16.10): he rises 6 tiles south of the Archive's middle, not on it,
+  Keeper's Step goes round 9 tiles out, and the Rending Charge is cast from where he stands (no
+  `toMiddle`, no step back), its spokes running across the room.
 - **Past 72%** he keeps phase 1's kit through the later phases' thresholds (0.72, 0.44, 0.14, a
   2.4 s pause at each, a full bar each), each a little quicker (`tempo` 0.9, 0.85, 0.8), so the
   fight can be played and the bots can run it end to end till steps 6 to 8 build theirs. The
@@ -606,6 +609,8 @@ tested in `core/Ocellus.test.ts`:
   `FX_OCELLUS_DEATH_SWORD`, the Blade falling at his death and lying there (the real room's Blade
   you commune with after the fight). Played as an idle, it lay on its side. It's drawn unanimated
   now (`idleSeq` -1), standing, 2.3 times its size (the animation's scale), as tall as he is.
+- **Changed by H2b** (16.10): he kneels 6 tiles off the Guardian's centre, and the Blade full
+  lashes out at him where he stands (`charge.lash`); he isn't put beside it or `flung`.
 - **His kit in phase 2**: Rift Volley, Discharge, Keeper's Step and Earth (a filler, at Zachariah's
   pace), the hands all the time. Water and the Rending Charges are phases 1, 3 and 4's. Phases 3
   and 4 keep phase 1's kit and the Keeper's look till steps 7 and 8.
@@ -1378,6 +1383,9 @@ is mid-kneel.
 | **Vines**      | 2, pinned                | Roots crack the floor (3x3 glow) round the centre, 2-4 at a time                                                      | 3x3                                                       | Keep away from the centre, or step out                                                                                                                            |                                                                                       | 8                          | 1.2 s   |
 | **Thrash**     | 2, when a quadrant falls | It heaves against the Blade; a shockwave from the centre                                                              | A ring, 1 thick, 5 tiles a second                         | Cross it at a gap, or be beyond 9 tiles                                                                                                                           |                                                                                       | 6                          | 1.0 s   |
 
+H2b (16.10) changed the Hyper Beam: the cache's beam (4204), through pillars (there are none
+now) and through him; and the centre's the Guardian's alone.
+
 ### 16.3 The chase
 
 Its own phase, timed, not by hitpoints: Ocellus's bar shows "Pursue" and stays where it was.
@@ -1836,3 +1844,146 @@ intro ends in the Archive, not the chase's.
   was vanished as the chase began. Both come back as H4's props/enemies in the Vault.
 - The bot's chase read is `chaseMove`; it reads `Sim.chase` only, so H4's arrival needs nothing of
   it, but `anchorPress` goes through `chasePress` only while `Sim.chase` is set.
+
+### 16.10 H2b, the Guardian's centre and the cache beam, as built (2026-12-02)
+
+**Dynny's request** (H2b): "It should use the beam from cache, pillar does not need to block it.
+Ocellus should not be able to stand at the center with the guardian as well. Redesign the fight
+to take this into consideration." Phases 1 and 2 changed as below; the chase and the Vault didn't.
+
+**The centre is the Guardian's.** Ocellus is never within **5.5 tiles** of the Archive's middle
+while the fight's there (`BossHazardActorDef.keepsOff`: the Guardian's 5 by 5 is 3.5 from its
+middle corner to corner, his radius 1.5, and a little). Everything that places him keeps to it:
+his intro rises **6 tiles south** of the middle, between it and you (`BossIntroDef.offMiddle`;
+you're held 11 south, so he's 5 from you, the Guardian behind him); **Keeper's Step goes round at
+9 tiles** (was 12, see the sims); phase 2's kneel is **6 tiles** off the centre
+(`standsBeside`, was 4.3); and as a backstop `Sim.keepOffHazardActor` puts him back out to 5.5,
+on floor, every tick and whenever the floor's fall moves him. The test walks three seeds through
+phase 1 and 2 (his attacks, the Guardian's, the collapse, a refusal) and finds him never nearer.
+
+**Rending Charge from where he stands.** No `toMiddle`, no step back, no leash jump: the four
+spokes (straight or diagonal, the pair from 85%) run out from him to the floor's edge, across the
+room (`ARCHIVE_SPAN`, 34 tiles at most; from the rim, two cross the room and two run off behind
+him). Warned 1.3 s as before (it was 2.3 s with the step from the rim). Between spokes, 3 or more
+tiles from him, is still safe; all missing still drops his guard 2 s. The strips are the same red
+strips and violet cracks, now long ones.
+
+**The Blade refuses him without him coming to it.** Full, the pinned Blade lashes out at him
+wherever he stands (`EnemyDef.charge.lash`, `Sim.lashFrom`): its discharge (4305) on the Blade and
+laid every 1.2 tiles from it to him, 1.2 up, and the root fire (4281) on him. He takes 6% of his
+hitpoints, is stunned 4 s with his guard down, and isn't moved (`fling` is gone from the Blade;
+`flingOff` stays for a charge without a lash). "He can't pull the Blade out of the Guardian! It
+lashes out at him."
+
+**The Hyper Beam is the cache's beam (4204), unblockable.** Its warning is ours as before: the
+red line from its eye following you 1.4 s, then held 0.6 s with its strip filling (a warning
+only, no damage of its own). Then the Guardian fires its own enrage, 4204, played on it at floor
+level (as the real game plays it on the NPC) and turned down the locked line; its charge round the
+eye shows through the warning (its frames 191 to 291), and **frame 291 is the fire tick**: the
+moment its beam comes up out of the floor past the Guardian's edge. Nothing stops it: no pillars
+(gone), and it goes through Ocellus.
+
+- **What it hits is what's drawn of it** (probe `plans/ocellus/h2b/beamsweep.ts`: the model at
+  each baked frame, which half-tiles along the line have some of it above the floor): out to 3.5
+  as it fires, 7.5 by 0.3 s, 10 by 0.54 s, **17 by 0.6 s**, 24 (past the walls) by 0.9 s; its near
+  end lifting off from 0.9 s (out past 9 by 1.02 s), gone at 1.2 s. Its middle is 0.8 to 1.4
+  across (wider where it sweeps), so the hitbox stays 1.4 wide. `beam.sweep` is that table;
+  `Sim.beamStretch` interpolates it, and `stepHazardBeam` hits whoever's in `[tail, front]` once.
+  Its far end bends a tile or two sideways past 16 out: past the rim, where nobody stands.
+- **20 to you**; **him in it, 6%** of his hitpoints and his guard down 2 s (once a beam, not while
+  stunned). It passes through him, so the counterplay is to line him up as it follows and step
+  out sideways as it holds.
+- **The tiles it sweeps over crack** (our tiles: slices and straights are reinforced), falling 3 s
+  later and back 10 s after, as before. It's a ray out from the centre, as it was, so it can't cut
+  the floor in two; the collapse's never-cut-off rule is untouched (the beam's phase 1, the
+  collapse phase 2).
+- Our drawn beam (the white-hot line) is gone; `BossFightView` draws only the warning line.
+
+**The Archive's 8 pillars are gone** (their tiles are the slices': 87 a quadrant), and with them
+the `a_pillars` group and the two pillar skins only they used. `pillarsStopBullets` stays on the
+floor for the Vault's ruins. The map's grid hash didn't change (the pillars were the floor's).
+
+**The bot** (`bossReads.ts`): it reads the fired beam as danger over its whole line while it's
+over the floor, a tile more than other lines (`BEAM_KEEP`: a step back into a beam that lingers a
+second was most of the reacting bot's hits), and `lineDodge` keeps to its side off the line from
+the follow through the fire (`beamLive`). **It lines him up** (`lineUpHim`): while the beam
+follows, if a spot on the ray from the Guardian through him (in front of him or past him) is safe
+and reachable before the lock, it goes there, then steps off as it holds; never through his earth
+or water. Spokes from him need nothing new (the bot reads strips wherever they start).
+
+**Numbers changed**: the centre's keep 5.5; intro and kneel 6 off; Keeper's Step 12 → 9; the
+charge's reach 34; the beam's sweep (its fire frame 291) with its width (1.4) and damage (20) as
+before; the lash's spots. Nothing else in phases 1 and 2.
+
+**Sims** (`MAP=ocellus META=max ARMOURY=max DODGE=1`, the archivist):
+
+| Bot (seeds)             | H3                                                                               | H2b                                                                                                                                     |
+| ----------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `GOD=1` (20)            | 20 wins, **5:58** (5:29-6:20); phases 80, 63, 118, 72 s, the chase 31.2 s        | 20 wins, **5:34** (4:46-6:35); phases 64, 55, 121, 71 s, the chase 30.5 s; **0.75 beams on him** a run                                  |
+| Careful (200)           | **11%** (22; 12 die in phase 2, 7 in the chase of 188 there, 157 in 3, 2 in 4)   | **22%** (44; **2 die in phase 2**, 3 in the chase of 198 there (1 fell), 146 in 3, 5 in 4); 0.6 beams on him, 0.9 hp of beam            |
+| Reacting, `REACT=0.25`  | **1 of 300** (188 die in phase 2, 22 in the chase of 112 there, 88 in 3, 1 in 4) | **4 of 300, 1.3%** (**91 die in phase 2**, 23 in the chase of 209 there (16 fell), 168 in 3, 14 in 4); 0.7 beams on him, 2.5 hp of beam |
+| `ANCHOR=never` (30)     | **0** (2 die in phase 2, 1 in the chase, 20 in 3, 7 in 4)                        | **0** (1 dies in phase 2, 1 in the chase, 20 in 3, 8 in 4); 0.8 beams on him                                                            |
+| Careful, `HARD=1` (100) | **0** (54 die in phase 2, 10 in the chase of 46 there, 36 in 3)                  | **1** (1 in phase 1, **50 in phase 2**, 9 in the chase of 49 there (4 fell), 39 in 3); 0.7 beams on him                                 |
+
+Phases 1 and 2 are easier than H3's for every bot, not harder: fewer die in phase 2 (the careful
+bot 2 of 200 against 12, the reacting bot 91 of 300 against 188, hard 50 against 54), so more reach
+phase 3, and the careful bot's 22% is H3's 11% with those runs added (still in 15-25%). The
+reacting bot is in its 1-3% band for the first time (H1 to H3 all had it at 1 in 100 to 300). The
+beam takes less than it did (careful 0.9 hp a run, H2's 1.8; reacting 2.5, H2's 7): the cache's
+beam lingers, but it can't be hidden from behind a pillar either way, and the bot now keeps a tile
+off it. He's in it 0.6 to 0.75 times a run (H2 0.13), a third of those because the bot lines him
+up. GOD's fight is 24 s shorter (phase 1 64 s from 80: no step back to the centre for each charge,
+and his guard down more often, the beam through him and the charges from the rim missing more);
+one seed's 6:35 is over the band's 6:00.
+
+**Retuned** (by the sims): as first built (Keeper's Step still at the rim's 12), every bot did worse
+in phase 2: the careful bot 13% with 19 of 200 dying in phase 2, the reacting bot 0 of 300 with 222,
+hard 81 of 100. Rerun on H3's code (same seeds, this machine) the careful bot took 7 hp of earth and
+1.7 of water a run; H2b's 12 and 3.4. He no longer came to the centre for his charges, so he was
+always at the rim, and half the ring the bot keeps round him (5 to 8.5) was over the void, so it had
+nowhere to step. **Keeper's Step 12 → 9** gave phase 2 back (above). The bot's keep off the fired
+beam (`BEAM_KEEP`, 1 tile) took the reacting bot's beam from 9.5 hp a run to 2.5.
+
+**Phone** (`frameProbe` at 844 × 390, the phone's camera, 30 frames): the Archive at rest without
+its pillars 46.5k; the beam following 50.8k, firing 50.9k to 51.6k (4204 is 2,375 triangles, one
+at a time); **the beam firing as a quadrant falls with Thrash 57.2k**; his pair of charges from the
+rim 52.9k; the kneel 45.6k; the Blade's lash 50.3k. All under 69k.
+
+**Tick**: through the fight 0.17 ms on average (GOD, 20 runs), p99 0.64 ms; the beam's sweep is a
+segment test per hero and a crack along its new stretch, a tick, for 60 ticks (not measurable in the
+mean). The worst tick (82 ms) is 5 s in, as his intro ends, as in H3.
+
+**Deviations**:
+
+- **Keeper's Step at 9, not the rim's 12.** With the centre his no longer, he was always at the
+  rim, and half the ring a person keeps round him was over the void: the careful bot took twice
+  the earth and water it did in H3 and three times as many died in phase 2. At 9 that's back.
+- **The beam sweeps; it isn't all at once.** The cache's beam comes out of the floor by the
+  Guardian and swings out along it in 0.9 s, so what it hurts does too: 10 tiles out you're hit
+  half a second after the fire tick, at the rim 0.6 s. The warning's end is when it comes out of
+  the floor.
+- **Fired at floor level, not raised to the eye**: played as the game plays it on the Guardian,
+  its beam comes from the eye (4 up) and runs down to the floor; raised, it'd float over the room.
+- The lash is the discharge (4305) laid along the way, not a projectile: nothing in the cache
+  flies from the Blade, and 4281 laid 6 to 10 times was 7k to 12k triangles.
+- The beam's warning strip does no damage now (the beam does), and the beam is dropped (strip,
+  effect and all) if the phase changes under it.
+
+**Rough spots**:
+
+- Earth is still the careful bot's biggest phase 1 hit (12.6 a run, H3's 7), and on hard
+  30 (H3's 14): what he throws from 9 out reaches more of the floor you're on than from the centre
+  or the rim. Phase 2 makes up for it (above); H5 can look at Earth's weight or interval.
+- The beam passes through the centre piece and him; a person standing between the Guardian and
+  him takes the beam with him (as Dynny asked: nothing blocks it).
+- The lash's discharge spots are small (4305 is 428 triangles at 83%): it reads as a short purple
+  chain, the root fire on him the clearer half.
+- His spokes from the rim cross the whole room, so the cracked tiles of two charges cross each other
+  more than spokes from the middle did; the never-cut-off test still holds (90 s, a seed).
+- The reacting bot falls in the chase more (16 of 209 that got there): more of them get there, and
+  hard's and late bots' chase is H3's.
+
+**For H4**: nothing of H2b reaches the Vault: `keepsOff` acts only while the hazard actor's in its
+prop's place; `charge.lash` is the Blade's in the Archive (H4's Blade in the Vault is pulled, not
+charged); the Vault's `RENDING_*`-free kit and its ruins (and `pillarsStopBullets`) are as they
+were.

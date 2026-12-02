@@ -1520,6 +1520,18 @@ A boss's fight is in its `BossDef` and `BossAttackDef`, with no boss named in `S
       read is `chaseMove` (a timed way over the islands: off each before it falls, beside debris
       only once it's gone, across his bolts with time to spare) and `chasePress` (the anchor when
       there's no way on); `simulate-run.ts` counts the chase apart from the phases.
+    - A boss's hazard actor (`BossDef.hazardActor`, `BossHazardActorDef`: Ocellus's Archive
+      Guardian, `Sim.hazardActor`, `stepHazardActor`) acts from where its prop is, on clocks of its
+      own. Its `keepsOff` keeps its boss that far from it wherever he's put (`keepOffHazardActor`,
+      each tick and as the floor re-places him). Its `beam` attack follows the nearest hero, holds
+      (its strip a warning only), then plays the cache's own beam (`spotAnim`, its frame
+      `fireFrame` as it fires, turned down the line), and what it hurts is what's drawn of it over
+      the floor: `sweep`, the stretch `[tail, front]` of the line by ticks after it fires
+      (`beamStretch`, `stepHazardBeam`), nothing stopping it, its boss in it hit too. A stood
+      enemy's `charge.lash` lashes out to its boss where he stands (`lashFrom`) instead of putting
+      him beside it and throwing him (`flingOff`). The bot steps off the beam's line sideways as it
+      follows, holds and fires (`lineDodge`, `beamLive`), and first puts the boss in its way when it
+      can in time (`lineUpHim`).
 - A map's `music` names an OSRS track, and its recording (from the OSRS Wiki) goes in
   `src/media/music` as the name in lower case with underscores: `the_bane_of_ashihama.ogg` for
   Phosani's Nightmare. `GameClient` finds the files with a glob, so a track can be named before
