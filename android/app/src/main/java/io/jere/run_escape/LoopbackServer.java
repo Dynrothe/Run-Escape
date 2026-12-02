@@ -8,6 +8,7 @@ import android.webkit.WebResourceResponse;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -15,7 +16,10 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -44,7 +48,13 @@ final class LoopbackServer extends Thread {
     private static final String WORKER_PATH = "game/offline-check-worker.js";
     private static final String EXPORT_PATH = "/__native/export";
     private static final String IMPORT_PATH = "/__native/import";
+    private static final String MIGRATE_PATH = "/__native/migrate";
+    private static final String CONFLICT_PATH = "/__native/migrate-conflict";
     private static final int MAX_EXPORT_BYTES = 2 * 1024 * 1024;
+    // Every /__native/ request has to carry this, as a header (see requireToken below). The page
+    // fetches this same origin it was served from, so this isn't a cross-origin request and a
+    // custom header here never triggers a CORS preflight.
+    private static final String TOKEN_HEADER = "X-RunEscape-Token";
 
     /** Mirrors saveFile.ts's AppDownloads message: the game hands over {name, text}. */
     interface ExportHandler {
@@ -52,10 +62,13 @@ final class LoopbackServer extends Thread {
         boolean export(String name, String text);
     }
 
-    /** Mirrors saveFile.ts's importFromApp(): the game asks for a save file's text, or null. */
+    /** Mirrors saveFile.ts's importFromApp(): the game asks for a save file, or null. */
     interface ImportHandler {
-        /** Must block the calling (request) thread until a file is picked, or the player cancels. */
-        String importFile();
+        /**
+         * Must block the calling (request) thread until a file is picked, or the player
+         * cancels. Null means nothing was imported.
+         */
+        MainActivity.PickedFile importFile();
     }
 
     private final Context context;
@@ -64,6 +77,10 @@ final class LoopbackServer extends Thread {
     private final ExportHandler exportHandler;
     private final ImportHandler importHandler;
     private final ServerSocket socket;
+    // Random per server instance (so per process; this is never persisted anywhere, and every
+    // new process gets a fresh one) - see requireToken().
+    private final String token;
+    private final String expectedHost;
     private volatile boolean running = true;
 
     LoopbackServer(Context context, GamePathHandler games, RelayPolicy relayPolicy,
@@ -77,21 +94,31 @@ final class LoopbackServer extends Thread {
         int preferred = prefs.getInt(KEY_PORT, PREFERRED_PORT);
         this.socket = bind(preferred);
         prefs.edit().putInt(KEY_PORT, this.socket.getLocalPort()).apply();
+        byte[] tokenBytes = new byte[16];
+        new SecureRandom().nextBytes(tokenBytes);
+        StringBuilder hex = new StringBuilder(tokenBytes.length * 2);
+        for (byte b : tokenBytes) hex.append(String.format("%02x", b));
+        this.token = hex.toString();
+        this.expectedHost = "127.0.0.1:" + getPort();
     }
 
-    // Tries the saved/preferred port first (keeps the origin, and the saves under it, stable),
-    // then a small deterministic fallback range before giving up loudly.
+    // The port is the origin, and the origin is where every player's saved game lives under
+    // (CLAUDE.md, The Android app): moving it, even once, strands that save on an address the app
+    // will never load again. So this binds exactly one port, the persisted one (or PREFERRED_PORT
+    // itself on the very first launch, before anything has been persisted) - it never falls back
+    // to a neighbour, no matter what else happens to have taken the port. If it can't be had,
+    // that's a hard failure the caller already surfaces as the retry screen; silently picking a
+    // different port is the far worse failure mode, and the only reason a fallback could have
+    // seemed reasonable (a rare conflict with some other app) is exactly the situation where a
+    // fallback would quietly cost a real player their save.
     private static ServerSocket bind(int preferred) throws IOException {
         InetAddress loopback = InetAddress.getByName("127.0.0.1");
-        IOException last = null;
-        for (int port : new int[] {preferred, PREFERRED_PORT, PREFERRED_PORT + 1, PREFERRED_PORT + 2}) {
-            try {
-                return new ServerSocket(port, 50, loopback);
-            } catch (IOException exception) {
-                last = exception;
-            }
+        try {
+            return new ServerSocket(preferred, 50, loopback);
+        } catch (IOException exception) {
+            throw new IOException("Could not serve the game from its saved origin, port "
+                    + preferred + "; that port must be free for this app to use it", exception);
         }
-        throw new IOException("No loopback port available for the game server", last);
     }
 
     int getPort() {
@@ -117,6 +144,16 @@ final class LoopbackServer extends Thread {
                 Socket client = socket.accept();
                 try {
                     client.setTcpNoDelay(true);
+                    // A connection that goes quiet mid-request (a client that opened a socket
+                    // and never sends a full request, or died partway through one) must not pin
+                    // one of these per-connection threads forever. Deliberately generous rather
+                    // than tuned tight: this also bounds how long an idle keep-alive connection
+                    // the game's own pool happens to be holding sits unused before it closes
+                    // (GeckoView will transparently open a fresh one if its pooled connection was
+                    // dropped in the meantime), so the real concern here is a connection that's
+                    // open and never doing anything at all, not a busy one being cut off too
+                    // soon.
+                    client.setSoTimeout(120_000);
                 } catch (IOException ignored) {
                 }
                 // One thread per request: an export waiting on the document picker must never
@@ -131,7 +168,13 @@ final class LoopbackServer extends Thread {
     private void handle(Socket client) {
         String lastPath = null;
         try (Socket c = client) {
-            InputStream rawIn = c.getInputStream();
+            // One buffered stream shared by the whole connection: readHeaderBlock below reads a
+            // byte at a time looking for the CRLFCRLF that ends the headers, which straight off
+            // the raw socket is one read() syscall per byte. Body reads (readExactly) further
+            // below use this same buffered stream, so nothing reads unbuffered directly off the
+            // socket anywhere in this connection's lifetime.
+            BufferedInputStream rawIn = new BufferedInputStream(c.getInputStream());
+            OutputStream out = c.getOutputStream();
             // HTTP/1.1 keep-alive: GeckoView's connection pool expects to reuse connections
             // rather than a fresh TCP connection per request (HTTP/1.0 "Connection: close").
             while (running) {
@@ -146,37 +189,113 @@ final class LoopbackServer extends Thread {
                 String path = parts[1];
                 lastPath = path;
 
+                Map<String, String> requestHeaders = parseHeaders(lines);
+                String host = requestHeaders.get("host");
+                if (!expectedHost.equals(host)) {
+                    // This is what a DNS-rebinding attack actually looks like: a web page
+                    // elsewhere on the internet pointing its own hostname's DNS at 127.0.0.1 so
+                    // its scripts can reach this server through the browser. That page's Host
+                    // header is the hostname it thinks it's talking to, never this literal
+                    // 127.0.0.1:<port>, so the request stops here - including before anything is
+                    // read from or written back, so a pending migrated save never gets a chance
+                    // to end up in the response body.
+                    Log.w(TAG, "rejected request with unexpected Host header: " + host);
+                    writeResponse(out, 403, "text/plain", null, "Bad Host".getBytes(StandardCharsets.UTF_8));
+                    return;
+                }
+
                 int contentLength = 0;
-                for (int i = 1; i < lines.length; i++) {
-                    String line = lines[i];
-                    if (line.toLowerCase(java.util.Locale.ROOT).startsWith("content-length:")) {
-                        try {
-                            contentLength = Integer.parseInt(line.substring(line.indexOf(':') + 1).trim());
-                        } catch (NumberFormatException ignored) {
-                        }
+                String contentLengthHeader = requestHeaders.get("content-length");
+                if (contentLengthHeader != null) {
+                    try {
+                        contentLength = Integer.parseInt(contentLengthHeader.trim());
+                    } catch (NumberFormatException ignored) {
                     }
                 }
 
-                OutputStream out = c.getOutputStream();
-                if ("POST".equals(method) && EXPORT_PATH.equals(path)) {
+                if (!"POST".equals(method)) {
+                    if (!"GET".equals(method)) {
+                        writeResponse(out, 405, "text/plain", null,
+                                "Method not allowed".getBytes(StandardCharsets.UTF_8));
+                        continue;
+                    }
+                    handleGet(path, out);
+                    continue;
+                }
+                // Every /__native/ endpoint below is only meaningful to the page this exact
+                // server instance just served (see tokenMatches) - it must be gated before
+                // anything touches a handler that reads or writes the player's files.
+                boolean nativeEndpoint = path.equals(EXPORT_PATH) || path.equals(IMPORT_PATH)
+                        || path.equals(MIGRATE_PATH) || path.equals(CONFLICT_PATH);
+                if (nativeEndpoint && !tokenMatches(requestHeaders)) {
+                    Log.w(TAG, "rejected an unauthenticated /__native/ request");
+                    writeResponse(out, 403, "text/plain", null, "Forbidden".getBytes(StandardCharsets.UTF_8));
+                    continue;
+                }
+                if (EXPORT_PATH.equals(path)) {
                     byte[] body = readExactly(rawIn, contentLength);
                     handleExport(body, out);
-                    continue;
-                }
-                if ("POST".equals(method) && IMPORT_PATH.equals(path)) {
+                } else if (IMPORT_PATH.equals(path)) {
                     readExactly(rawIn, contentLength); // No body expected; drained all the same
                     handleImport(out);
-                    continue;
+                } else if (MIGRATE_PATH.equals(path)) {
+                    readExactly(rawIn, contentLength);
+                    handleMigrationAck(out);
+                } else if (CONFLICT_PATH.equals(path)) {
+                    readExactly(rawIn, contentLength);
+                    handleMigrationConflict(out);
+                } else {
+                    // A POST this server has no handler for at all (shouldn't happen; logged,
+                    // not silently treated as one of the endpoints above)
+                    Log.w(TAG, "unhandled POST path: " + path);
+                    writeResponse(out, 405, "text/plain", null,
+                            "Method not allowed".getBytes(StandardCharsets.UTF_8));
                 }
-                if (!"GET".equals(method)) {
-                    writeResponse(out, 405, "text/plain", null, "Method not allowed".getBytes(StandardCharsets.UTF_8));
-                    continue;
-                }
-                handleGet(path, out);
             }
         } catch (IOException e) {
             Log.w(TAG, "request handling failed for " + lastPath + ": " + e, e);
         }
+    }
+
+    // Header names lower-cased (HTTP header names are case-insensitive); repeated names keep the
+    // last one seen, which is fine for the only two this server ever looks at ("host" and the
+    // token header below, neither of which is meaningfully repeated).
+    private static Map<String, String> parseHeaders(String[] lines) {
+        Map<String, String> headers = new LinkedHashMap<>();
+        for (int i = 1; i < lines.length; i++) {
+            int colon = lines[i].indexOf(':');
+            if (colon <= 0) continue;
+            String name = lines[i].substring(0, colon).trim().toLowerCase(Locale.ROOT);
+            String value = lines[i].substring(colon + 1).trim();
+            headers.put(name, value);
+        }
+        return headers;
+    }
+
+    // Anyone else on the device can already open a TCP connection to 127.0.0.1:<port> (nothing
+    // about a loopback socket stops them), and the Host check above only rules out a *browser's*
+    // DNS-rebinding trick, not a plain socket. The token, only ever known to the page this very
+    // server instance just served, is what actually gates every endpoint that can read or write
+    // a save file, or clear a pending migration, on the player's behalf.
+    private boolean tokenMatches(Map<String, String> requestHeaders) {
+        String provided = requestHeaders.get(TOKEN_HEADER.toLowerCase(Locale.ROOT));
+        return token.equals(provided);
+    }
+
+    // The migrated settings' script (injectNativeBridge below) only calls this once it has
+    // actually run in the page and found nothing already saved under the new origin, so the
+    // old build's data is no longer needed here. Clearing any earlier than this - e.g. the
+    // moment the page is merely served, which is what this used to do - is the difference
+    // between a save surviving a bad load and vanishing for good, if the page never actually
+    // ran what it was handed.
+    private void handleMigrationAck(OutputStream out) throws IOException {
+        LegacySaveMigrator.clearPending(context);
+        writeResponse(out, 204, "text/plain", null, new byte[0]);
+    }
+
+    private void handleMigrationConflict(OutputStream out) throws IOException {
+        LegacySaveMigrator.markConflict(context);
+        writeResponse(out, 204, "text/plain", null, new byte[0]);
     }
 
     // Reads raw bytes up to and including the blank line that ends the request's headers,
@@ -265,24 +384,34 @@ final class LoopbackServer extends Thread {
     // picked (see MainActivity's importFile/startImport and saveFile.ts for the full story), so
     // the app picks and reads the file itself and hands the text back through this bridge instead.
     private byte[] injectNativeBridge(byte[] html) {
+        String tokenHeaders = "{'" + TOKEN_HEADER + "':'" + token + "'}";
         String shim = "<script>window.NativeDownloads={onmessage:null,postMessage:function(msg){"
-                + "fetch('" + EXPORT_PATH + "',{method:'POST',body:msg}).then(function(r){"
+                + "fetch('" + EXPORT_PATH + "',{method:'POST',headers:" + tokenHeaders + ",body:msg}).then(function(r){"
                 + "if(r.ok&&window.NativeDownloads.onmessage){window.NativeDownloads.onmessage({data:'saved'});}"
                 + "});},importFile:function(){"
-                + "return fetch('" + IMPORT_PATH + "',{method:'POST'}).then(function(r){"
-                + "return r.status===204?null:r.text();"
+                + "return fetch('" + IMPORT_PATH + "',{method:'POST',headers:" + tokenHeaders + "}).then(function(r){"
+                + "return r.status===204?null:r.json();"
                 + "}).catch(function(){return null;});"
                 + "}};</script>";
-        // A save migrated from the app's previous WebView-based releases (LegacySaveMigrator)
-        // waits here until the real game page actually loads, then is set only if this origin
-        // doesn't already have a save of its own - safe to run on every load, including repeats,
-        // since a key that's already present is left untouched either way.
-        String migratedSave = LegacySaveMigrator.pendingSave(context);
-        if (migratedSave != null) {
-            shim += "<script>if(!localStorage.getItem(" + JSONObject.quote(LegacySaveMigrator.SAVE_KEY)
-                    + ")){localStorage.setItem(" + JSONObject.quote(LegacySaveMigrator.SAVE_KEY) + ","
-                    + JSONObject.quote(migratedSave) + ");}</script>";
-            LegacySaveMigrator.clearPending(context);
+        // A settings/save migration from the app's previous WebView-based releases
+        // (LegacySaveMigrator) waits here until the real game page actually loads. It's applied
+        // only if this origin doesn't already have its own - safe to run on every load, including
+        // repeats, since a key that's already present is left untouched either way. This is not
+        // cleared from prefs just because the page was served: the script itself reports back
+        // (/__native/migrate, or /__native/migrate-conflict when the two origins both have
+        // something) only once it has actually run and knows what it found, so a save can't be
+        // discarded by a page load that never really happened.
+        String migratedSettings = LegacySaveMigrator.pendingBlob(context);
+        if (migratedSettings != null) {
+            String post = "{method:'POST',headers:" + tokenHeaders + "}";
+            shim += "<script>(function(){var blob=" + migratedSettings
+                    + ",ack='" + MIGRATE_PATH + "',conflict='" + CONFLICT_PATH + "';"
+                    + "if(localStorage.getItem('" + LegacySaveMigrator.SAVE_KEY + "')!==null){"
+                    + "fetch(conflict," + post + ");return;}"
+                    + "Object.keys(blob).forEach(function(key){"
+                    + "if(localStorage.getItem(key)===null)localStorage.setItem(key,blob[key]);});"
+                    + "fetch(ack," + post + ");"
+                    + "})();</script>";
         }
         String page = new String(html, StandardCharsets.UTF_8);
         // Vite marks the bundle's own <script>/<link> tags crossorigin for real web deployments
@@ -325,14 +454,25 @@ final class LoopbackServer extends Thread {
     }
 
     // 204 (no text, valid JS null through the shim below) when the player cancelled the picker;
-    // the file's text itself, as plain text, when they picked one.
+    // the file's text and real name as a JSON object, when they picked one.
     private void handleImport(OutputStream out) throws IOException {
-        String text = importHandler.importFile();
-        if (text == null) {
+        MainActivity.PickedFile picked = importHandler.importFile();
+        if (picked == null) {
             writeResponse(out, 204, "text/plain", null, new byte[0]);
             return;
         }
-        writeResponse(out, 200, "text/plain; charset=utf-8", null, text.getBytes(StandardCharsets.UTF_8));
+        JSONObject json = new JSONObject();
+        try {
+            json.put("text", picked.text);
+            json.put("name", picked.name);
+        } catch (org.json.JSONException exception) {
+            // JSONObject.put() only throws for a non-finite double or a null key, neither of
+            // which is possible here; treat it as "couldn't import" the same as a cancelled pick.
+            writeResponse(out, 204, "text/plain", null, new byte[0]);
+            return;
+        }
+        writeResponse(out, 200, "application/json; charset=utf-8", null,
+                json.toString().getBytes(StandardCharsets.UTF_8));
     }
 
     private Map<String, String> isolationHeaders() {

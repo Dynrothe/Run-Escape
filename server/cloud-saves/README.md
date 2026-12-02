@@ -26,7 +26,8 @@ relay and the collector.
 
 2. **Say where the game is.** In `server/cloud-saves/wrangler.toml`, add the web game's origin to
    `ALLOWED_ORIGINS` (comma-separated). The desktop app's (`https://run-escape.invalid`) and the
-   Android app's (`https://appassets.androidplatform.net`) are already there. If another Worker on
+   Android app's (both `https://appassets.androidplatform.net`, its origin before the GeckoView
+   port, and `http://127.0.0.1:47893`, its origin after) are already there. If another Worker on
    your account already uses rate limit namespaces `11503` to `11506`, pick others.
 
 3. **Create and deploy it**, the first time only:

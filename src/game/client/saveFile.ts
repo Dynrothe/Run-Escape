@@ -28,11 +28,15 @@ function canUseShareSheet(file: File): boolean {
 // Android's content:// document URIs with NS_ERROR_FILE_UNRECOGNIZED_PATH, confirmed against
 // GeckoView 161 on a real device; not specific to one content provider, since even this app's own
 // FileProvider URI hit the same error), so the app reads the picked file itself through Android's
-// own APIs and hands the text straight over instead.
+// own APIs and hands the text straight over instead, together with the file's real name.
+// What the app hands back for an import it read itself: the text, and the real file's name (the
+// app knows this, the bridge's own "which button opened me" label never would).
+type AppImport = { text: string; name: string };
+
 type AppDownloads = {
     postMessage(message: string): void;
     onmessage: ((event: { data: unknown }) => void) | null;
-    importFile?(): Promise<string | null>;
+    importFile?(): Promise<AppImport | null>;
 };
 
 // What to do once the app says the file it was given last is written. The app takes one at a time.
@@ -76,6 +80,6 @@ export function saveFile(name: string, text: string, type: string, kept?: () => 
 // Undefined on every platform but the Android app (no bridge to ask): the setting that imports a
 // save calls this first and only falls back to its own <input type=file> when it gets undefined
 // back, rather than a promise.
-export function importFromApp(): Promise<string | null> | undefined {
+export function importFromApp(): Promise<AppImport | null> | undefined {
     return (globalThis as { NativeDownloads?: AppDownloads }).NativeDownloads?.importFile?.();
 }

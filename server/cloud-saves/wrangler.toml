@@ -4,8 +4,14 @@ compatibility_date = "2025-09-01"
 
 [vars]
 # Comma-separated game origins: the desktop app's and the Android app's are already here; add the
-# web game's. localhost belongs in .dev.vars, never here.
-ALLOWED_ORIGINS = "https://run-escape.invalid,https://appassets.androidplatform.net"
+# web game's. localhost belongs in .dev.vars, never here - the one exception is the Android app's
+# own origin, which is a real loopback address on the player's device, not a development shortcut.
+# appassets.androidplatform.net is where the Android app's localStorage lived before the
+# GeckoView port (see docs/DEVELOPMENT.md, Android); 127.0.0.1:47893 is where it lives after it.
+# Both stay listed so a cloud save linked from either build keeps working, and neither address's
+# localStorage is ever deleted or replaced by this repo - a player who uninstalls the app loses it
+# either way, and that's Android's own doing, not something this list can undo.
+ALLOWED_ORIGINS = "https://run-escape.invalid,https://appassets.androidplatform.net,http://127.0.0.1:47893"
 # The newest save and its backups, per sync code
 KEEP_VERSIONS = "6"
 # And the last version of each of the last few UTC days (0 to 90), however many came after it

@@ -12,6 +12,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.DocumentsContract;
+import android.provider.MediaStore;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
@@ -63,6 +64,17 @@ public final class MainActivity extends Activity {
     private final RelayPolicy relayPolicy =
             new RelayPolicy(BuildConfig.COOP_URL, BuildConfig.RUN_ANALYTICS_URL,
                     BuildConfig.CLOUD_SAVE_URL);
+    // GeckoRuntime.create() only ever allows one instance per process, and there's no way to
+    // make a fresh one after the first (not even GeckoRuntime.shutdown() and recreate - the
+    // second create() throws IllegalStateException, "Only one GeckoRuntime instance is allowed").
+    // onCreate runs again every time the activity recreates: Restart on the latest version, the
+    // compatibility screen's Retry, Reopen after the content process died, and reopening the app
+    // after Exit while Android had kept the process alive. Every one of those crashed the app.
+    // The runtime therefore lives for the whole process, in a static holder created once. It's
+    // built from the application context, not from `this`, so it doesn't pin the first
+    // MainActivity instance in memory for the life of the process.
+    private static GeckoRuntime processRuntime;
+
     private GeckoRuntime runtime;
     private GeckoSession session;
     private GeckoView geckoView;
@@ -70,10 +82,11 @@ public final class MainActivity extends Activity {
     private FrameLayout root;
     private TextView loading;
     private Button menuButton;
-    // The import waiting on the document picker's result, completed (with the file's text, or
-    // null if the player cancelled) once it's read. Only ever touched on the UI thread; importFile()
-    // blocks a LoopbackServer worker thread on its own CompletableFuture, which this field is not.
-    private CompletableFuture<String> pendingImportResult;
+    // The import waiting on the document picker's result, completed (with the file's text and
+    // real name, or null if the player cancelled) once it's read. Only ever touched on the UI
+    // thread; importFile() blocks a LoopbackServer worker thread on its own CompletableFuture,
+    // which this field is not.
+    private CompletableFuture<PickedFile> pendingImportResult;
     // The export waiting on the document picker's result, completed once it's written. Only
     // ever touched on the UI thread; exportSave() blocks a LoopbackServer worker thread on its
     // own CompletableFuture, which this field is not.
@@ -147,9 +160,10 @@ public final class MainActivity extends Activity {
                 android.util.Log.w("SiteUpdater", "Not keeping to the website", exception);
             }
 
-            LegacySaveMigrator.attemptIfNeeded(this, games, handler);
-
-            loadGame();
+            // The very first game load waits for this, and only this, to answer (or time out) -
+            // serving index.html before there's a migrated save to inject would let a fresh
+            // start win against a save that's still being read off the old origin.
+            LegacySaveMigrator.attemptIfNeeded(this, games, handler, this::loadGame);
         } catch (Exception exception) {
             android.util.Log.e("MainActivity", "Could not start the game server", exception);
             showCompatibilityScreen(true);
@@ -157,7 +171,10 @@ public final class MainActivity extends Activity {
     }
 
     private void buildGeckoView() {
-        runtime = GeckoRuntime.create(this);
+        if (processRuntime == null) {
+            processRuntime = GeckoRuntime.create(getApplicationContext());
+        }
+        runtime = processRuntime;
         session = new GeckoSession();
         session.open(runtime);
         session.setContentDelegate(new GameContentDelegate());
@@ -406,10 +423,11 @@ public final class MainActivity extends Activity {
     // GeckoView-side limitation reading content:// URIs in general, not one specific provider's
     // shape of URI), so this reads the file itself through Android's own ContentResolver, which
     // has no trouble with the exact same URI, and hands the text back directly instead of ever
-    // routing the picked file through GeckoView's broken resolution.
-    private String importFile() {
+    // routing the picked file through GeckoView's broken resolution. Null means nothing was
+    // imported (the player cancelled, or the read itself failed) - see LoopbackServer.handleImport.
+    private PickedFile importFile() {
         if (destroyed || !gameReady) return null;
-        CompletableFuture<String> result = new CompletableFuture<>();
+        CompletableFuture<PickedFile> result = new CompletableFuture<>();
         handler.post(() -> startImport(result));
         try {
             return result.get();
@@ -418,7 +436,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void startImport(CompletableFuture<String> result) {
+    private void startImport(CompletableFuture<PickedFile> result) {
         if (destroyed || isFinishing() || pendingImportResult != null) {
             result.complete(null);
             return;
@@ -435,16 +453,51 @@ public final class MainActivity extends Activity {
         }
     }
 
-    // Reads a picked document's full bytes as UTF-8 text, or null if that somehow fails (the
-    // player will see the same "couldn't import" message a genuinely invalid file gives them).
-    private String readPickedFile(Uri uri) {
+    // A picked file's text and its real name, kept together so an error message can name the
+    // file the player actually picked (LoopbackServer.handleImport's JSON), not a generic label.
+    static final class PickedFile {
+        final String text;
+        final String name;
+
+        PickedFile(String text, String name) {
+            this.text = text;
+            this.name = name;
+        }
+    }
+
+    // Reads a picked document's full bytes as UTF-8 text, alongside its real display name, or
+    // null if that somehow fails (the player will see the same "couldn't import" message a
+    // genuinely invalid file gives them).
+    private PickedFile readPickedFile(Uri uri) {
         try (InputStream in = getContentResolver().openInputStream(uri)) {
             if (in == null) return null;
-            return new String(readAllBytes(in), StandardCharsets.UTF_8);
+            return new PickedFile(new String(readAllBytes(in), StandardCharsets.UTF_8),
+                    displayName(uri));
         } catch (Exception exception) {
             Log.w("MainActivity", "could not read the picked file", exception);
             return null;
         }
+    }
+
+    // Best-effort display name (MediaStore.MediaColumns.DISPLAY_NAME is the column SAF's own
+    // Downloads provider and most others report); the URI's own last path segment, or a fixed
+    // fallback, stands in when it's not available, which still beats the button's own label the
+    // old code used to fall back to.
+    private String displayName(Uri uri) {
+        String[] projection = {MediaStore.MediaColumns.DISPLAY_NAME};
+        try (android.database.Cursor cursor = getContentResolver().query(uri, projection,
+                null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int columnIndex = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME);
+                String name = cursor.getString(columnIndex);
+                if (name != null && !name.isEmpty()) {
+                    return name;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        String lastSegment = uri.getLastPathSegment();
+        return lastSegment != null && !lastSegment.isEmpty() ? lastSegment : DEFAULT_SAVE_NAME;
     }
 
     private static byte[] readAllBytes(InputStream in) throws IOException {
@@ -459,7 +512,7 @@ public final class MainActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == IMPORT_FILE) {
-            CompletableFuture<String> result = pendingImportResult;
+            CompletableFuture<PickedFile> result = pendingImportResult;
             pendingImportResult = null;
             if (result != null) {
                 Uri picked = resultCode == Activity.RESULT_OK && data != null ? data.getData() : null;

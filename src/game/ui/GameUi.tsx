@@ -892,8 +892,10 @@ function SaveSetting({ ui, client }: ScreenProps): JSX.Element {
                 onClick={(e) => {
                     const fromApp = importFromApp();
                     if (fromApp) {
-                        void fromApp.then((text) => {
-                            if (text != null) void applyImportedText(text, t("settings.save.import"));
+                        void fromApp.then((picked) => {
+                            if (picked != null) {
+                                void applyImportedText(picked.text, picked.name);
+                            }
                         });
                     } else {
                         fileInput.current?.click();
