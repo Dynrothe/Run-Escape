@@ -3,6 +3,23 @@
 What's changed in Run Escape, newest first. The game shows this on its title screen too (click
 the version in the corner).
 
+## 0.39.0 - 2026-11-29
+
+### Added
+
+- Crash reports, by trippy22: the website can send what went wrong when the game crashes or fails
+  to start, to help fix it. Share run stats in Settings turns them off too.
+
+### Changed
+
+- Auto equip, by Deivid Smarzaro: it also high alches casket gear that's worse in a stat and better
+  in none, but never a set piece, and a casket you're rerolling still asks.
+
+### Fixed
+
+- The victory screen opens when a Soulreaper axe's Harvest lands the final blow, and the Tombs'
+  Apmeken room says when its roof or a vent gives way. Fixed by trippy22.
+
 ## 0.38.0 - 2026-11-27
 
 ### Added

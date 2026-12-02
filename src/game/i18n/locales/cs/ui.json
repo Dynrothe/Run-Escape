@@ -83,7 +83,6 @@
     "pause.title.paused": "Pozastaveno",
     "settings.auto_alch.desc": "Při otevření truhly promění předmět v mince bez přerušení výpravy. Má přednost před automatickým nasazením výbavy.",
     "settings.auto_alch.name": "Automatický High alch",
-    "settings.auto_equip.desc": "Výbavu z truhly nasadí do prázdného slotu nebo pokud zlepší alespoň jednu statistiku a žádnou nezhorší. Část sady nikdy nesundá. Automatická přeměna na mince má přednost.",
     "settings.auto_equip.name": "Automatické vybavování",
     "settings.auto_pause.desc.mouse": "Pozastaví hru, když kliknete mimo její okno",
     "settings.auto_pause.desc.touch": "Pozastaví hru, když ji opustíte",

@@ -13,7 +13,7 @@ import {
 import { RARITIES, RARITY_ORDER, Rarity, rollRarityFrom } from "../content/rarity";
 import { SETS, countSetPieces, getItemSet, getSetPieces } from "../content/sets";
 import { StatText, compareStatValues, formatStats } from "../content/stats";
-import { CasketTier, GearSlot, ItemDef, SetDef, StatKey } from "../content/types";
+import { CasketTier, GearDef, GearSlot, ItemDef, SetDef, StatKey } from "../content/types";
 import { isAvailable } from "../content/unlocks";
 import { Rng } from "./Rng";
 import type { CardCaps } from "./Upgrades";
@@ -137,19 +137,50 @@ export function shouldAutoEquip(
     if (getItemSet(worn)) {
         return false;
     }
-    const offeredStats = getGearStats(item, upgrades);
-    const wornStats = getGearStats(worn, gearUpgrades[item.slot] ?? 0);
-    let better = false;
-    for (const key of Object.keys({ ...wornStats, ...offeredStats }) as StatKey[]) {
-        const offered = offeredStats[key] ?? 0;
-        const current = wornStats[key] ?? 0;
-        const change = compareStatValues(key, current, offered);
-        if (change < 0) {
-            return false;
-        }
-        better ||= change > 0;
+    return compareShownStats(worn, gearUpgrades[item.slot] ?? 0, item, upgrades) > 0;
+}
+
+// Auto equip's other half: a piece the casket shows only losses for against
+// what's worn is alched. A set piece, worn or offered, stays the player's
+// decision, and so does an empty slot (Auto equip fills it).
+export function shouldAutoAlch(
+    gear: Partial<Record<GearSlot, string>>,
+    gearUpgrades: Partial<Record<GearSlot, number>>,
+    item: ItemDef,
+    upgrades: number,
+): boolean {
+    if (item.kind !== "gear" || getItemSet(item)) {
+        return false;
     }
-    return better;
+    const wornId = gear[item.slot];
+    if (wornId === undefined) {
+        return false;
+    }
+    const worn = getGear(wornId);
+    if (getItemSet(worn)) {
+        return false;
+    }
+    return compareShownStats(worn, gearUpgrades[item.slot] ?? 0, item, upgrades) < 0;
+}
+
+// 1 when the offered piece's shown stats are at least the worn one's with one
+// higher, -1 when they're at most with one lower, 0 when equal or a trade-off
+function compareShownStats(
+    worn: GearDef,
+    wornUpgrades: number,
+    item: GearDef,
+    upgrades: number,
+): number {
+    const offeredStats = getGearStats(item, upgrades);
+    const wornStats = getGearStats(worn, wornUpgrades);
+    let better = false;
+    let worse = false;
+    for (const key of Object.keys({ ...wornStats, ...offeredStats }) as StatKey[]) {
+        const change = compareStatValues(key, wornStats[key] ?? 0, offeredStats[key] ?? 0);
+        better ||= change > 0;
+        worse ||= change < 0;
+    }
+    return better === worse ? 0 : better ? 1 : -1;
 }
 
 // What wearing a piece does for the worn gear's sets: 1 when it's another

@@ -146,6 +146,7 @@ go stale. Add anything that cost you time to work out.
 | The relays' rows in the collector, for runs they flag  | `server/analytics/README.md` (Run checks)                              |
 | The same relay on Cloudflare, and its setup            | `server/cloudflare/`                                                   |
 | Run stats: a run's report, its collector, the viewer   | `client/RunAnalytics.ts`, `server/analytics/`                          |
+| Crash reports to Sentry (the website's build only)     | `src/errorReporting.ts`, `docs/DEVELOPMENT.md` (Crash reports)         |
 | Cloud saves' Worker: sync codes, revisions, backups    | `server/cloud-saves/`                                                  |
 | Co-op lockstep and rooms; the lobby UI                 | `src/game/client/coop/`, `ui/CoopScreen`                               |
 | The lobby's Menu: Skills, Settings, back to the room   | `GameClient.openMenu`, `backToRoom`, `CoopScreen.tsx` (`LobbyMenu`)    |

@@ -33,6 +33,7 @@ import {
     rollCasketItem,
     rollCasketTier,
     setChange,
+    shouldAutoAlch,
     shouldAutoEquip,
     shouldWear,
 } from "./Loot";
@@ -200,6 +201,65 @@ describe("items", () => {
                             `${worn.id}+${wornUpgrades} to ${offered.id}+${upgrades}`,
                         ).toBe(lines.length > 0 && lines.every((line) => line.better));
                     }
+                }
+            }
+        });
+    });
+
+    describe("auto alch with auto equip", () => {
+        test.each([
+            ["dragon_boots", "rune_boots", true],
+            ["rune_boots", "dragon_boots", false],
+            ["rune_boots", "rune_boots", false],
+            ["rune_boots", "climbing_boots", false],
+            ["black_slayer_helmet", "slayer_helmet", true],
+            ["helm_of_neitiznot", "rune_full_helm", true],
+            ["rune_full_helm", "coif", false],
+        ])("%s worn, %s offered: %s", (wornId, offeredId, expected) => {
+            const worn = getGear(wornId);
+            expect(shouldAutoAlch({ [worn.slot]: worn.id }, {}, getGear(offeredId), 0)).toBe(
+                expected,
+            );
+        });
+
+        test("never alches into an empty slot, a utility item or a set piece", () => {
+            for (const item of [...GEAR, ...UTILITY]) {
+                expect(shouldAutoAlch({}, {}, item, 0), item.id).toBe(false);
+            }
+            for (const piece of GEAR.filter((item) => getItemSet(item))) {
+                const worse = { ...piece, id: "worse", set: undefined, stats: {} };
+                expect(shouldAutoAlch({ [piece.slot]: piece.id }, {}, worse, 0), piece.id).toBe(
+                    false,
+                );
+                for (const worn of GEAR.filter(
+                    (item) => item.slot === piece.slot && !getItemSet(item),
+                )) {
+                    expect(
+                        shouldAutoAlch({ [worn.slot]: worn.id }, { [worn.slot]: 10 }, piece, 0),
+                        `${worn.id} to ${piece.id}`,
+                    ).toBe(false);
+                }
+            }
+        });
+
+        test("compares endless upgrades", () => {
+            const boots = getGear("rune_boots");
+            expect(shouldAutoAlch({ feet: boots.id }, { feet: 1 }, boots, 0)).toBe(true);
+            expect(shouldAutoAlch({ feet: boots.id }, { feet: 1 }, boots, 1)).toBe(false);
+        });
+
+        test("alches what the casket shows only losses for", () => {
+            for (const worn of GEAR.filter((item) => !getItemSet(item))) {
+                for (const offered of GEAR.filter(
+                    (item) => item.slot === worn.slot && !getItemSet(item),
+                )) {
+                    const lines = pairStats(getGearStats(worn, 0), getGearStats(offered, 0)).filter(
+                        (pair) => pair.change !== undefined,
+                    );
+                    expect(
+                        shouldAutoAlch({ [worn.slot]: worn.id }, {}, offered, 0),
+                        `${worn.id} to ${offered.id}`,
+                    ).toBe(lines.length > 0 && lines.every((line) => !line.better));
                 }
             }
         });

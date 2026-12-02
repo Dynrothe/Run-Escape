@@ -16,6 +16,7 @@ import {
 import { OsrsLoadingBar } from "../../components/rs/loading/OsrsLoadingBar";
 import compass from "../../components/rs/minimap/compass.png";
 import minimapFrame from "../../components/rs/minimap/minimap-frame.png";
+import { CRASH_REPORTS } from "../../errorReporting";
 import { EquipSlot } from "../../rs/model/player/PlayerModelLoader";
 import { isCoarsePointer } from "../../util/DeviceUtil";
 import { describeBlessed } from "../client/BlessingViews";
@@ -683,13 +684,19 @@ function CoopChatSetting({ ui, client }: ScreenProps): JSX.Element {
     );
 }
 
-// Only in a build that has a collector to send to
+// Only in a build that has a collector or crash reports to send to (errorReporting.ts)
 function RunStatsSetting({ ui, client }: ScreenProps): JSX.Element | null {
-    if (!RUN_ANALYTICS_URL) {
+    if (!RUN_ANALYTICS_URL && !CRASH_REPORTS) {
         return null;
     }
+    const text = [
+        RUN_ANALYTICS_URL && t("settings.run_stats.desc"),
+        CRASH_REPORTS && t("settings.run_stats.crashes"),
+    ]
+        .filter(Boolean)
+        .join(" ");
     return (
-        <Setting name={t("settings.run_stats.name")} text={t("settings.run_stats.desc")}>
+        <Setting name={t("settings.run_stats.name")} text={text}>
             <Toggle
                 on={ui.display.runStats}
                 label={t("settings.run_stats.name")}

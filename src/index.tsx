@@ -1,6 +1,7 @@
 import React, { Suspense, lazy } from "react";
 import ReactDOM from "react-dom/client";
 
+import "./errorReporting";
 import { GameApp } from "./game/GameApp";
 import "./index.css";
 import reportWebVitals from "./reportWebVitals";

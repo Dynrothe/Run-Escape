@@ -402,11 +402,19 @@ Metrics contain aggregate numbers only, with no player names, addresses or room 
 **Run analytics** are separate from relay health metrics. Solo and co-op hosts can submit anonymous
 end-of-run stats to a Cloudflare D1 collector, regardless of relay, when the build has
 `VITE_RUN_ANALYTICS_URL`. Players can turn it off with Share run stats in Settings, which only
-shows in a build that has a collector. A co-op relay set up for it also sends a row of its own for
+shows in a build that has a collector or crash reports (below). A co-op relay set up for it also sends a row of its own for
 a run its checks flag, whatever that setting says (and the setting's text says so). See the
 [collector setup, daily analytics and leaderboard](../server/analytics/README.md). To look
 through an export of its database offline, run `node server/analytics/viewer/serve.mjs` and drop
 the file on the page.
+
+**Crash reports** go to Sentry from a website build with `VITE_SENTRY_DSN` (`src/errorReporting.ts`;
+setup in the README): uncaught errors, unhandled rejections and the two startup failures, tagged
+with the build ID. Without the DSN the SDK isn't in the bundle. They're for the website only: the
+desktop and Android apps follow its build, so it skips their origins (`GAME_ORIGIN`, and
+`appassets.androidplatform.net`), which their policies wouldn't let reach Sentry anyway. A new
+origin for either app needs adding there. Share run stats turned off sends none: `beforeSend`
+reads the setting for each report, and the setting's text says so in a build that has them.
 
 ## Android
 
@@ -2879,7 +2887,12 @@ Auto alch comes first. Auto equip goes by `Loot.shouldAutoEquip`, as Production 
 the sim: the stats as upgraded and rounded as the casket shows them (`stats.compareStatValues`,
 which its Wearing and New table uses too, through `stats.pairStats`), none lower and at least one
 higher. So it takes what the table's Difference shows only in green, though a stat can be lower
-by less than a shown step (2.5% and 3% both show +3%). It's not the rarity-based `shouldWear`, and
+by less than a shown step (2.5% and 3% both show +3%). The other way round (none higher, at
+least one lower, `Loot.shouldAutoAlch`) it alches, though not a set piece offered or worn, nor
+into an empty slot. It doesn't wait on a reroll or banish left: a casket's first item is answered
+at once. But a casket the player rerolled (`rerolledChest`, set in `afterReroll`) asks about worse
+gear while `rerollsLeft` is above 0, or the rerolls they meant for it would go unused. Production
+Prodigy alches whatever it doesn't wear. It's not the rarity-based `shouldWear`, and
 it never replaces a worn set piece. Only an automatic answer gets a line saying what it did (`autoChest`
 remembers which casket it was). In co-op the casket stays hidden, though the menu still opens,
 until the host's frame brings the answer back. One that's lost or turned away would leave nothing
