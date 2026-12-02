@@ -1930,6 +1930,7 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
     // Each tick's cost in ms (TICKS=1), and the most there was at once
     const tickMs: number[] | undefined = process.env.TICKS === "1" ? [] : undefined;
     const arrivalMs: number[] = [];
+    const chaseMs: number[] = [];
     let mostEnemies = 0;
     let mostPickups = 0;
     if (fresh && finalBoss) {
@@ -2096,6 +2097,10 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
             // Through an arrival (BossArrivalDef: the cut-scene, the pull, the threshold after)
             if (arriving || sim.arrival) {
                 arrivalMs.push(tickMs[tickMs.length - 1]);
+            }
+            // and a chase's run (BossChaseDef: the Rift's wave, its debris, him ahead)
+            if (sim.chase?.stage === "run") {
+                chaseMs.push(tickMs[tickMs.length - 1]);
             }
             mostEnemies = Math.max(mostEnemies, sim.enemies.length);
             mostPickups = Math.max(mostPickups, sim.pickups.length);
@@ -2453,6 +2458,15 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
                     ? `; arrival ${arrivalMs.length} ticks, mean ${(
                           arrivalMs.reduce((sum, t) => sum + t, 0) / arrivalMs.length
                       ).toFixed(3)}ms, worst ${Math.max(...arrivalMs).toFixed(3)}`
+                    : "") +
+                (chaseMs.length > 0
+                    ? `; chase ${chaseMs.length} ticks, mean ${(
+                          chaseMs.reduce((sum, t) => sum + t, 0) / chaseMs.length
+                      ).toFixed(3)}ms, p99 ${[...chaseMs]
+                          .sort((a, b) => a - b)
+                          [
+                              Math.floor(chaseMs.length * 0.99)
+                          ].toFixed(3)}, worst ${Math.max(...chaseMs).toFixed(3)}`
                     : ""),
         );
     }

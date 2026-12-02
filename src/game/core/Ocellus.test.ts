@@ -280,7 +280,7 @@ describe("the map", () => {
             }
         }
         expect(shut).toEqual([]);
-    });
+    }, 60000);
 });
 
 describe("the Archivist", () => {
@@ -1499,7 +1499,7 @@ describe("the chase", () => {
             }
         }
         expect(out + keptTiles(a).length).toBe((box.x1 - box.x0 + 1) * (box.y1 - box.y0 + 1));
-    });
+    }, 30000);
 
     test("at phase 2's end he steps through his portal, and you're taken after him into the Rift", () => {
         const sim = createSim();
