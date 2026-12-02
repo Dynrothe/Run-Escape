@@ -1229,6 +1229,11 @@ export class GameAssets {
                     riderLocs.set(key, { kind: "loc", key, locId: loc, animated });
                 }
             }
+            // and its rubble, drawn as they are (FloorDef.rubble)
+            for (const { loc } of map.floor?.rubble?.pieces ?? []) {
+                const key = getFloorRiderKey(loc);
+                riderLocs.set(key, { kind: "loc", key, locId: loc });
+            }
             requests.push(...riderLocs.values());
             // A collapsing floor's cracks, played as they open (FloorDef.collapse)
             for (const locId of map.floor?.collapse?.cracks ?? []) {

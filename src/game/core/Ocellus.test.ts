@@ -1,6 +1,8 @@
 import { existsSync } from "node:fs";
 
 import { chaseMove } from "../../../scripts/game/bossReads";
+import { CollisionFlag } from "../../rs/pathfinder/flag/CollisionFlag";
+import { rubbleDrawnBox } from "../client/rubble";
 import {
     ARCHIVE_GATES,
     ARCHIVE_HEART_FLOOR,
@@ -227,12 +229,15 @@ describe("the map", () => {
     });
 
     // Nothing round the Heart is a ledge (none's drawn): its four corners, a landing raised between
-    // the stairs, blocked the floor round it where it looked open (H6, design 16.13)
-    test("the floor drawn round the Heart is walked on: no ledges, every way out of every tile", () => {
+    // the stairs, blocked the floor round it where it looked open (H6, design 16.13). What blocks
+    // there now is the Guardian's wreckage, drawn (H7, 16.14): its tiles and no others
+    test("the floor drawn round the Heart is walked on: no ledges, every way out of every tile but the rubble's", () => {
         const sim = createSim();
         startFight(sim);
         expect(sim.moveToPlace("vault")).toBe(true);
+        expect(sim.throwRubble(true)).toBe(true);
         const floor = sim.floor!;
+        const rubbleTile = (ax: number, ay: number) => sim.rubbleAt(ax + 0.5, ay + 0.5);
         const cx = Math.floor(M.x);
         const cy = Math.floor(M.y);
         const ways = [
@@ -262,6 +267,10 @@ describe("the map", () => {
                 // doesn't; shots-build-h6/collision-02 has the game's)
                 const solid = (ax: number, ay: number) =>
                     sim.grid.isSolid(ax, ay) || (Math.abs(ax - cx) <= 1 && Math.abs(ay - cy) <= 1);
+                // The rubble's tiles block, and nothing else does (but that 3 by 3)
+                if (Math.abs(x - cx) > 1 || Math.abs(y - cy) > 1) {
+                    expect(sim.grid.isSolid(x, y), `${x - cx},${y - cy}`).toBe(rubbleTile(x, y));
+                }
                 if (solid(x, y)) {
                     continue;
                 }
@@ -2083,6 +2092,247 @@ describe("the arrival in the Vault", () => {
         expect(other.propPoses.get("vault_blade")!.hidden).toBeUndefined();
         expect(him.bossState!.phase!.pauseEnd).toBeGreaterThan(other.tick);
         expect(other.devNextPhase()).toBe(false);
+    });
+});
+
+// The Guardian's wreckage (FloorDef.rubble, design 16.14): thrown out as it blows apart, lying on
+// the Heart's four corners, blocking exactly what's drawn, going with its floor
+describe("the Guardian's wreckage", () => {
+    const RUBBLE = ARCHIVE_HEART_FLOOR.rubble!;
+
+    test("thrown out as the Guardian blows apart, it lands on the Heart's four corners", () => {
+        const sim = createSim();
+        const boss = startFight(sim);
+        const arrival = toArrival(sim, boss);
+        expect(ARRIVAL.explode.rubble).toBe(true);
+        arrivalAt(sim, arrival, ARRIVAL.explode.at - 0.1);
+        expect(sim.rubble).toBeUndefined();
+        expect(sim.rubbleBoxes()).toEqual([]);
+        arrivalAt(sim, arrival, ARRIVAL.explode.at + 0.02);
+        expect(sim.rubble).toBeDefined();
+        expect(sim.rubbleBoxes()).toEqual([]);
+        // Down by the time the Guardian's gone, before he's out of his portal
+        const lands = Math.max(...sim.rubble!.landTicks) - arrival.startTick;
+        expect(lands / TICKS_PER_SECOND).toBeLessThanOrEqual(ARRIVAL.explode.goneAt + 0.2);
+        expect(lands / TICKS_PER_SECOND).toBeLessThan(ARRIVAL.appear.at);
+        arrivalAt(sim, arrival, lands / TICKS_PER_SECOND + 0.02);
+        expect(sim.rubble!.there).toEqual(RUBBLE.pieces.map(() => true));
+        expect(sim.rubbleBoxes()).toHaveLength(RUBBLE.pieces.length);
+        // On each corner, one over its landing (the purple spoke tile), out from the stairs'
+        // corner: the same on each, turned
+        const corners = sim.rubbleBoxes().map((b) => ({
+            x: Math.sign((b.x0 + b.x1) / 2 - M.x),
+            y: Math.sign((b.y0 + b.y1) / 2 - M.y),
+        }));
+        for (const c of ["1,1", "1,-1", "-1,1", "-1,-1"]) {
+            expect(corners.filter((k) => `${k.x},${k.y}` === c)).toHaveLength(
+                RUBBLE.pieces.length / 4,
+            );
+        }
+        const inner = sim
+            .rubbleBoxes()
+            .filter((b) => Math.min(Math.abs(b.x0 - M.x), Math.abs(b.x1 - M.x)) === 2.5);
+        expect(inner).toHaveLength(4);
+        for (const box of inner) {
+            expect(Math.min(Math.abs(box.y0 - M.y), Math.abs(box.y1 - M.y))).toBe(2.5);
+            const spoke = tileOf(
+                sim,
+                M.x + 3 * Math.sign(box.x0 - M.x),
+                M.y + 3 * Math.sign(box.y0 - M.y),
+            );
+            expect(groupOf(sim, spoke)).toMatch(/quadrant/);
+            expect(
+                sim.rubbleAt(sim.floor!.tileOf(spoke).x + 0.5, sim.floor!.tileOf(spoke).y + 0.5),
+            ).toBe(true);
+        }
+        // He's out of his portal and at the wreck without walking into any of it
+        arrivalAt(sim, arrival, ARRIVAL.seconds - 0.1);
+        expect(sim.rubbleAt(boss.x, boss.y, boss.radius)).toBe(false);
+    });
+
+    test("it blocks exactly what's drawn: its model's box is its footprint, and so's what stops you", () => {
+        const sim = createSim();
+        const boss = startFight(sim);
+        toLatePhase(sim, boss, 3);
+        expect(sim.rubble!.there).toEqual(RUBBLE.pieces.map(() => true));
+        const box = { x0: 0, y0: 0, x1: 0, y1: 0 };
+        for (const piece of RUBBLE.pieces) {
+            const drawn = rubbleDrawnBox(piece);
+            for (const key of ["x0", "y0", "x1", "y1"] as const) {
+                expect(drawn[key]).toBeCloseTo(piece[key], 9);
+            }
+            // Every tile of it solid, all of each, and none round it for it
+            for (let y = piece.y0 - 1; y < piece.y1 + 1; y++) {
+                for (let x = piece.x0 - 1; x < piece.x1 + 1; x++) {
+                    const inside = x >= piece.x0 && x < piece.x1 && y >= piece.y0 && y < piece.y1;
+                    // (the heap beside it on its diagonal touches it corner to corner)
+                    const other = RUBBLE.pieces.some(
+                        (o) => o !== piece && x >= o.x0 && x < o.x1 && y >= o.y0 && y < o.y1,
+                    );
+                    expect(sim.rubbleAt(x + 0.5, y + 0.5)).toBe(inside || other);
+                    if (inside) {
+                        expect(sim.grid.isSolid(x, y)).toBe(true);
+                        expect(sim.grid.getSolidBox(x, y, box)).toEqual({
+                            x0: x,
+                            y0: y,
+                            x1: x + 1,
+                            y1: y + 1,
+                        });
+                        // Bolts and his void go over it
+                        expect(
+                            sim.grid.getFlags(x, y) & CollisionFlag.OBJECT_PROJECTILE_BLOCKER,
+                        ).toBe(0);
+                        expect(sim.floor!.isPillarTile(x, y)).toBe(false);
+                    }
+                }
+            }
+            // Walked at, you stop at its edge, not short of it nor in it
+            const cx = (piece.x0 + piece.x1) / 2;
+            const cy = (piece.y0 + piece.y1) / 2;
+            const out = Math.sign(cx - M.x);
+            place(sim, cx + out * 2.6, cy);
+            run(sim, 1, -out, 0);
+            const edge = out > 0 ? piece.x1 : piece.x0;
+            expect(Math.abs(sim.player.x - edge)).toBeCloseTo(sim.player.radius, 2);
+        }
+    });
+
+    test("it falls with the first of its tiles to go, and is back with the last; never onto anyone", () => {
+        const sim = createSim();
+        const boss = startFight(sim);
+        toLatePhase(sim, boss, 3);
+        const floor = sim.floor!;
+        const k = RUBBLE.pieces.findIndex((p) => p.x0 > M.x && p.y0 > M.y);
+        const piece = RUBBLE.pieces[k];
+        // Its landing (the corner nearest the Heart, our tile), and the slice's corner under it,
+        // which a quadrant's drop leaves (the slices go only whole)
+        const landing = { x: piece.x0, y: piece.y0 };
+        const stays = { x: piece.x1 - 1, y: piece.y1 - 1 };
+        const tile = floor.index(landing.x, landing.y);
+        // The north-east quadrant shaking: it lies there, blocking, through the warning
+        sim.floorAct({ kind: "drop", group: "quadrant_ne" });
+        run(sim, 0.1);
+        expect(floor.dropWarnAt[tile]).not.toBe(-1);
+        expect(sim.rubble!.there[k]).toBe(true);
+        expect(sim.grid.isSolid(stays.x, stays.y)).toBe(true);
+        // Gone with it, and nothing stands in the hole
+        run(sim, (floor.dropAt[tile] - sim.tick) / TICKS_PER_SECOND + 0.05);
+        expect(sim.rubble!.there[k]).toBe(false);
+        expect(sim.rubbleAt(stays.x + 0.5, stays.y + 0.5)).toBe(false);
+        expect(floor.isGone(tile, sim.tick)).toBe(true);
+        // its tiles that went are holes, those still standing walked on
+        const tiles: number[] = [];
+        for (let y = piece.y0; y < piece.y1; y++) {
+            for (let x = piece.x0; x < piece.x1; x++) {
+                const i = floor.index(x, y);
+                tiles.push(i);
+                expect(sim.grid.isSolid(x, y)).toBe(floor.isGone(i, sim.tick));
+            }
+        }
+        expect(floor.isGone(floor.index(stays.x, stays.y), sim.tick)).toBe(false);
+        // The other corners' are where they were
+        const ne = RUBBLE.pieces.map((p) => p.x0 > M.x && p.y0 > M.y);
+        expect(sim.rubble!.there.filter((there, n) => there && !ne[n])).toHaveLength(
+            ne.filter((x) => !x).length,
+        );
+        // Back with its floor, but not onto you: it waits till you're off it (stood on its tile
+        // that stayed)
+        place(sim, stays.x + 0.5, stays.y + 0.5);
+        for (
+            let t = 0;
+            t < 20 * TICKS_PER_SECOND && tiles.some((i) => floor.isGone(i, sim.tick));
+            t++
+        ) {
+            run(sim, 1 / TICKS_PER_SECOND);
+        }
+        run(sim, 0.1);
+        expect(tiles.some((i) => floor.isGone(i, sim.tick))).toBe(false);
+        expect(sim.rubble!.there[k]).toBe(false);
+        expect(sim.grid.isSolid(stays.x, stays.y)).toBe(false);
+        // off it, east onto the apron beside it
+        place(sim, piece.x1 + 1.5, piece.y0 + 0.5);
+        run(sim, 0.05);
+        expect(sim.rubble!.there[k]).toBe(true);
+        expect(sim.grid.isSolid(stays.x, stays.y)).toBe(true);
+    });
+
+    test("Obliteration takes it all with the rim (each has a tile past the disc), so phase 4's disc is clear", () => {
+        const sim = createSim();
+        const boss = startFight(sim);
+        toLatePhase(sim, boss, 4);
+        expect(sim.rubble!.there).toEqual(RUBBLE.pieces.map(() => false));
+        expect(sim.rubbleBoxes()).toEqual([]);
+        const floor = sim.floor!;
+        const near = (p: { x0: number; x1: number }) =>
+            Math.min(Math.abs(p.x0 - M.x), Math.abs(p.x1 - M.x)) === 2.5;
+        for (const piece of RUBBLE.pieces.filter(near)) {
+            // its landing's on the disc, standing and walked on again
+            const landing = {
+                x: piece.x0 > M.x ? piece.x0 : piece.x1 - 1,
+                y: piece.y0 > M.y ? piece.y0 : piece.y1 - 1,
+            };
+            expect(floor.isGone(floor.index(landing.x, landing.y), sim.tick)).toBe(false);
+            expect(sim.grid.isSolid(landing.x, landing.y)).toBe(false);
+        }
+    });
+
+    test("nothing's cut off by it: every tile walked on within 6 of the Heart reaches every other", () => {
+        const sim = createSim();
+        const boss = startFight(sim);
+        toLatePhase(sim, boss, 3);
+        const floor = sim.floor!;
+        const cx = Math.floor(M.x);
+        const cy = Math.floor(M.y);
+        // As the hero walks: a tile that's standing and not solid, diagonally only past two
+        const open = (x: number, y: number) => {
+            const i = floor.index(x, y);
+            return i >= 0 && !floor.isGone(i, sim.tick) && !sim.grid.isSolid(x, y);
+        };
+        const near = (x: number, y: number) => Math.max(Math.abs(x - cx), Math.abs(y - cy)) <= 6;
+        const key = (x: number, y: number) => `${x},${y}`;
+        const start = { x: cx + 2, y: cy + 2 };
+        expect(open(start.x, start.y)).toBe(true);
+        const seen = new Set([key(start.x, start.y)]);
+        const queue = [start];
+        while (queue.length > 0) {
+            const { x, y } = queue.pop()!;
+            for (let dy = -1; dy <= 1; dy++) {
+                for (let dx = -1; dx <= 1; dx++) {
+                    const nx = x + dx;
+                    const ny = y + dy;
+                    if (
+                        seen.has(key(nx, ny)) ||
+                        !open(nx, ny) ||
+                        (dx !== 0 && dy !== 0 && !(open(nx, y) && open(x, ny))) ||
+                        Math.max(Math.abs(nx - cx), Math.abs(ny - cy)) > 14
+                    ) {
+                        continue;
+                    }
+                    seen.add(key(nx, ny));
+                    queue.push({ x: nx, y: ny });
+                }
+            }
+        }
+        const cut: string[] = [];
+        let walked = 0;
+        for (let y = cy - 6; y <= cy + 6; y++) {
+            for (let x = cx - 6; x <= cx + 6; x++) {
+                if (near(x, y) && open(x, y)) {
+                    walked++;
+                    if (!seen.has(key(x, y))) {
+                        cut.push(`${x - cx},${y - cy}`);
+                    }
+                }
+            }
+        }
+        expect(walked).toBeGreaterThan(60);
+        expect(cut).toEqual([]);
+        // and the Heart's corner by each, the way round it by him, is open
+        for (const piece of RUBBLE.pieces) {
+            const sx = Math.sign(piece.x0 - M.x);
+            const sy = Math.sign(piece.y0 - M.y);
+            expect(open(cx + 2 * sx, cy + 2 * sy)).toBe(true);
+        }
     });
 });
 

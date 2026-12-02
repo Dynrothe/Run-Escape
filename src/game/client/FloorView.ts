@@ -13,6 +13,7 @@ import type {
     FloorPieceDef,
     FloorPieceLocDef,
     FloorRiderDef,
+    FloorRubbleDef,
     FloorSkinDef,
 } from "../content/types";
 import {
@@ -35,6 +36,7 @@ import {
     getFloorRiderKey,
     getFloorSkinKey,
 } from "./GameAssets";
+import { rubblePlacement } from "./rubble";
 
 // The floor a map draws itself (MapDef.floor, core/ArenaFloor.ts): every tile is the rising slab's
 // model at rest, so each can move on its own, and the map leaves the floor under it hidden (a
@@ -290,6 +292,13 @@ const RIDER_FALL = 1.4;
 const RIDER_DEPTH = 1.5;
 const RIDER_TURN = 520;
 const RIDER_VIEW = 24;
+// A floor's rubble (FloorDef.rubble) in flight: turning over this much (RS angle units) on its
+// way, from this share of its size; its tiles' scorch darkening in over this long once it's down
+// (ticks), and its plate over a big piece's tile (one the piece draws) this far up (tiles)
+const RUBBLE_SPIN = 1400;
+const RUBBLE_FROM_SIZE = 0.55;
+const RUBBLE_SCORCH_IN = 12;
+const RUBBLE_PLATE = 0.02;
 const DRIFT_BOB = 0.18;
 const DRIFT_RATE = 0.12;
 
@@ -326,6 +335,29 @@ const DIRECTIONS: [number, number][] = [
 ];
 
 // Two tints together
+// A tint t of the way from none (white) to this one
+function towardsTint(tint: number, t: number): number {
+    const c = (shift: number) => Math.round(255 + (((tint >> shift) & 0xff) - 255) * t) << shift;
+    return c(16) | c(8) | c(0);
+}
+
+// The floor's tiles (indices) under a piece of rubble (FloorDef.rubble)
+function rubbleTiles(
+    floor: ArenaFloor,
+    box: { x0: number; y0: number; x1: number; y1: number },
+): number[] {
+    const tiles: number[] = [];
+    for (let y = Math.floor(box.y0); y < Math.ceil(box.y1); y++) {
+        for (let x = Math.floor(box.x0); x < Math.ceil(box.x1); x++) {
+            const i = floor.index(x, y);
+            if (i >= 0) {
+                tiles.push(i);
+            }
+        }
+    }
+    return tiles;
+}
+
 function mulTint(a: number, b: number): number {
     if (b === NO_TINT) {
         return a;
@@ -475,6 +507,8 @@ export class FloorView {
         const onGround = def.onGround === true;
         this.onGround = onGround;
         const covered = this.covered(floor);
+        // The tiles under rubble lying there (FloorDef.rubble), scorched dark, by how far
+        const scorched = def.rubble && sim.rubble ? this.scorched(sim, floor, now) : undefined;
         for (let i = 0; i < floor.riseAt.length; i++) {
             // What isn't floor is the pit's; a slab's drawn from its south-west tile, as one; and a
             // tile under a big piece is the piece's to draw
@@ -540,6 +574,10 @@ export class FloorView {
                 tint = mulTint(this.shade(0, CRACK_DARKEN * hits), tint);
                 pitch += CRACK_TILT * hits * Math.cos(phase * Math.PI * 2);
                 roll += CRACK_TILT * hits * Math.sin(phase * Math.PI * 2);
+            }
+            const scorch = scorched?.get(i);
+            if (scorch !== undefined) {
+                tint = mulTint(towardsTint(def.rubble!.scorch, scorch), tint);
             }
             const sink = hits > 0 && !stages ? CRACK_SINK * hits : 0;
             // Sunken, in the shade of what's round it
@@ -788,7 +826,8 @@ export class FloorView {
                 options.edgeColor = skin.light ?? PLATE_LIGHT;
                 pressed = floor.pressed[trigger] ? PLATE_SINK : 0;
             }
-            // Among others at rest, none of its sides show: its top alone
+            // Among others at rest, none of its sides show: its top alone; nor under rubble lying
+            // there (FloorDef.rubble), whatever's beside it but a hole
             const lid = lids[skinIndex];
             if (
                 lid &&
@@ -801,7 +840,7 @@ export class FloorView {
                 ramp === RAMP_NONE &&
                 w === 1 &&
                 h === 1 &&
-                this.amongStill(floor, col, row, tick, lift)
+                (scorch === 1 || this.amongStill(floor, col, row, tick, lift))
             ) {
                 actors.draw(lid, lid.anims[0], 0, x, ground, y, turn, options);
             } else {
@@ -838,6 +877,220 @@ export class FloorView {
         if (def.riders) {
             this.drawRiders(actors, sim, floor, def.riders, now, fallTicks);
         }
+        if (def.rubble && sim.rubble) {
+            this.drawRubble(actors, sim, floor, def.rubble, now, fallTicks, covered, scorched);
+        }
+    }
+
+    // The tiles under each piece of rubble lying there (FloorDef.rubble, Sim.rubble), and how far
+    // they're scorched (darkening in as it lands)
+    private scorched(sim: Sim, floor: ArenaFloor, now: number): Map<number, number> {
+        const out = new Map<number, number>();
+        const rubble = sim.rubble!;
+        floor.def.rubble!.pieces.forEach((piece, k) => {
+            if (!rubble.there[k]) {
+                return;
+            }
+            const t = Math.min(1, Math.max(0, (now - rubble.landTicks[k]) / RUBBLE_SCORCH_IN));
+            for (const i of rubbleTiles(floor, piece)) {
+                out.set(i, Math.max(out.get(i) ?? 0, t));
+            }
+        });
+        return out;
+    }
+
+    // A floor's rubble (FloorDef.rubble): each piece thrown out on its arc, turning over and
+    // growing to its size; then lying over its footprint, its model fitted to it (rubblePlacement)
+    // and the tiles under it scorched (a big piece's own drawn over with a plate); going with the
+    // first of its tiles to go as a rider does (rattling, tipping over and falling away), and up
+    // again with the last of them back
+    private drawRubble(
+        actors: ActorRenderer,
+        sim: Sim,
+        floor: ArenaFloor,
+        def: FloorRubbleDef,
+        now: number,
+        fallTicks: number,
+        covered: Uint8Array | undefined,
+        scorched: Map<number, number> | undefined,
+    ): void {
+        const rubble = sim.rubble!;
+        const options = this.options;
+        const tick = Math.floor(now);
+        const seconds = now / TICKS_PER_SECOND;
+        const player = sim.player;
+        const { dropWarnAt, dropAt, restoreAt, restoredAt } = floor;
+        const lids = (floor.def.skins ?? [DEFAULT_FLOOR_SKIN(floor.def)]).map((skin) =>
+            this.assets.get(getFloorLidKey(skin)),
+        );
+        def.pieces.forEach((piece, k) => {
+            const cx = (piece.x0 + piece.x1) / 2;
+            const cy = (piece.y0 + piece.y1) / 2;
+            if (
+                tick < rubble.thrownTicks[k] ||
+                Math.abs(cx - player.x) > RIDER_VIEW ||
+                Math.abs(cy - player.y) > RIDER_VIEW
+            ) {
+                return;
+            }
+            const model = this.assets.get(getFloorRiderKey(piece.loc));
+            if (!model) {
+                return;
+            }
+            const at = rubblePlacement(piece);
+            // On the floor's top (its tiles' heights: FloorDef.levels), the mean of those under it
+            const tiles = rubbleTiles(floor, piece);
+            let lift = 0;
+            for (const i of tiles) {
+                const tile = floor.tileOf(i);
+                lift += floor.liftAt(tile.x + 0.5, tile.y + 0.5) / tiles.length;
+            }
+            const ground = sim.grid.getHeight(cx, cy) / 128 - lift;
+            // Taller (FloorRubbleDef.tall): scaled up all over, and stretched back to its footprint
+            const tall = def.tall ?? 1;
+            const fit = () => {
+                options.scale = tall;
+                options.stretchX = at.stretchX / tall;
+                options.stretchZ = at.stretchZ / tall;
+            };
+            this.reset();
+            fit();
+            const landTick = rubble.landTicks[k];
+            if (now < landTick) {
+                // In flight: out from the blast on its arc, turning over, growing to its size
+                const t =
+                    (now - rubble.thrownTicks[k]) / Math.max(1, landTick - rubble.thrownTicks[k]);
+                const from = def.from;
+                const fromGround =
+                    sim.grid.getHeight(from.x, from.y) / 128 -
+                    floor.liftAt(from.x, from.y) -
+                    from.height;
+                const height = fromGround + (ground - fromGround) * t - 4 * def.peak * t * (1 - t);
+                const spin = (1 - t) * RUBBLE_SPIN;
+                const phase = this.phase(k);
+                options.pitch = spin * Math.cos(phase * Math.PI * 2);
+                options.roll = spin * Math.sin(phase * Math.PI * 2);
+                options.scale = tall * (RUBBLE_FROM_SIZE + (1 - RUBBLE_FROM_SIZE) * t);
+                actors.draw(
+                    model,
+                    model.anims[0],
+                    0,
+                    from.x + (at.x - from.x) * t,
+                    height,
+                    from.y + (at.y - from.y) * t,
+                    at.yaw + spin,
+                    options,
+                );
+                this.reset();
+                return;
+            }
+            // Down: the first of its tiles to go, and whether they're all coming back
+            let first = -1;
+            let rising = -1;
+            let back = true;
+            for (const i of tiles) {
+                if (dropWarnAt[i] !== -1 && (first < 0 || dropAt[i] < dropAt[first])) {
+                    first = i;
+                }
+                if (floor.isGone(i, tick)) {
+                    if (restoreAt[i] === -1 || tick < restoreAt[i]) {
+                        back = false;
+                    } else if (rising < 0 || restoredAt[i] > restoredAt[rising]) {
+                        rising = i;
+                    }
+                }
+            }
+            let down = 0;
+            let turn = 0;
+            if (first >= 0 && tick >= dropAt[first]) {
+                if (back && rising >= 0) {
+                    // Up out of the dark with the last of its tiles
+                    const t = smooth(
+                        (now - restoreAt[rising]) /
+                            Math.max(1, restoredAt[rising] - restoreAt[rising]),
+                    );
+                    options.alpha = Math.min(1, t * 2);
+                    down = (1 - t) * RESTORE_DEPTH;
+                } else {
+                    // Tipping over and falling away with the first of its tiles
+                    const t = (now - dropAt[first]) / (fallTicks * RIDER_FALL);
+                    if (t >= 1) {
+                        this.reset();
+                        return;
+                    }
+                    const phase = this.phase(first);
+                    options.alpha = t < FADE_FROM ? 1 : 1 - (t - FADE_FROM) / (1 - FADE_FROM);
+                    down = t * t * FALL_DEPTH * RIDER_DEPTH;
+                    const over = smooth(Math.min(1, t * 1.6)) * RIDER_TURN;
+                    options.pitch = over * Math.cos(phase * Math.PI * 2);
+                    options.roll = over * Math.sin(phase * Math.PI * 2);
+                }
+            } else if (!rubble.there[k]) {
+                // Back, but waiting for whoever's in its way
+                this.reset();
+                return;
+            } else if (first >= 0 && tick >= dropWarnAt[first]) {
+                // Rattling and sagging with it
+                const t = Math.min(
+                    1,
+                    (now - dropWarnAt[first]) / Math.max(1, dropAt[first] - dropWarnAt[first]),
+                );
+                const tremor = this.tremor(
+                    seconds,
+                    this.phase(first),
+                    SAG_TREMOR * (0.4 + 0.6 * t),
+                    0,
+                );
+                down = t * t * SAG_DEPTH + tremor.lift;
+                turn = tremor.turn;
+            }
+            actors.draw(
+                model,
+                model.anims[0],
+                0,
+                at.x,
+                ground + down,
+                at.y,
+                at.yaw + turn,
+                options,
+            );
+            this.reset();
+            // A big piece's tiles under it (ones it draws, not tiles of their own) scorched with a
+            // plate of the floor's tile, dark: one stretched over them all where they're a block at
+            // one height (a slice's corner), else one each
+            const plated = tiles.filter((i) => covered?.[i] && scorched?.get(i) !== undefined);
+            const lid = plated.length > 0 ? lids[floor.layout.skin[plated[0]]] : undefined;
+            if (lid) {
+                const at = plated.map((i) => floor.tileOf(i));
+                const heights = at.map((t) => floor.liftAt(t.x + 0.5, t.y + 0.5));
+                const x0 = Math.min(...at.map((t) => t.x));
+                const y0 = Math.min(...at.map((t) => t.y));
+                const w = Math.max(...at.map((t) => t.x)) - x0 + 1;
+                const h = Math.max(...at.map((t) => t.y)) - y0 + 1;
+                const block = w * h === at.length && heights.every((v) => v === heights[0]);
+                const plates = block
+                    ? [{ x: x0, y: y0, w, h }]
+                    : at.map((t) => ({ ...t, w: 1, h: 1 }));
+                options.tint = towardsTint(def.scorch, scorched!.get(plated[0])!);
+                for (const plate of plates) {
+                    const x = plate.x + plate.w / 2;
+                    const y = plate.y + plate.h / 2;
+                    options.stretchX = plate.w;
+                    options.stretchZ = plate.h;
+                    actors.draw(
+                        lid,
+                        lid.anims[0],
+                        0,
+                        x,
+                        sim.grid.getHeight(x, y) / 128 - floor.liftAt(x, y) - RUBBLE_PLATE,
+                        y,
+                        0,
+                        options,
+                    );
+                }
+            }
+            this.reset();
+        });
     }
 
     // When the big piece over a rider's tile is seen to fall (drawPieces), or never

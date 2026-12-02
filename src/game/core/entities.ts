@@ -210,6 +210,14 @@ export type BossArrival = {
     anchored: boolean;
 };
 
+// A floor's rubble, thrown (FloorDef.rubble, Sim.throwRubble): when each piece was thrown and
+// lands, and whether each lies there now, blocking (landed, and every tile under it standing)
+export type FloorRubble = {
+    thrownTicks: number[];
+    landTicks: number[];
+    there: boolean[];
+};
+
 // Enemies walking to a boss to be absorbed (BossAttackDef summon.walkTo)
 export type BossWalkers = {
     attack: BossAttackDef;

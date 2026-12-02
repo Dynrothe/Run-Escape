@@ -2568,3 +2568,177 @@ not a number: **left for Dynny** (see below). No phase 3 number was changed.
 - The floor's void pools on an Unleash's quadrant, the tightest moment of phase 3 on a phone, are
   68.6k (H5 68.9k): little margin under 69k.
 - His void bolt's line is still a coloured line (a projectile's, not the Blade's floor).
+
+### 16.14 H7, the Guardian's wreckage (2026-12-02)
+
+**Dynny's choice, option A.** H6 mended the Heart's corners and phase 3 became far too easy
+(careful 77%, aimed at 15-25%). The way back is the Guardian's wreckage: rubble you can see, lying
+on the Heart's corners as chokepoints, landing as part of H4's crash and explosion.
+
+**The heaps.** The Archive's rubble, heaps of the Guardian's own grey-green mossy stone (the
+cache's "Rubble", 62826 and 62828, 2 by 2, 252 and 270 triangles; `OCELLUS_RUBBLE`). Looked at
+first and left: the cache's own wreck of the Guardian (62800, "Archive Guardian", its skull, roots
+and a hand) is 5 by 5 and 2.2k, the whole Heart; 62829 (375) and the 3 by 3 heap (62830, 514) were
+most of the wreckage's cost on a phone, so the 3 by 3 heaps are the 2 by 2 models stretched. On
+each of the Heart's four corners, as the north-east's (mirrored onto the others, `RUBBLE_HEAPS`):
+
+- a **3 by 3 heap** from 3 to 5 tiles east and north of the Heart's middle tile: over the purple
+  landing between the stairs (H5's invisible ledge), the plateau's corner beside it and the
+  slice's;
+- a **2 by 2 heap** from 6 to 7, out along the diagonal, corner to corner with it.
+
+Together a wall along each diagonal from the stairs' corner to 8 tiles out. Each quadrant is split
+near him into two halves: the way between them is over the Heart's edge, by him, or out round the
+far heap's end, so circling him tight is blocked and you commit to a side. Each quadrant still
+reaches the Heart by both its stairs, each half by the lane beside the heaps (a tile wide between
+the near heap and the fallen seam), and nothing's cut off (tested, and the bots' stuck time went
+down: careful 19.8 s a run in H6, 15.5 s).
+
+**How it lands and falls.** At the explosion (2.4 s into the arrival) the eight heaps are thrown out
+of the blast from 2 tiles over the Guardian's middle, each 0.55 s on an arc 2.5 tiles high, 0.03 s
+apart, tumbling and growing to their size, all down by 3.16 s: the Guardian's gone at 3 s and he
+steps out of his portal at 3.2 s (`BossArrivalDef.explode.rubble`, `FloorDef.rubble`,
+`Sim.throwRubble`; dev's Next phase lays them at once). They lie there through phase 3. A heap goes
+with **the first of its tiles to go**, rattling through its warning, tipping over and falling away
+as the floor's riders do (`FloorView.drawRubble`), and is back with the last of them, never onto
+anyone (it waits till they're off). **The Sundering takes none** (the seams run between the
+corners); an Unleash takes its quadrant's two heaps, and they're back with it; **Obliteration takes
+them all** (each has a tile past phase 4's disc, 5.5 out), so phase 4's disc is as it was. Nothing
+floats: a heap's tile that stayed is walked on as soon as it's gone, and one that went is a hole
+(`ArenaGrid.dropTile` no longer skips a tile because a run's object stands on it).
+
+**What blocks is exactly what's drawn.** Each heap's footprint is a box of whole tiles, and that's
+what blocks (`Sim.rubbleBoxes`, the grid's run objects, `ArenaGrid.setObjects`, which the cold's
+braziers used alone till now). The model's fitted to it exactly: its extent as the game bakes it
+(`OCELLUS_RUBBLE`, checked against the cache by `scripts/cache/ocellus-rubble.ts`) stretched to the
+footprint and turned (`client/rubble.ts`), drawn 1.8 times taller than the cache has it (a third of
+a tile of rubble didn't read as in the way from the game's camera). The tiles under a heap are drawn
+scorched, a warm dark tint (a slice's tiles, which the slice draws, get a plate of the floor's tile
+stretched over them), so its edge is the scorch's edge. `collision-vault-rubble.png` has the grid
+walked tile by tile over the game: the cyan boxes are the footprints and the drawn heaps, solid, and
+nothing else round the Heart blocks.
+
+**Bolts and his void pass over it.** It's low rubble, and a bolt of yours stopping on a heap, or
+his not reaching you behind one, would read as a miss: the boxes block walking, not shots (no
+projectile-blocker flag, not a floor pillar). His Void Rift and Siphon are never thrown onto a
+heap, nor your soul fragment flung there (`groupSpot`, `tearSoul`).
+
+**His pathing, and a finding.** In phase 3 **he never leaves the Heart's middle**. His body's 1.5
+round; once the Sundering drops the seams, the Heart's edge is a tile from the holes on either
+side and there's nowhere off its middle 3 by 3 he fits (`TRACE=1`: he's within a tile of the middle
+all phase 3, in H6 as in H5). So "kiting him round the Heart" was always circling him at range, and
+that's why H6's walk speeds (to 4) moved nothing. None of the rubble is within his reach there (from
+wherever his middle can be, the nearest heap's corner is 2.1 off, past his 1.5), and his walk in
+the arrival is laid straight. **His place in the Pull moved in**: beside the wreck 2.2 from the middle (2.8 till now:
+his side was over the south-west heap), 0.6 more of a walk for the Anchor's bind (the bot anchored
+every Pull it reached still). Letting him walk off the Heart would want a smaller body for walking,
+a design change of its own: not done.
+
+**The bot** (`bossReads.ts`): the floor it'll stand on keeps its radius off a heap (a spot that close
+is one it'd be pushed off), so its straight walks and pockets never run through one; its walk over
+the floor (BFS) went round solid tiles already; and circling him, a heap ahead turns it back the
+other way round rather than standing against it.
+
+**Tuning.** The layout first (careful, seeds 1 to 60, H6 on the same seeds 77%), then phase 3's
+numbers with the wall:
+
+| Layout, numbers                                                    | Careful         | Reacting     |
+| ------------------------------------------------------------------ | --------------- | ------------ |
+| No rubble (H7's bot and Pull)                                      | 83%             |              |
+| A 2 by 2 on each corner (3 to 4 out)                               | 72%             | 3.3% (60)    |
+| A 3 by 3 on each corner (3 to 5)                                   | 62%             |              |
+| Two 2 by 2s on each diagonal (3 to 4, 5 to 6)                      | 55%             |              |
+| 3 by 3: Cleave 3 wide; 16 damage; the Siphon gives back a quarter  | 48; 62; 63%     |              |
+| 3 by 3, phase 3's hitpoints 1.2 times (its wins 5:29)              | 40%             |              |
+| **The wall**: the 3 by 3 and a 2 by 2 past it on each diagonal     | 52%             | 2% (100)     |
+| The wall, Cleave 3 wide; and phase 3's tempo 0.75                  | 35%; 23%        | -; 0% (100)  |
+| The wall, Cleave 3 wide, tempo 0.8; Cleave 2.5, tempo 0.75         | 30%; 33%        | 0%; 0% (100) |
+| The wall, tempo 0.75                                               | 32%             | 2% (100)     |
+| and (100 seeds): phase 3 1.1 times; Bolt 8; Bolt 9; both 1.1 and 7 | 33; 28; 28; 28% | -; 1%; 1%    |
+| and tempo 0.7; Bolt 8 and Cleave 2.5                               | 36%; 27%        | -; 0%        |
+
+A wider Cleave was the one number that bit, and it took the reacting bot to none: the lanes by the
+heaps are where a quarter of a second late can't get off a wider strip. The tempo (0.85 to 0.75) did
+the most to the careful bot without touching the reacting one, and the Void Bolt (6 to 8) a little
+more: as built, **the wall, phase 3's tempo 0.75 and the Void Bolt 8**. The rest is noise at these
+seed counts (100 seeds is ±4.5).
+
+**Sims** (`MAP=ocellus META=max ARMOURY=max DODGE=1`, the archivist):
+
+| Bot (seeds)             | H6                                                                              | H7                                                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `GOD=1` (20)            | 20 wins, 5:22 (4:55-5:50); phases 51, 54, 133, 61 s, the chase 30.6 s           | 20 wins, **5:18 (4:52-5:40)**, every seed in 4:30-6:00; phases 51, 54, 130, 60 s, the chase 30.6 s           |
+| Careful (200)           | 77% (1 dies in phase 2, none in the chase, 43 in 3, 2 in 4)                     | **27%** (54; 1 in phase 2, none in the chase of 199 there, 137 in 3, 8 in 4); every Pull it reached anchored |
+| Reacting, `REACT=0.25`  | 4.3% (63 in phase 2, 45 in the chase of 237 there (28 fell), 156 in 3, 23 in 4) | **0.7%**, 2 of 300 (63 in phase 2, 45 in the chase (28 fell), 186 in 3, 4 in 4)                              |
+| `ANCHOR=never` (30)     | 0 (1 in phase 2, none in the chase, 18 in 3, 11 in 4)                           | **0** (1 in phase 2, none in the chase, 28 in 3, 1 in 4)                                                     |
+| Careful, `HARD=1` (100) | 12% (28 in phase 2, 6 in the chase of 72 there (none fell), 52 in 3, 2 in 4)    | **0** (28 in phase 2, 6 in the chase (none fell), 66 in 3)                                                   |
+
+Phases 1, 2 and the chase are H6's to the seed (nothing before the arrival changed: the same deaths
+there for every bot). Phase 3 is where it's all moved: the careful bot's deaths there 43 → 137, its
+damage from the Void Bolt 6.3 a run → 19.3 and from Cleave 1.8 → 6.4, Shadow Slash under one (the
+wall keeps it off his side of the Heart). GOD's fight is 4 s shorter (his tempo: more swings
+missed, his guard down more). **The careful bot is 2 over its band's top (27%, ±3.1 at 200 seeds)
+and the reacting bot just under its bottom (0.7%)**: the two bots are further apart than the bands,
+and every lever tried that took the careful bot lower took the reacting one to none. Hard mode's
+careful bot no longer wins (its 1.45 times his hitpoints was set when phase 3 was H5's, and it's ≤3%
+as asked; a person's playtest is the better judge of it now).
+
+**Phone** (`frameProbe` at 844 × 390, the phone's camera, 30 frames). The heaps cost **1.6k to 2.2k**
+wherever phase 3 is seen (measured with and without them at the same moment, `phone-cost.mjs`). For
+room: the floor's collapse draws one block at a time near you (two), the void's pools on warned floor
+are the four nearest (six), its drift is sparser, and the tiles under a heap are drawn as their tops.
+H6's moments, the same script (`shots-void.mjs`), H6's build and H7's:
+
+| Moment                                      | H6                  | H7                  |
+| ------------------------------------------- | ------------------- | ------------------- |
+| The Sundering, the seams going              | 58.5k               | 55.0k               |
+| His first swing after it, at your side      | 60.5k               | 61.5k               |
+| Shadow Slash winding up; as it lands        | 61.9k; 63.3k        | 66.4k; 69.2k        |
+| Cleave winding up; as it lands              | 59.5k; 65.0k        | 62.2k; 67.5k        |
+| **Unleash, the quadrant you're on going**   | **68.6k**           | **69.3k**           |
+| Phase 4: the Beam; the chains; a ring going | 38.1k; 37.9k; 47.9k | 39.3k; 37.5k; 47.6k |
+
+and the wreckage's own (`shots-h7.mjs`): the explosion throwing it 49.1k to 53.4k, landed 56.4k, the
+Pull 48.5k, phase 3 steady beside a heap 60.3k, the Sundering scanned 55.0k to 60.0k, an Unleash's
+heaps falling with it 60.8k to 61.6k. **The tight spots are just over 69k**: Slash landing and the
+Unleash at 69.2-69.3k on H6's spots, and on the north-east corner looking north over both north
+quadrants, Slash landing 69.8k and an Unleash 70.9k. That view was over before the wreckage (72.5k
+without it at an Unleash there in the cost probe's run): it's the heaviest of the Vault, not the
+heaps'. The same moment varies by a few thousand run to run (Slash landing on H6's spot was 64.9k
+and 69.2k in two H7 runs).
+
+**Tick** (`Sim.step`, GOD, 20 runs, `TICKS=1`): through the fight 0.160 ms on average, p99 0.46 ms
+(H6 0.167, 0.56); the arrival 0.140 ms, its worst 2.0 ms; the chase 0.194 ms, its worst 8.7 ms as it
+begins (as H6); the worst tick 71.6 ms in the first run (its warm-up, as H6). A heap costs the sim a
+check of its tiles a tick (`stepRubble`), and the grid's objects are set again only when one comes or
+goes.
+
+**Deviations**:
+
+- **A wall along each diagonal, not a heap on each corner**: a heap over each corner's landing
+  (what H5's ledges blocked) took the careful bot from 83% to 72%, a 3 by 3 to 62%. The bot sees
+  the heaps and goes round them as H5's never could round an unseen ledge (it walked into those
+  and stood), so the wreckage has to be more than H5's four tiles to be a chokepoint.
+- **Phase 3's numbers moved too**: tempo 0.85 → 0.75, the Void Bolt 6 → 8. Cleave, Slash, his
+  hitpoints, the Siphon are as they were.
+- **His Pull spot** is 2.2 from the Heart's middle (2.8): it was over a heap.
+- **He doesn't walk in phase 3**, as before H7 (above): the rubble's for the player.
+- The 3 by 3 heaps are the 2 by 2 models stretched (the cache's 3 by 3 is twice the triangles).
+- **Room on a phone for it** (phone, below): the floor's collapse draws **one block at a time** near
+  you (two), the void's pools on warned floor are **the four nearest** (six), the tiles under a heap are
+  drawn as their tops alone (the heap hides their sides), and the void's drift
+  is one to every 6 by 6 (5). The lower Archive spaced wider (9 by 9) saved nothing, as in H5, and
+  is as it was.
+
+**What's left**:
+
+- The careful bot at 27% and the reacting at 0.7%, each just past its band; a person's playtest of
+  the wall is the better guide now (a person reads a heap as a heap; the bot reads it exactly).
+- Hard mode's careful bot never wins now (≤3% asked; its 1.45 was tuned when phase 3 was H5's).
+- On a phone, phase 3's tightest moments are just over 69k (69.2-69.3k on H6's spots, 69.8-70.9k
+  on the north-east corner looking north, a view that was over before the heaps): the next thing
+  to take is in the slices' collapse pieces at an Unleash, not the heaps.
+- The bot's kiting drive in the shots script stood still on a phone (its kiting shots are the
+  desktop's).
+- He stands on the Heart through phase 3 (his body doesn't fit off it once the seams fall). A walking
+  Ocellus would make the wall a chase round heaps, and would want his walking body smaller.

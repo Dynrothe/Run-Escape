@@ -352,6 +352,7 @@ import {
     EventOption,
     FairyRing,
     FallingRock,
+    FloorRubble,
     Glyph,
     GroundFire,
     GroundHazard,
@@ -2088,6 +2089,8 @@ export class Sim {
     // A phase's way in under way (BossArrivalDef: Ocellus's arrival in the Vault and the Pull), and
     // for the bots' counts: arrivals begun, pulls anchored
     arrival?: BossArrival;
+    // The floor's rubble once it's thrown (FloorDef.rubble: the Guardian's wreckage in the Vault)
+    rubble?: FloorRubble;
     arrivals = 0;
     pullsAnchored = 0;
     chases = 0;
@@ -2637,7 +2640,7 @@ export class Sim {
         this.realm = this.rules.find((rule): rule is RealmRule => rule instanceof RealmRule);
         this.cold = this.rules.find((rule): rule is ColdRule => rule instanceof ColdRule);
         this.roots = this.rules.find((rule): rule is RootRule => rule instanceof RootRule);
-        this.syncBrazierCollision();
+        this.syncObjectCollision();
         // Overgrown and Frozen: roots don't grow on ice
         const cold = this.cold;
         if (this.roots && cold) {
@@ -4423,6 +4426,9 @@ export class Sim {
         this.stepBossFight();
         this.stepGoldenSheep();
         this.stepFloor();
+        if (this.rubble) {
+            this.stepRubble(this.rubble);
+        }
         this.stepRule();
         this.stepRelics();
         this.stepPickups();
@@ -7882,6 +7888,9 @@ export class Sim {
         if (explode.sound !== undefined) {
             this.emit({ type: "bossAttack", enemyId: "", sound: explode.sound, x, y });
         }
+        if (explode.rubble) {
+            this.throwRubble(false);
+        }
     }
 
     // A burst at the middle: its spot animations, each played once (and a shake, for a later one)
@@ -8061,6 +8070,120 @@ export class Sim {
         );
     }
 
+    // ---- A floor's rubble (FloorDef.rubble: the Guardian's wreckage in Ocellus's Vault) ----
+
+    // Thrown out over the floor (an arrival's explosion), each piece landing flight seconds after
+    // its delay; or lying there already (landed: dev's Next phase, the tests)
+    throwRubble(landed: boolean): boolean {
+        const def = this.floor?.def.rubble;
+        if (!def) {
+            return false;
+        }
+        const tick = this.tick;
+        const flight = secondsToTicks(def.flight);
+        const thrownTicks = def.pieces.map((piece) =>
+            landed ? tick - flight : tick + secondsToTicks(piece.delay ?? 0),
+        );
+        this.rubble = {
+            thrownTicks,
+            landTicks: thrownTicks.map((at) => at + flight),
+            there: def.pieces.map(() => false),
+        };
+        this.stepRubble(this.rubble);
+        return true;
+    }
+
+    // The footprints of the pieces lying there, as they block (FloorDef.rubble)
+    rubbleBoxes(): { x0: number; y0: number; x1: number; y1: number }[] {
+        const rubble = this.rubble;
+        const pieces = this.floor?.def.rubble?.pieces;
+        if (!rubble || !pieces) {
+            return [];
+        }
+        return pieces
+            .filter((_, k) => rubble.there[k])
+            .map(({ x0, y0, x1, y1 }) => ({ x0, y0, x1, y1 }));
+    }
+
+    // Whether a piece of rubble lies over a point (world tiles), as it blocks
+    rubbleAt(x: number, y: number, margin = 0): boolean {
+        const rubble = this.rubble;
+        const pieces = this.floor?.def.rubble?.pieces;
+        return (
+            rubble !== undefined &&
+            pieces !== undefined &&
+            pieces.some(
+                (p, k) =>
+                    rubble.there[k] &&
+                    x > p.x0 - margin &&
+                    x < p.x1 + margin &&
+                    y > p.y0 - margin &&
+                    y < p.y1 + margin,
+            )
+        );
+    }
+
+    // Each tick: a piece lies there, blocking, once it's landed and while every tile under it
+    // stands; it goes as the first of them goes, and is back once they all are, but never onto
+    // anyone (it waits till they're off)
+    private stepRubble(rubble: FloorRubble): void {
+        const floor = this.floor;
+        const pieces = floor?.def.rubble?.pieces;
+        if (!floor || !pieces) {
+            return;
+        }
+        const tick = this.tick;
+        let changed = false;
+        pieces.forEach((piece, k) => {
+            let there = tick >= rubble.landTicks[k];
+            for (let y = Math.floor(piece.y0); there && y < Math.ceil(piece.y1); y++) {
+                for (let x = Math.floor(piece.x0); there && x < Math.ceil(piece.x1); x++) {
+                    const i = floor.index(x, y);
+                    there = i >= 0 && !floor.isGone(i, tick);
+                }
+            }
+            if (there && !rubble.there[k] && this.underRubble(piece)) {
+                there = false;
+            }
+            if (there !== rubble.there[k]) {
+                rubble.there[k] = there;
+                changed = true;
+            }
+        });
+        if (changed) {
+            this.syncObjectCollision();
+        }
+    }
+
+    // Whether rubble lies on a floor's tile (by its index), so nothing's put there
+    private rubbleOver(i: number): boolean {
+        if (!this.rubble || !this.floor) {
+            return false;
+        }
+        const tile = this.floor.tileOf(i);
+        return this.rubbleAt(tile.x + 0.5, tile.y + 0.5);
+    }
+
+    // Whether a hero or an enemy that walks is in a piece's way
+    private underRubble(box: { x0: number; y0: number; x1: number; y1: number }): boolean {
+        const inside = (x: number, y: number, radius: number) =>
+            x + radius > box.x0 &&
+            x - radius < box.x1 &&
+            y + radius > box.y0 &&
+            y - radius < box.y1;
+        return (
+            this.heroes.some((hero) => inside(hero.player.x, hero.player.y, hero.player.radius)) ||
+            this.enemies.some(
+                (e) =>
+                    !e.dead &&
+                    !e.def.ghost &&
+                    !e.def.flies &&
+                    inside(e.x, e.y, e.radius) &&
+                    !e.dropIn,
+            )
+        );
+    }
+
     // Dev only: through an arrival's cut-scene at once, to its threshold (?devtools' Next phase)
     private devEndArrival(): boolean {
         const arrival = this.arrival;
@@ -8070,6 +8193,9 @@ export class Sim {
             return false;
         }
         if (arrival.stage === "scene") {
+            if (arrival.def.explode.rubble && !this.rubble) {
+                this.throwRubble(true);
+            }
             this.hideProp(arrival.def.props[0]);
             for (const prop of arrival.def.props.slice(1)) {
                 this.setPropPose(prop, arrival.def.fall.pose);
@@ -17867,7 +17993,7 @@ export class Sim {
         const along = this.enemies.filter(goes);
         this.otherEnemies = leaving;
         this.enemies = [...coming, ...along];
-        this.syncBrazierCollision();
+        this.syncObjectCollision();
         const cold = this.cold;
         if (to === 0 && cold) {
             // A brazier comes back where someone may have stood in the realm: whoever's on one
@@ -22067,7 +22193,8 @@ export class Sim {
         let best: { x: number; y: number } | undefined;
         let bestAway = Infinity;
         for (const i of this.floorGroup(name)) {
-            if (!floor.isStanding(i)) {
+            // (not under rubble: FloorDef.rubble)
+            if (!floor.isStanding(i) || this.rubbleOver(i)) {
                 continue;
             }
             const tile = floor.tileOf(i);
@@ -22300,7 +22427,7 @@ export class Sim {
                 continue;
             }
             for (const i of this.floorGroup(name)) {
-                if (!floor.isStanding(i) || floor.lost[i]) {
+                if (!floor.isStanding(i) || floor.lost[i] || this.rubbleOver(i)) {
                     continue;
                 }
                 const tile = floor.tileOf(i);
@@ -25954,21 +26081,24 @@ export class Sim {
         this.realm = rules.find((rule): rule is RealmRule => rule instanceof RealmRule);
         this.cold = rules.find((rule): rule is ColdRule => rule instanceof ColdRule);
         this.roots = rules.find((rule): rule is RootRule => rule instanceof RootRule);
-        this.syncBrazierCollision();
+        this.syncObjectCollision();
     }
 
-    private syncBrazierCollision(): void {
+    // What the run stands on the map that blocks: the cold's braziers (out of the realm), and the
+    // floor's rubble that's lying there (FloorDef.rubble)
+    private syncObjectCollision(): void {
         const cold = this.cold;
         const size = cold?.def.braziers.size ?? 0;
         const braziers = this.realm?.layer === 1 ? [] : (cold?.braziers ?? []);
-        this.grid.setObjects(
-            braziers.map(({ x, y }) => ({
+        this.grid.setObjects([
+            ...braziers.map(({ x, y }) => ({
                 x0: x,
                 y0: y,
                 x1: x + size,
                 y1: y + size,
             })),
-        );
+            ...this.rubbleBoxes(),
+        ]);
     }
 
     // An invader keeps within its pocket: pulled back to its edge if it's gone past it

@@ -220,6 +220,18 @@ export const COLLAPSE_IDS = {
     jumpPlatforms: [62686, 62687, 62688, 62689, 62690],
 };
 
+// The Archive's rubble, heaps of the Guardian's own green stone (the cache's "Rubble", 2 by 2, 252
+// to 375 triangles, and 3 by 3), for its wreckage in the Vault (H7, FloorDef.rubble), each with its model's
+// extent as the game bakes it, unturned: model tiles east (x) and north (z) of its origin
+// (scripts/cache/ocellus-rubble.ts checks them against the cache)
+export const OCELLUS_RUBBLE = [
+    { loc: 62826, size: 2, extent: { x0: -0.992, z0: -0.969, x1: 0.953, z1: 0.883 } },
+    { loc: 62828, size: 2, extent: { x0: -0.961, z0: -1.063, x1: 1.016, z1: 0.953 } },
+    { loc: 62829, size: 2, extent: { x0: -0.992, z0: -0.906, x1: 0.961, z1: 0.883 } },
+    // 3 by 3, 514 triangles
+    { loc: 62830, size: 3, extent: { x0: -1.297, z0: -1.469, x1: 1.258, z1: 1.258 } },
+];
+
 // The Guthixian anchor from the real room's hall (TFA_ARTEFACT_ANCHOR), the fight's button
 // thrown down (FightAbilityDef.anchor), and the Anchor item's icon for its button (none of the
 // hall's artefacts is an item)

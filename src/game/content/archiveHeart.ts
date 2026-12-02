@@ -28,6 +28,7 @@ import {
     GUARDIAN_SPOTS,
     OCELLUS_ID,
     OCELLUS_NPCS,
+    OCELLUS_RUBBLE,
     OCELLUS_SEQS,
     OCELLUS_SOUNDS,
     OCELLUS_SPOTS,
@@ -48,6 +49,7 @@ import type {
     FloorDef,
     FloorPieceDef,
     FloorPieceLocDef,
+    FloorRubbleDef,
     FloorSkinDef,
     FloorTileRuleDef,
     LightingDef,
@@ -539,6 +541,67 @@ const ARCHIVE_PIECES: FloorPieceDef[] = ARCHIVE_HEART.pieces.map((piece) => {
     };
 });
 
+// The Guardian's wreckage (FloorDef.rubble, design 16.14): heaps of its green stone thrown out as
+// it blows apart on the Heart, landing on the Heart's four corners and lying there through phase
+// 3. On each corner a 3 by 3 heap over the purple landing between the stairs, the plateau's corner
+// and the slice's, and a 2 by 2 out past it along the diagonal, corner to corner, so each
+// quadrant's split in two halves near him: the way round a corner is over the Heart's edge, by
+// him, or out round the far heap's end, 8 tiles out. A quadrant's still reached by both its
+// stairs and its halves by the lanes either side of the heaps (no tile's cut off). They were the
+// raised landings' work till H6, unseen; now they're seen. Each blocks exactly its footprint; it
+// falls with the first of its tiles to go (an Unleash's quadrant, Obliteration's rim: each has a
+// tile past the disc) and is back with them. Bolts and his void pass over it.
+// Each corner's heaps, as the north-east's: its south-west tile (tiles east and north of the
+// Heart's middle one) and its size, mirrored onto the others
+const RUBBLE_HEAPS: { x: number; y: number; w: number; h: number }[] = [
+    { x: 3, y: 3, w: 3, h: 3 },
+    { x: 6, y: 6, w: 2, h: 2 },
+];
+// Thrown from the Guardian's middle, over half a second, a little apart
+const RUBBLE_FROM_HEIGHT = 2;
+const RUBBLE_PEAK = 2.5;
+const RUBBLE_FLIGHT = 0.55;
+const RUBBLE_APART = 0.03;
+// The tiles under a heap, dark (its scorch), so its edge reads
+const RUBBLE_SCORCH = 0x9c8c78;
+// and drawn this much taller than the cache has it (they're low heaps: from the game's camera a
+// third of a tile of rubble didn't read as in the way)
+const RUBBLE_TALL = 1.8;
+const ARCHIVE_HEART_RUBBLE: FloorRubbleDef = {
+    from: { ...ARCHIVE_HEART_MIDDLE, height: RUBBLE_FROM_HEIGHT },
+    peak: RUBBLE_PEAK,
+    flight: RUBBLE_FLIGHT,
+    scorch: RUBBLE_SCORCH,
+    tall: RUBBLE_TALL,
+    pieces: CORNERS.flatMap((c, k) => {
+        const sx = c.endsWith("e") ? 1 : -1;
+        const sy = c.startsWith("n") ? 1 : -1;
+        // Its south-west tile mirrored: the far edge's tile, west or south of the middle
+        const from = (s: number, at: number, size: number) => (s > 0 ? at : -at - size + 1);
+        return RUBBLE_HEAPS.map((heap, n) => {
+            const at = world({
+                x: ARCHIVE_HEART.middle.x + from(sx, heap.x, heap.w),
+                y: ARCHIVE_HEART.middle.y + from(sy, heap.y, heap.h),
+            });
+            // the cache's 2 by 2 heaps, the two lightest (252 and 270 triangles: the 3 by 3 heap
+            // and the 375 were most of the wreckage's cost on a phone), a different one each
+            // corner, stretched to the footprint
+            const sized = OCELLUS_RUBBLE.filter((r) => r.size === 2 && r.loc !== 62829);
+            const model = sized[(k + n) % sized.length];
+            return {
+                loc: model.loc,
+                extent: model.extent,
+                x0: at.x,
+                y0: at.y,
+                x1: at.x + heap.w,
+                y1: at.y + heap.h,
+                turn: (k + n) & 3,
+                delay: (k + n * CORNERS.length) * RUBBLE_APART,
+            };
+        });
+    }),
+};
+
 export const ARCHIVE_HEART_FLOOR: FloorDef = (() => {
     const rect = {
         x0: ARCHIVE_HEART.origin.x + ARCHIVE_HEART.box.x0,
@@ -572,7 +635,8 @@ export const ARCHIVE_HEART_FLOOR: FloorDef = (() => {
         below: {
             locs: [LOWER_ARCHIVE.root[0], LOWER_ARCHIVE.root[1], LOWER_ARCHIVE.fallen],
             // one to every 7 by 7 (5 by 5 before the real slices: their straights' and
-            // quadrants' holes are big, and it was 15k on a phone through them)
+            // quadrants' holes are big, and it was 15k on a phone through them; 9 by 9 saved
+            // nothing in phase 3, H5 and H7 alike)
             every: 7,
             depth: [3, 6],
             tint: 0x7a5aa8,
@@ -580,10 +644,10 @@ export const ARCHIVE_HEART_FLOOR: FloorDef = (() => {
             round: 3,
         },
         // Rubble adrift in the void round it: the gap's rocks (62686 to 62690, 107 to 129
-        // triangles), 2.5 to 8 tiles down, dim
+        // triangles), 2.5 to 8 tiles down, dim, one to every 6 by 6 (5 till H7)
         drift: {
             locs: COLLAPSE_IDS.jumpPlatforms,
-            every: 5,
+            every: 6,
             reach: 6,
             depth: [2.5, 8],
             scale: [0.7, 1.6],
@@ -591,8 +655,9 @@ export const ARCHIVE_HEART_FLOOR: FloorDef = (() => {
         },
         // The void up through the Vault's floor as it's about to go (the Sundering's seams, an
         // Unleash's quadrant, Obliteration, the rings) and the Rift's (the wave): a pool on every
-        // other tile warned, the six nearest you (H6: a dozen took an Unleash past a phone's budget)
-        voids: { locId: VOID_POOL, every: 2, fit: 2.4, most: 6, groups: ["vault", "rift"] },
+        // other tile warned, the four nearest you (H6: a dozen took an Unleash past a phone's
+        // budget; six till H7, the Guardian's wreckage wanting room)
+        voids: { locId: VOID_POOL, every: 2, fit: 2.4, most: 4, groups: ["vault", "rift"] },
         carve: OCELLUS_RIFT_CARVE,
         // The Archive's braziers and the Rift's, beside the floor's edge: they go with the tile in
         // from them (the slice's, the island's corner), not left standing over the void
@@ -602,6 +667,8 @@ export const ARCHIVE_HEART_FLOOR: FloorDef = (() => {
             turn: rider.turn,
             on: worldMiddle(rider.on),
         })),
+        // The Guardian's wreckage, thrown out as it blows apart in the Vault (VAULT_ARRIVAL)
+        rubble: ARCHIVE_HEART_RUBBLE,
         // A tile his earth cracks shakes 3 s before it goes (a cracked one, half that), and falls
         // back into place 10 s after
         drop: { ...wardens.drop, warn: EARTH_FALL },
@@ -610,8 +677,9 @@ export const ARCHIVE_HEART_FLOOR: FloorDef = (() => {
         // at in the game: plans' collapse-findings.md): blocks of 5 by 5 from the Heart's corner,
         // each crack across it as it shakes, the void's purple cracks bursting over it (TFA_OCELLUS_
         // ARENA_COLLAPSE, its longer rays when much goes at once), the rubble kicking up and the
-        // debris falling as it goes. Two blocks at a time near you, the light chunk as the rubble
-        // (824 triangles, not the heavy one's 2.6k): the Sundering was over a phone's budget
+        // debris falling as it goes. One block at a time near you (two till H7: the Guardian's
+        // wreckage wanted the room on a phone at an Unleash), the light chunk as the rubble (824
+        // triangles, not the heavy one's 2.6k): the Sundering was over a phone's budget
         collapse: {
             size: 5,
             origin: world({ x: ARCHIVE_HEART.heart.x0, y: ARCHIVE_HEART.heart.y0 }),
@@ -623,7 +691,7 @@ export const ARCHIVE_HEART_FLOOR: FloorDef = (() => {
             rubble: COLLAPSE_IDS.chunks[0],
             debris: [COLLAPSE_IDS.debris[1]],
             near: 12,
-            most: 2,
+            most: 1,
         },
         // Nothing moves it but Ocellus
         script: [],
@@ -996,12 +1064,15 @@ const CLEAVE_DAMAGE = 12;
 // Unleash's own hit, on top of the floor's as it goes (its drop.damage, a share of 50): about the
 // design's 18 in all
 const UNLEASH_DAMAGE = 11;
-const VOID_BOLT_DAMAGE = 6;
+// (6 till H7: round the wreckage there's less room to step off its line, and what's left of
+// phase 3's difficulty is in it)
+const VOID_BOLT_DAMAGE = 8;
 const RIFT_BURST_DAMAGE = 10;
 // His walk with the Blade, tiles a second (the Archivist's 4)
 const UNBOUND_WALK = 3;
-// Phase 3's tempo
-const UNBOUND_TEMPO = 0.85;
+// Phase 3's tempo (0.85 till H7: free to circle the Heart, a careful player stepped out of all
+// of it; round the wreckage it's a little quicker)
+const UNBOUND_TEMPO = 0.75;
 
 // Shadow Slash: the Blade drawn back (held on its first frame till it's due, strikeAt), a wedge
 // 100 degrees across, 3.2 out from his middle. From 2 tiles out, 1.55 to be clear (0.39 s) against
@@ -1674,6 +1745,8 @@ const VAULT_ARRIVAL: BossArrivalDef = {
         flash: "#d8ffc4",
         goneAt: 3,
         sound: OCELLUS_SOUNDS.chargeLands,
+        // its wreckage thrown out onto the Heart's corners (ARCHIVE_HEART_RUBBLE)
+        rubble: true,
         // and twice more as the wreck goes, wider then smaller, so the blast holds through its
         // fall (4339's shards are 0.6 s): 2.4 to 3.9 s of it
         again: [
@@ -1695,7 +1768,8 @@ const VAULT_ARRIVAL: BossArrivalDef = {
         seq: OCELLUS_SEQS.teleportIn,
         spotAnim: OCELLUS_SPOTS.teleportIn,
         walk: 2.8,
-        beside: 2.8,
+        // (2.8 till H7: his side was over the south-west corner's rubble)
+        beside: 2.2,
         sound: OCELLUS_SOUNDS.teleport,
     },
     pull: {

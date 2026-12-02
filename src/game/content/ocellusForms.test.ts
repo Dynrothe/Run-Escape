@@ -46,3 +46,15 @@ describe.skipIf(!existsSync(`caches/${GAME_CACHE_NAME}`))("Ocellus's skeletons",
         expect(stdout).toContain("Ocellus's skeletons are up to date");
     }, 70000);
 });
+
+// The Guardian's wreckage's heaps: each model's extent, which the client fits to its footprint
+describe.skipIf(!existsSync(`caches/${GAME_CACHE_NAME}`))("Ocellus's rubble", () => {
+    it("is what the cache says", async () => {
+        const { stdout } = await promisify(execFile)(
+            process.execPath,
+            ["--import", "tsx", "scripts/cache/ocellus-rubble.ts"],
+            { encoding: "utf8", timeout: 60000 },
+        );
+        expect(stdout).toContain("Ocellus's rubble is up to date");
+    }, 70000);
+});

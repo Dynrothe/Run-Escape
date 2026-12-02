@@ -2022,6 +2022,8 @@ export type BossArrivalDef = {
         flash?: string;
         goneAt: number;
         sound?: number;
+        // Its floor's rubble thrown out as it goes (FloorDef.rubble)
+        rubble?: boolean;
         // More bursts after it (at seconds into the cut-scene, each its spot animations and
         // shake), so the blast holds as long as the wreck takes to go
         again?: {
@@ -4326,6 +4328,10 @@ export type FloorDef = {
     // Scenery that stands on the floor and goes with it (FloorRiderDef, client/FloorView.ts): the
     // Archive's and the Rift's braziers. Drawn only
     riders?: FloorRiderDef[];
+    // What's left of something blown apart, lying on it (FloorRubbleDef: the Guardian's wreckage
+    // in Ocellus's Vault): nothing till it's thrown (BossArrivalDef explode.rubble), then each
+    // piece blocks exactly the footprint it's drawn over while every tile under it stands
+    rubble?: FloorRubbleDef;
     // The void coming up through its tiles as they're warned to go, in these groups (a place's):
     // a loc on every so many tiles of what's warned, the nearest few (BossFightView, Ocellus's
     // Vault and Rift)
@@ -4355,6 +4361,33 @@ export type FloorDef = {
     triggers?: Record<string, FloorTriggerDef>;
     // The floor's phases by name (FloorActionDef "phase"): another script, and skins swapped
     phases?: Record<string, FloorPhaseDef>;
+};
+
+// Rubble thrown out over a floor (FloorDef.rubble), from a point (world tiles, height tiles up) on
+// an arc peak tiles high, each piece over flight seconds after its own delay, to lie where it
+// lands. A piece is a loc's model fitted to its footprint (world tiles, x0 to x1 and y0 to y1: the
+// model's own extent, unturned, in model tiles from its origin, stretched to it), and blocks
+// exactly that box (Sim.rubbleBoxes) while it lies there: its tiles drawn scorched dark (scorch, a
+// tint), so its edge reads. It goes as the first tile under it goes, falling with it, and is back
+// once they all are (the floor's riders', client/FloorView.ts). Bolts and spells pass over it.
+export type FloorRubbleDef = {
+    from: { x: number; y: number; height: number };
+    peak: number;
+    flight: number;
+    scorch: number;
+    // Its models drawn this many times taller than they are (their footprint's still exact)
+    tall?: number;
+    pieces: FloorRubblePieceDef[];
+};
+export type FloorRubblePieceDef = {
+    loc: number;
+    x0: number;
+    y0: number;
+    x1: number;
+    y1: number;
+    extent: { x0: number; z0: number; x1: number; z1: number };
+    turn?: number;
+    delay?: number;
 };
 
 // A loc standing on a floor (FloorDef.riders), drawn by client/FloorView.ts rather than laid with

@@ -1447,7 +1447,9 @@ const POCKET_TURNS = 24;
 function floorHolds(sim: Sim, x: number, y: number): boolean {
     const tx = Math.floor(x);
     const ty = Math.floor(y);
-    if (sim.grid.isSolid(tx, ty)) {
+    // nor up against rubble lying there (FloorDef.rubble), which the hero's round body can't get
+    // into: a spot that close is one it'd be pushed off
+    if (sim.grid.isSolid(tx, ty) || (sim.rubble && sim.rubbleAt(x, y, sim.player.radius))) {
         return false;
     }
     const floor = sim.floor;
@@ -2332,15 +2334,22 @@ export function anchorFightMove(sim: Sim, boss: Enemy, gates = true): Point | un
     if (lifted) {
         return { x: 0, y: 0 };
     }
-    // In it: round him slowly, never onto a tile that's going
+    // In it: round him slowly, never onto a tile that's going; the other way round if rubble's in
+    // the way (FloorDef.rubble), as a person turns back at a heap rather than walk into it
     const sideX = -(player.y - boss.y) / away;
     const sideY = (player.x - boss.x) / away;
     const sign = Math.floor(sim.tick / (TICKS_PER_SECOND * 4)) % 2 === 0 ? 1 : -1;
-    const step = { x: sideX * sign * 0.6, y: sideY * sign * 0.6 };
-    if (ocellusDanger(sim, boss, player.x + step.x * 1.5, player.y + step.y * 1.5, FLOOR_CLEAR)) {
-        return { x: 0, y: 0 };
+    for (const way of sim.rubble ? [sign, -sign] : [sign]) {
+        const step = { x: sideX * way * 0.6, y: sideY * way * 0.6 };
+        const ahead = { x: player.x + step.x * 1.5, y: player.y + step.y * 1.5 };
+        if (!ocellusDanger(sim, boss, ahead.x, ahead.y, FLOOR_CLEAR)) {
+            return step;
+        }
+        if (!sim.rubbleAt(ahead.x, ahead.y, player.radius + 0.2)) {
+            break;
+        }
     }
-    return step;
+    return { x: 0, y: 0 };
 }
 
 // The anchor (FightAbilityDef.anchor): thrown when it'd bind the boss (in its reach, more with his
