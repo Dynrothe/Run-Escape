@@ -2290,3 +2290,281 @@ entry kept 3 s.
   don't fall, and its ruins are columns from below by design.
 - 4305's spots are still small on a phone; the floor line is what reads.
 - The win's shot is his death's rebuild, not the results screen.
+
+### 16.13 H6, the first playtest (2026-12-02)
+
+Dynny's first playtest, four points:
+
+1. "A lot of Ocellus animations are broken, he gets disfigured."
+2. "The visuals of the sword attacks are just colored indicators, is it possible to use the void
+   effect from Ocellus final phase from the main game as these effects?"
+3. "There is unwalkable area around the corners of the center area, especially the corner purple
+   tiles."
+4. "For the escape sequence, don't make the platforms symmetrical, add randomness. The tiles
+   should be falling immediately as a wave instead of one full platform at a time."
+
+**1. His animations.** Every seq of his is skeletal, and each of his forms is a skeleton of its
+own (the cache: the Keeper's and the Hooded Figure's models are skeleton 2742, the reaching
+form's 2743, the Blade in his root arm's 2744; probe `plans/ocellus/h6/seqbases.ts`). The
+reaching form (16675, phase 2, the chase and his arrival in the Vault) was baked with the
+Keeper's cast (14806), expend (14810) and teleports (14812, 14813), skeleton 2742's: played on
+2743's bones they moved the wrong ones, and he came apart. That's every Earth, Rift Volley,
+Discharge and Keeper's Step of phase 2 (a seq-less attack plays his `attackSeq`, the cast), the
+lash's stun, the chase's exit, every teleport between perches and his Parting Volley, and his
+step out of his portal in the Vault. The Keeper's form also had his death (14872, 2744's), only
+seen on a dev kill. Nothing was wrong in the bake or the skeletal animator: every seq rendered on
+its own skeleton is whole (`shots-build-h6/anim-03-keeper-ok`, `anim-04-unbound-ok`).
+
+Fixed in the content: each form bakes only its own skeleton's seqs (`OCELLUS_SKELETONS`,
+`OCELLUS_SEQ_SKELETONS` in `content/ocellus.ts`), and a move a form hasn't got plays its idle
+(`ActorModel.getAnimOr`, `GameView.drawEnemy`: a boss with `lookSeqs` falls back to its form's
+idle, not to whatever was baked first). The real fight's phase 2 has him stand over the Blade; his
+reaching form has only its idle (14839) and its two reaches (14837, 14878), so in phase 2 and the
+chase he stands, the spot animations (his casts, 4266/4267's teleport) carrying the moves. Tests:
+`content/ocellusForms.test.ts` (each form's baked seqs are its skeleton's; each phase's idle and
+walk baked on its form) and, with the cache, `scripts/cache/ocellus-skeletons.ts` (the table is
+the cache's). Before/after: `anim-01-reaching-before` (the five on 16675), `anim-02-reaching-after`.
+
+**2. The Blade's void.** What the real fight's final phase looks like is the void coming up
+through the floor: black, starred, rimmed in his purple. In the cache that's the void pool loc
+(62701, `TFA_OCELLUS_VOID_DEGEN_BOMB`, "Void": a black hole in the floor with a purple rim, 180
+triangles, on its own loop, 14891), the void degeneration pools (62702 to 62705, "Debris" and
+"Cracks", `VOID_DEGEN_AOE`: 4323's model, 1,206 triangles, and the debris's 2k), the phase 4
+deflect floors (4349 to 4372, `DEFLECT_ARENA_*`: a 12 by 12 starfield of void with a purple-rimmed
+square in it, 2.1k to 2.8k triangles seen, by quarter turns), the void chain's explosion (4339,
+2.1k) and the arena collapse's burst (4331, 824). All were looked at in the game
+(`plans/ocellus/h6/viewer.mjs`, `viewer2.mjs`). The deflect floors are the look but come in 12 by 12
+squares that can't be cut to a wedge or a strip, and 4335 (the big shadow slash) is 3,193 again;
+the void pool is the look in a tile's worth, cheap enough to lay many of, and fits any shape. So:
+
+- **Each Blade swing lays the void over what it'll hit** (`BossAttackDef.voids`,
+  `BossFightView.drawWindupVoids`, `windupVoidSpots`): void pools across Shadow Slash's wedge (in
+  rings out from him, every 1.2 tiles: 4 of them), down Cleave's strip (every 1.5: 6) and the Beam's
+  (every 1.7: 9), each fitted to 1.9 or 2 tiles' reach (its black about a tile round), growing from
+  half their size to all of it over the windup and shrinking away 0.45 s after it lands. Every
+  pool's middle is inside the hitbox, and together they cover it end to end
+  (`client/windupVoids.test.ts`). The red's gone: only a faint violet edge and a faint dark fill are
+  left, so the shape still reads where a pool's edge doesn't meet the next (`GameView.drawFilling`'s
+  `faint`, `BossFightView.drawCone`). What they did as they land is kept: Slash's small lightning
+  (4337), Cleave's lightning down its strip (4338), the Beam's impact down its strip (4293), and
+  Slash's void cracks (4323) where it struck.
+- **The void comes up through the Vault's floor wherever it's about to go** (`FloorDef.voids`,
+  `BossFightView.drawFloorVoids`): a pool on every other tile of the Vault's that's warned to fall
+  (each a little off its tile's middle and a size of its own, growing over its warning), the six
+  nearest you; where they are, the collapse's crack locs aren't drawn (the two together took an
+  Unleash's quadrant past a phone's budget, below). So the Sundering's
+  seams, an Unleash's quadrant, Obliteration and the phase 4 rings all show the void taking them,
+  and the Rift's wave (item 4) too; the Archive's floor (phases 1 and 2, the Guardian's havoc) is
+  as it was.
+- Not changed: the Void Chains (already the real 4340 and 4339) and his void bolt's line (a
+  projectile's, not the Blade's floor).
+
+**3. The Heart's corners.** The walkable grid measured in the game
+(`plans/ocellus/h6/collision.mjs`: the hero put on each tile round the Heart and walked 0.3 s each
+of eight ways, the sim's own grid and floor, drawn over the screenshot): the Heart's dais stood
+three quarters of a tile over the plateau, its stairs a ramp each side, and its four corners (the
+rose's purple tiles, `spoke` chars) a landing at the stairs' middle height. A landing was a ledge
+(0.375, past the floor's 0.2 step) above the plateau on its two outer sides, so it couldn't be
+stepped onto from the floor round the Heart, and the tiles beside it couldn't cut across it: four
+pockets that look like the floor and block (`collision-01-vault-before`: yellow rings, red ledges).
+Nothing draws a ledge's face, so there was no telling. The dais is **a fifth of a tile up** now
+(0.95, the north quadrants' height), a tenth a step (stairs and landings at 0.85), so nothing round
+the Heart is a ledge (`collision-02-vault-after`: only the ruins' pillars block, as they should).
+The phase 3 and 4 floor rules are untouched: the stairs and landings are the same tiles in the same
+groups, the seams still fall in the Sundering, a quadrant still reaches the Heart by its corner of
+the stair ring, the disc is the same tiles. The Archive (`collision-03-archive`): no blocked tile
+that's drawn as floor (its rim's tiles block outwards only, over the void). Test: the floor drawn
+within 6 of the Heart is walked on, no ledges and every way out of every tile (`Ocellus.test.ts`,
+"the map"); it fails on H5's dais. The map's grid hash didn't change (the dais is the floor's).
+
+**4. The Rift.** Laid afresh every run (`scaperune/maps/ocellusRift.ts` `layRift`, from random
+numbers of its own off the run's seed: `FloorDef.carve`, `ArenaFloor.carve`, `Sim` `CARVE_SEED`;
+the same seed, the same Rift, so sims and replays repeat). The map's floor there is the whole box
+(45 by 68, one character, `RIFT_CHAR`), of which the run keeps its way's tiles before anything's
+drawn or walked; the rest are never floor (off the grid, out of every group). The start (where you
+come out of his portal) and the end (his portal at its south edge) are 5 by 5 and where they
+always were; between them, every run:
+
+- the first fork 8 to 12 east of the start, its meeting 22 to 29 east and 16 to 23 south of that,
+  the second fork and its meeting as far again south and west, each a junction island (5 across,
+  uneven);
+- each fork's **long way round** by a bend past its corner (north-east or south-west of the line
+  between fork and meeting at the first; north-west or south-east at the second, by a coin each),
+  its **short way across** bowed the other way off the line;
+- along each way, **islands of every size** (an ellipse 3 to 5 across with a lobe off it; the short
+  ways' 2.4 to 4) every 4.6 to 7.2 tiles (3.4 to 5.2 on a short way), each **offset** up to 1.2 off
+  the way's line (1.8 on a short way), joined by **necks** of the gap's rocks 2 or 3 across on the
+  trunk and the long ways and 1 to 3 on a short way (one in four a single rock: a hero, 0.7
+  across, has to be lined up to get down it), their length what's left between the islands;
+- kept to: inside the box; a short way never within a tile of anything else but near its fork,
+  bend or meeting (so the ways are seen to part); the walk by the short ways 92 to 110 tiles (as a
+  person walks it, 8-way), the long ways 8 to 18 more. A layout that breaks a rule is laid again
+  (3.5 tries on average, at most 23 in 1,000 seeds; never none).
+
+The islands are the Archive's stone, lighter and darker by turns, the short ways the rose's purple,
+the necks rock; the four braziers stand off the start's and the end's outer corners (they ride
+those tiles, `FloorDef.riders`). The map's grid hash is re-pinned: the Rift's whole box is floor
+now. `FloorView` keys its void-round-the-floor (`layVoid`) on the run's layout, not the floor's
+def, as each run's differs.
+
+**The wave** (`BossChaseDef.wave`, `Sim.stepChaseWave`, `chaseFront`, `chaseFrontTick`,
+`chaseFalls`): from the start's back (its tiles farthest from his first perch) **a second in**, the
+front runs along the way as it's walked, **3.1 tiles a second, quicker by 0.035 each second to 3.7**
+(hard mode 3.35 to 3.85; the Archivist's 4). Each tile shakes **0.6 s** before the front gets to it,
+then falls for good, the nearest the start first: a wave of tiles going one by one, behind you from
+the first second. How far along the way each tile is (`chase.from`) is the walk to it as a person
+walks it (8-way) **along the trunk and the long ways**, and a short way's tiles from where it leaves
+its fork: so the wave goes round each fork's long way, both ways at once, and reaches the meeting
+when it's come the long way round. Measured straight (the wave across the short way first) it
+reached each meeting first and cut off whoever took the long way: the careful bot fell in 15 of 40
+chases, most of them on a long way. Now the long way round is the wave's own pace (safe, and the
+long way), and a short way across gains you the difference (narrow, offset, twice the debris). The
+tiles' own warning (violet edges, a shake) and their tumble as they go, and **the void coming up
+through them as they shake** (item 2's floor voids: a pool on every other one, the six nearest you),
+are what's drawn of it.
+
+**The tile you step on no longer falls under you** (the step-on fall's dropped): with the wave
+a few tiles behind from the first second, a fall where you stand only cut short the time the wave
+gives you, and twice over (an island you'd crossed went 2 s after you stepped on it whether the
+wave was near or not); without it the wave is the one clock, and standing still is still death a
+second or two later. Debris still falls ahead (twice as often on a short way, never on a fork,
+bend or meeting), his Parting Volley still comes back from his perches (this run's forks and
+meetings and the end), and **the Anchor holds the way 2.5 tiles round it 4 s** against the wave
+(what's shaking there stops, cracked; the wave goes on round it), then each tile there shakes its
+0.6 s and goes.
+
+**The bot** (`bossReads.ts` `chaseMove`): the same timed way to the portal over the way's tiles,
+each reached with time to spare before the wave's (or debris's) fall there (`Sim.chaseFalls`),
+the long way round on half the runs while it's safe; it throws the Anchor when there's no way on
+and the tile it's on is going. New: it **keeps heading for the tile it was heading for** while
+that's still its way a few tiles on (a quarter of a second late, it turned back and forth at an
+uneven neck as its plan changed under it, and the wave closed on it on the spot). **Debris** is
+never laid where the way on past it would mean going back into the wave (`chaseWayOn` now times
+each tile at a walk, 3.6 a second, against when it falls): on a short way's single-rock neck the
+only other way on was back round its long way, already going.
+
+**Phone** (`frameProbe` at 844 × 390, the phone's camera, 30 frames; each moment H5's build
+(`plans/ocellus/h6/shots-void.mjs` on H5's code) and H6's, the same script):
+
+| Moment                                                                     | H5                  | H6                  |
+| -------------------------------------------------------------------------- | ------------------- | ------------------- |
+| The Sundering, the seams going (the void up through them)                  | 59.0k               | 58.5k               |
+| His first Blade swing after it, at your side                               | 59.0k (a bolt)      | 60.5k (Slash)       |
+| Shadow Slash winding up, beside you                                        | 64.3k               | 61.9k               |
+| Shadow Slash as it lands (the tight spot)                                  | 67.1k               | 63.3k               |
+| Cleave winding up; as it lands                                             | 59.9k; 65.4k        | 59.5k; 65.0k        |
+| Unleash, the quadrant you're on going                                      | 68.9k               | **68.6k**           |
+| Phase 4: the Beam; the chains; a ring going                                | 37.2k; 37.9k; 50.4k | 38.1k; 37.9k; 47.9k |
+| The Rift: the wave behind you, its void up through the shaking tiles       | (18.4k to 40.2k)    | 31.9k               |
+| The Rift's busiest (scanned every 0.5 s through a run); the Anchor holding | (40.2k); (27.9k)    | 38.4k; 18.7k        |
+
+The pools are 180 triangles each: Slash's four 0.7k, Cleave's six 1.1k, the Beam's nine 1.6k, the
+floor's six 1.1k. As first built, a dozen of the floor's on an Unleash's quadrant took it to
+**71.0k** (H5's 68.9k there was already the tightest moment of phase 3): they're six now, the
+nearest, a little bigger, and where they are the collapse's crack locs (1.2k each, two blocks at
+once) aren't drawn, so the Unleash is 68.6k, under H5's own. H5's tight spot (his first swing after
+the Sundering, 66-67.5k) is 63.3k at Slash's landing in these runs (the moments differ run to run by
+a few thousand; nothing of H6 adds to it but Slash's four pools).
+
+**Tick** (`Sim.step`, GOD, 20 runs, `TICKS=1`, which now times the chase's run too): through the
+fight 0.167 ms on average, p99 0.56 ms (H5 0.16, 0.6); **the chase 0.20 ms on average** (27,609
+ticks), p99 0.44 to 0.65 ms a run, its worst **8.9 ms** once a chase as it begins (the way's walk
+from the start's back, twice, over its ~600 tiles; H3's worst 3 to 5.6 ms); the fight's worst 72.7
+ms in the first run, its warm-up, as H5's. The layout's laid as the run's sim is made (3.5 tries
+on average), not in a tick. A floor void pool is drawn, never simulated.
+
+**Sims** (`MAP=ocellus META=max ARMOURY=max DODGE=1`, the archivist):
+
+| Bot (seeds)             | H5                                                                             | H6                                                                                                                 |
+| ----------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `GOD=1` (20)            | 20 wins, 5:20 (4:45-5:44); phases 51, 54, 130, 61 s, the chase 31.1 s          | 20 wins, **5:22 (4:55-5:50)**, every seed in 4:30-6:00; phases 51, 54, 133, 61 s, **the chase 30.6 s**             |
+| Careful (200)           | 24% (1 dies in phase 2, 2 in the chase (1 fell), 148 in 3, 1 in 4)             | **77%** (1 in phase 2, **none in the chase** of 199 there, 43 in 3, 2 in 4); 5.8 s ahead of the wave at the portal |
+| Reacting, `REACT=0.25`  | 2.3% (63 in phase 2, 31 in the chase of 237 there (19 fell), 193 in 3, 6 in 4) | **4.3%** (63 in phase 2, **45 in the chase** of 237 there (28 fell), 156 in 3, 23 in 4)                            |
+| `ANCHOR=never` (30)     | 0 (1 in phase 2, 1 in the chase (fell), 21 in 3, 7 in 4)                       | **0** (1 in phase 2, none in the chase, 18 in 3, 11 in 4)                                                          |
+| Careful, `HARD=1` (100) | 2% (28 in phase 2, 6 in the chase of 72 there (none fell), 64 in 3)            | **12%** (28 in phase 2, 6 in the chase of 72 there (none fell), 52 in 3, 2 in 4); its wins 6:08 (5:15-6:42)        |
+
+Phases 1 and 2 are H5's to the seed (nothing before the portal changed: the same deaths there for
+every bot). **The chase**: GOD's 30.6 s (31.1), inside 30-35 s with his portal and the flash; no
+careful bot falls or dies there (H5: 2); the reacting bot loses 45 of its 237 (H5 31), 28 falling.
+**Phase 3**: much easier for every bot that kites (below). `ANCHOR=never` still never wins (the
+Anchor is still phase 4).
+
+**The chase alone** (`CHASE_BENCH`, the bot running it from phase 2's end, 100 seeds, 50
+hitpoints, no shop upgrades: 4 tiles a second; time from his threshold to the Vault):
+
+| Bot (100 seeds)        | H5                                           | H6                                               |
+| ---------------------- | -------------------------------------------- | ------------------------------------------------ |
+| Careful                | 100 through, 31.2 s (27.8-35.0), 4.9 hp lost | **100 through**, 30.7 s (26.0-35.8), 5.1 hp lost |
+| Careful, `HARD=1`      | 100 through, 29.8 s (27.7-33.2), 7.7 hp lost | **100 through**, 30.1 s (25.5-34.1), 8.4 hp lost |
+| Reacting, `REACT=0.25` | 92 (8 fell), 34.6 s (30.9-39.4)              | **87 (13 fell)**, 33.9 s (29.6-37.2)             |
+| Reacting, `HARD=1`     | 83 (17 fell), 33.0 s (29.7-36.4)             | **86 (14 fell)**, 32.6 s (28.7-35.5)             |
+
+Every layout's different (100 seeds, 100 Rifts), and the careful bot gets through every one with the
+wave 5 to 6 s behind it. How it got there (careful/reacting through, 40 to 100 seeds each): the wave
+measured straight across the short ways, 25 of 40 and 9 of 40 (it cut off the long ways at their
+meetings); along the long ways, with debris's way on timed against the wave, 100 of 100 and 74 of
+100; with the bot holding its heading and the trunk's and long ways' necks never a single rock, 100
+and 87, as built. A slower wave (2.8 or 2.9 to 3.3 or 3.6 a second, a second and a half in) didn't
+help the reacting bot (73 and 85 of 100): what's left is it wobbling, a quarter of a second late, at
+a short way's single rock.
+
+**What the corners were doing to phase 3.** The careful bot's phase 3 was H5's tuning: 148 of 200
+died there, mostly to Shadow Slash and Cleave (15 and 11 hitpoints a run). Those were the invisible
+corners: it kited him round the Heart, and at its corners the landing's ledges stopped it dead or
+turned it, and he caught it. On H6's walkable Heart it kites him round for good and his swings
+hardly land (Slash 1.3, Cleave 1.8 a run): careful **77%**. The same seeds on H6 with H5's dais
+put back (`H6_DAIS=old`, everything else H6's): **28%** (60 seeds), Slash 15 a run again. So H5's
+balance in phase 3 stood on the bug Dynny found. What else was tried, careful, 60 seeds each (H6
+otherwise):
+
+| Change                                                                                 | Careful wins  |
+| -------------------------------------------------------------------------------------- | ------------- |
+| H5's dais back (the corners' invisible ledges)                                         | 28%           |
+| Only the corners mended (the landings at the plateau's height, the dais 0.75 up as H5) | 63%           |
+| His walk 3.5, 3.8, 4 tiles a second (3)                                                | 77%, 75%, 82% |
+| Phase 3's tempo 0.75 (0.85)                                                            | 75%           |
+| Shadow Slash's reach 3.6 (3.2); and his walk 3.5                                       | 77%; 78%      |
+| Void Bolt 9 (6) and Slash 13 (9)                                                       | 72%           |
+| Soul Siphon every 8 s (12); and twice as likely                                        | 78%; 78%      |
+| Phase 3's hitpoints 1.3 times (fight 5:43, to 6:16)                                    | 70%           |
+| His hitpoints 1.2 times, bolt 9, Slash 13, Siphon every 10 s                           | 77%           |
+
+None of the numbers moves it: a careful player who can walk round the Heart dodges every swing
+there is, however fast or far it reaches, and phase 3's unavoidable damage (the Siphon) is half
+given back. Getting phase 3 back to 15-25% for a careful player wants something new in it (a
+reason not to circle the Heart, or damage that can't be stepped out of), which is a design call,
+not a number: **left for Dynny** (see below). No phase 3 number was changed.
+
+**Deviations**:
+
+- **His reaching form doesn't move in phase 2 and the chase**: the cast, expend and teleport seqs
+  were the Keeper's skeleton's, so he stands (his idle) for them, as the real fight's phase 2 has
+  him; the spot animations carry each move. Nothing in the cache is his reaching form casting.
+- **The void is the void pool loc, not the deflect floors or the big shadow slash**: the 12 by 12
+  deflect floors can't be cut to a wedge or a strip, and 4335 is 3.2k triangles; the pool is 180
+  and fits any shape. The floor's void is the six pools nearest you, not every warned tile's.
+- **The Heart's dais is a fifth of a tile up, not three quarters**: every step round it a tenth, so
+  nothing there is a ledge. Its stairs are still drawn and still ramps.
+- **The step-on fall is gone from the Rift**: the wave is the one clock (above).
+- **The wave measures the way round the long ways**, not the shortest walk: so it can't cut a long
+  way off at its meeting. A short way is the quicker way, not the wave's.
+- **The trunk's and long ways' necks are 2 or 3 rocks across, the short ways' 1 to 3**: single
+  rocks only where the risk is meant (a late bot wobbled at them; a person has to line up).
+- **The Rift's braziers stand off the start and the end** (they were off the bends, which move
+  now).
+- **Phase 3 is much easier for the bots than H5** and nothing was retuned for it (above).
+
+**What's left**:
+
+- **Phase 3's difficulty, for Dynny**: careful 77% (15-25% aimed at), hard
+  12% (≤3%), reacting 4.3% (1-3%), all from the corners mended. Ideas:
+  something that stops a player circling the Heart (his Unleash or the void taking the plateau
+  ring for a time, the Blade's void pools lingering where they struck), or damage that can't be
+  stepped out of; or the corners put back as visibly blocked (the chokes 5.3 meant: "a quadrant
+  reaches the Heart by its two stairs and its landing"), at H5's 28%.
+- The reacting bot falls in the chase more than H5's (87 through of 100,
+  H5 92): a quarter of a second late it still dithers at a short way's single-rock neck; a
+  person lines up.
+- The floor's void pools on an Unleash's quadrant, the tightest moment of phase 3 on a phone, are
+  68.6k (H5 68.9k): little margin under 69k.
+- His void bolt's line is still a coloured line (a projectile's, not the Blade's floor).
