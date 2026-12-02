@@ -222,7 +222,7 @@ bun run desktop            # the Windows app, on that build
 bun run desktop:dist       # the app's zip, game zip and manifest, into release/
 bun run desktop:dist:linux # the same with the Linux AppImage (on Linux only)
 bun run tsx scripts/android/prepare-game.ts --dist dist  # that build, into the Android app
-cd android && ./gradlew test assembleDebug     # the Android app (Java 21 and Android SDK 36)
+cd android && ./gradlew test assembleDebug     # the Android app (Java 21 and Android SDK 37)
 ```
 
 There's no pre-commit hook, so run Prettier yourself. `bun run lint` formats the whole repository.
@@ -335,8 +335,15 @@ desktop build.
 ## The Android app
 
 - **Never change its application ID (`io.jere.run_escape`) or its page's address**
-  (`https://appassets.androidplatform.net/assets/game/`): Android players' saves belong to them. An
-  ID can't have a hyphen.
+  (`http://127.0.0.1:47893/`, served by `LoopbackServer.java`): Android players' saves belong to
+  them. An ID can't have a hyphen. `LoopbackServer` must bind exactly that port and fail loudly if
+  it's taken - never fall back to a neighbour, since a different port is a different origin and the
+  save under it becomes unreachable for good. It served from
+  `https://appassets.androidplatform.net/assets/game/` before the GeckoView port;
+  `LegacySaveMigrator.java` carries everything a player had there (the save and every other
+  `rune-survivors-*`/`run-escape-*` localStorage key) into the new origin once, and
+  `server/cloud-saves/wrangler.toml` still lists that old origin beside the new one so a cloud save
+  linked from either keeps working.
 - **It's only published on GitHub's releases.** `AppUpdater.java` checks once on open and prompts
   for a newer APK; Android handles the download and installation consent. A failed check must
   never block the bundled game, and installing is always asked, never started by itself (it closes
@@ -360,8 +367,11 @@ desktop build.
   app's own, like the desktop launcher's.
 - Its generated game files, APKs and keys stay out of Git (`.gitignore`).
 - Pull requests only compile it and run its unit tests (`.github/workflows/android.yml`), and
-  there's no Android SDK here. Touch, co-op and airplane mode need a phone with a current WebView:
-  a passing build isn't one. A change to the app alone needs no simulation.
+  there's no Android SDK here. Touch, co-op and airplane mode need a real device: a passing build
+  isn't one. A change to the app alone needs no simulation. It needs no system WebView at all
+  (GeckoView bundles its own engine) - that's the point of the port, so a device without a
+  Google-certified Android System WebView (a custom ROM, a handheld like a Retroid Pocket) can
+  still play.
 
 ## Testing in the browser
 
