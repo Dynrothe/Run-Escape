@@ -12,7 +12,9 @@ the version in the corner).
   the Archivist with the Ascension crossbows and the Anchor, which holds the floor and binds him.
   Four phases, the floor crumbling away as he climbs the way the real Archive's does, and
   Ascension from his third. Between his second and third he flees through a portal, and you chase
-  him through the Rift, its islands falling under you.
+  him through the Rift, its islands falling under you. Out of it, in the Vault, the Guardian falls
+  out of the sky with the Blade still in it and blows apart, and he has to drag the Blade out of
+  the wreck: his guard's down while he does, and an Anchor then binds him longer.
 - The Archive's islands hold four artefacts, each a boon for the rest of the fight: the Lantern,
   the Mask, the Fresnel casing and the Chainlinks. He devours an island you stay on.
 - Beating Ocellus brings the Ascension crossbows into your runs, and finds Orion, his pet, 1 in

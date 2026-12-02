@@ -219,6 +219,7 @@ import {
     BlessingsDef,
     BoltProcDef,
     BossAmbientDef,
+    BossArrivalDef,
     BossAttackDef,
     BossChaseDef,
     BossCollapseDef,
@@ -322,6 +323,7 @@ import {
     ActivePowerUp,
     Anchor,
     ArtefactState,
+    BossArrival,
     BossChase,
     BossDischarge,
     BossHand,
@@ -514,6 +516,8 @@ const CHASE_DEBRIS_SECOND = 0.35;
 const CHASE_DEBRIS_THIRD = 0.15;
 // Unseen till then: a boss gone through its portal, for now (ticks)
 const CHASE_UNSEEN = 1e8;
+// Seconds a boss's teleport in (BossArrivalDef appear) plays before it walks on
+const TELEPORT_IN_SECONDS = 1.2;
 // A person's reaction (s), and the Archivist's pace (tiles a second), for what a collapse leaves
 // time to walk off (BossCollapseDef)
 const COLLAPSE_REACT = 0.25;
@@ -2052,8 +2056,19 @@ export class Sim {
     // moves (moveToPlace)
     placeIndex = 0;
     // The poses the map's props that act are in (MapPropDef poses), by id, and when each was set
-    // yaw: turned that way (the Guardian to whom it focuses on), rather than as the prop says
-    propPoses = new Map<string, { pose: string; tick: number; yaw?: number }>();
+    // yaw: turned that way (the Guardian to whom it focuses on), rather than as the prop says;
+    // fall: falling out of the sky into place (unseen before startTick, height tiles up, down by
+    // endTick); hidden: not drawn (MapPropDef unseen, once it's gone)
+    propPoses = new Map<
+        string,
+        {
+            pose: string;
+            tick: number;
+            yaw?: number;
+            fall?: { startTick: number; endTick: number; height: number };
+            hidden?: boolean;
+        }
+    >();
     // A boss's hazard actor (BossHazardActorDef: Ocellus's Archive Guardian), once its boss is up
     hazardActor?: HazardActor;
     // Its beams that hit its boss, and the pieces its places' collapses took (for the bots' counts)
@@ -2062,6 +2077,11 @@ export class Sim {
     // A chase between a boss's phases under way (BossChaseDef: Ocellus's Rift), and for the bots'
     // counts: chases begun and got through, the islands stood on, the anchors that held one
     chase?: BossChase;
+    // A phase's way in under way (BossArrivalDef: Ocellus's arrival in the Vault and the Pull), and
+    // for the bots' counts: arrivals begun, pulls anchored
+    arrival?: BossArrival;
+    arrivals = 0;
+    pullsAnchored = 0;
     chases = 0;
     chasesDone = 0;
     chaseIslands = 0;
@@ -4380,6 +4400,7 @@ export class Sim {
         this.stepEnemyProjectiles();
         this.stepHazardActor();
         this.stepChase();
+        this.stepArrival();
         this.stepBossFight();
         this.stepGoldenSheep();
         this.stepFloor();
@@ -6017,11 +6038,12 @@ export class Sim {
             return 0;
         }
         // Nothing hurts on a map to walk round (isPeaceful) but a lair's boss, and nothing while
-        // a lair's waking (its opening) or being unsealed
+        // a lair's waking (its opening) or being unsealed, or through an arrival's cut-scene
         const lair = this.lair;
         if (
             lair?.state === "waking" ||
             this.unsealing ||
+            this.arrival?.stage === "scene" ||
             (isPeaceful(this.map) && lair?.state !== "fighting")
         ) {
             return 0;
@@ -6783,6 +6805,38 @@ export class Sim {
         return true;
     }
 
+    // A prop that acts falling out of the sky into place in a pose (BossArrivalDef fall): unseen
+    // till startTick, then from height tiles up, down at endTick
+    dropProp(
+        id: string,
+        pose: string,
+        startTick: number,
+        endTick: number,
+        height: number,
+        yaw?: number,
+    ): boolean {
+        // In its own first pose if it hasn't that one (the Blade has one)
+        const poses = this.map.props?.find((p) => p.id === id)?.poses;
+        const as = poses?.[pose] ? pose : Object.keys(poses ?? {})[0];
+        if (as === undefined || !this.setPropPose(id, as, 0, yaw)) {
+            return false;
+        }
+        const posed = this.propPoses.get(id)!;
+        posed.tick = startTick;
+        posed.fall = { startTick, endTick, height };
+        return true;
+    }
+
+    // A prop that acts gone (not drawn) from now
+    hideProp(id: string): void {
+        const posed = this.propPoses.get(id);
+        if (posed) {
+            posed.hidden = true;
+        } else if (this.map.props?.some((p) => p.id === id)) {
+            this.propPoses.set(id, { pose: "", tick: this.tick, hidden: true });
+        }
+    }
+
     // ---- A chase between a boss's phases (BossChaseDef: Ocellus's Rift) ----
 
     // At the last phase's end: everything of its stopped, it opens its portal and steps through
@@ -7454,6 +7508,384 @@ export class Sim {
             return false;
         }
         this.endChase(chase, boss);
+        return true;
+    }
+
+    // ---- A phase's way in (BossArrivalDef: Ocellus's arrival in the Vault, and the Pull) ----
+
+    // The phase begun (its bar), in its place, but held: a cut-scene first, the heroes where they
+    // arrive and untouchable, the boss unseen till it steps out of its portal, its props falling
+    // into the place's middle; then the pull, and its threshold after (stepArrival)
+    private startArrival(
+        boss: Enemy,
+        phase: BossPhase,
+        def: BossArrivalDef,
+        place: string | undefined,
+    ): void {
+        if (place !== undefined) {
+            this.moveToPlace(place);
+        }
+        const tick = this.tick;
+        this.clearBossAttacks();
+        this.enemyProjectiles = [];
+        const state = boss.bossState!;
+        state.windup = undefined;
+        state.chain = undefined;
+        state.follow = undefined;
+        state.leap = undefined;
+        state.dash = undefined;
+        state.stunEnd = state.exposedEnd = tick;
+        phase.pauseEnd = tick + CHASE_UNSEEN;
+        boss.shieldEnd = tick + CHASE_UNSEEN;
+        boss.vx = boss.vy = 0;
+        boss.anim = "walk";
+        boss.animStart = tick;
+        // Unseen till it steps out of its portal
+        boss.dropIn = {
+            startTick: tick + CHASE_UNSEEN,
+            endTick: tick + CHASE_UNSEEN + 1,
+            height: 0,
+        };
+        const scene = secondsToTicks(def.seconds);
+        for (const hero of this.heroes) {
+            // Untouchable through it (damagePlayer), without the blinking a long invulnerability
+            // shows
+            hero.player.frozen = Math.max(hero.player.frozen, scene);
+            hero.player.invulnerable = Math.min(hero.player.invulnerable, HIT_INVULNERABLE_TICKS);
+            hero.player.moving = false;
+        }
+        // Its portal toward the heroes, a little to one side so it's seen beside the wreck, and
+        // where it stands to pull: between the wreck and them
+        const middle = this.place?.rise ?? this.arenaMiddle;
+        const near = this.nearestHero(middle.x, middle.y).player;
+        const to = this.aimFrom(middle, near);
+        const side = 0.35;
+        const fx = to.dirX - to.dirY * side;
+        const fy = to.dirY + to.dirX * side;
+        const length = fm.hypot(fx, fy);
+        const appear = def.appear;
+        const from = {
+            x: middle.x + (fx / length) * appear.from,
+            y: middle.y + (fy / length) * appear.from,
+        };
+        const beside = {
+            x: middle.x + to.dirX * appear.beside,
+            y: middle.y + to.dirY * appear.beside,
+        };
+        boss.x = boss.prevX = from.x;
+        boss.y = boss.prevY = from.y;
+        // Out of the sky, together (the Blade still in the Guardian)
+        const fall = def.fall;
+        const fallTick = tick + secondsToTicks(fall.at);
+        const landTick = fallTick + secondsToTicks(fall.seconds);
+        const yaw = yawFromVector(to.dirX, to.dirY);
+        for (const prop of def.props) {
+            this.dropProp(prop, fall.pose, fallTick, landTick, fall.height, yaw);
+        }
+        this.arrival = {
+            def,
+            bossUid: boss.uid,
+            stage: "scene",
+            startTick: tick,
+            pullTick: tick + scene,
+            pullEnd: tick + scene + secondsToTicks(def.pull.seconds),
+            x: middle.x,
+            y: middle.y,
+            from,
+            beside,
+            anchored: false,
+        };
+        this.arrivals++;
+    }
+
+    // Each tick of an arrival: its cut-scene's beats as they come, the boss out of its portal and
+    // walking to the wreck, then the pull, then its threshold till its prop's gone
+    private stepArrival(): void {
+        const arrival = this.arrival;
+        if (!arrival) {
+            return;
+        }
+        const boss = this.enemies.find((e) => e.uid === arrival.bossUid);
+        const phase = boss?.bossState?.phase;
+        if (!boss || boss.dead || !phase || this.runOver) {
+            this.arrival = undefined;
+            return;
+        }
+        const def = arrival.def;
+        const since = this.tick - arrival.startTick;
+        const at = (seconds: number) => secondsToTicks(seconds);
+        if (arrival.stage === "scene") {
+            if (since === at(def.fall.at + def.fall.seconds)) {
+                this.arrivalCrash(arrival, boss, phase);
+            }
+            if (since === at(def.explode.at)) {
+                this.arrivalExplode(arrival);
+            }
+            if (since === at(def.explode.goneAt)) {
+                this.hideProp(def.props[0]);
+            }
+            this.stepArrivalBoss(arrival, boss, since);
+            if (this.tick >= arrival.pullTick) {
+                this.startPull(arrival, boss);
+            }
+            return;
+        }
+        if (arrival.stage === "pull") {
+            // Kept at it, pulling (a bind's stun sets it idle)
+            boss.x = boss.prevX = arrival.beside.x;
+            boss.y = boss.prevY = arrival.beside.y;
+            boss.vx = boss.vy = 0;
+            if (boss.anim !== "attack") {
+                boss.anim = "attack";
+                boss.attackSeq = def.pull.seq;
+                boss.animStart = this.tick;
+            }
+            if (this.tick >= arrival.pullEnd) {
+                this.endPull(arrival, boss, phase);
+            }
+            return;
+        }
+        // Its threshold: what was pulled is gone as its new look comes (it's in his hand)
+        if (phase.formTick === undefined || this.tick >= phase.formTick) {
+            this.hideProp(def.pull.prop);
+            this.arrival = undefined;
+        }
+    }
+
+    // The props land: the first's pose, fire and debris round them, the camera shaking, and the
+    // phase's music and its name (pushStage)
+    private arrivalCrash(arrival: BossArrival, boss: Enemy, phase: BossPhase): void {
+        const crash = arrival.def.crash;
+        const { x, y } = arrival;
+        this.setPropPose(arrival.def.props[0], crash.pose);
+        for (const spotAnim of crash.spotAnims ?? []) {
+            this.addEffect(spotAnim, x, y, 0, STOOD_SPOT_TICKS);
+        }
+        const debris = crash.debris;
+        for (let k = 0; debris && k < debris.count; k++) {
+            const angle = (k / debris.count) * Math.PI * 2 + 0.4;
+            this.addEffect(
+                debris.spotAnim,
+                x + fm.cos(angle) * debris.out,
+                y + fm.sin(angle) * debris.out,
+                0,
+                STOOD_SPOT_TICKS,
+            );
+        }
+        if (crash.shake !== undefined) {
+            this.emit({ type: "bossImpact", x, y, shake: crash.shake });
+        }
+        if (crash.message) {
+            this.emit({ type: "notice", message: crash.message });
+        }
+        const next = boss.def.boss!.phases!.phases[phase.index];
+        this.pushStage(boss, phase, next.message ?? next.status ?? "");
+    }
+
+    // The first prop goes up: its pose (from partway in), the explosion round the middle, the
+    // camera shaking and the screen flashing
+    private arrivalExplode(arrival: BossArrival): void {
+        const explode = arrival.def.explode;
+        const { x, y } = arrival;
+        this.setPropPose(arrival.def.props[0], explode.pose, secondsToTicks(explode.from ?? 0));
+        for (const spot of explode.spotAnims) {
+            const effect = this.addEffect(spot.spotAnim, x, y, spot.height ?? 0, STOOD_SPOT_TICKS);
+            if (effect && spot.yaw !== undefined) {
+                effect.yaw = spot.yaw;
+            }
+            if (effect && spot.fit !== undefined) {
+                effect.fitRadius = spot.fit;
+            }
+            if (effect) {
+                effect.once = true;
+            }
+        }
+        this.emit({
+            type: "bossImpact",
+            x,
+            y,
+            shake: explode.shake ?? 0,
+            ...(explode.flash !== undefined && { flash: explode.flash, strength: 0.6 }),
+        });
+        if (explode.sound !== undefined) {
+            this.emit({ type: "bossAttack", enemyId: "", sound: explode.sound, x, y });
+        }
+    }
+
+    // The boss out of its portal (opening first, there till it's through), then walking to beside
+    // the wreck, facing it
+    private stepArrivalBoss(arrival: BossArrival, boss: Enemy, since: number): void {
+        const appear = arrival.def.appear;
+        const tick = this.tick;
+        const out = secondsToTicks(appear.at);
+        if (since === secondsToTicks(appear.open)) {
+            const to = this.aimFrom(arrival.from, arrival);
+            this.showPortal(boss, arrival.from, to.dirX, to.dirY, arrival.startTick + out + 30);
+        }
+        if (since === out) {
+            boss.dropIn = undefined;
+            boss.anim = "attack";
+            boss.attackSeq = appear.seq;
+            boss.animStart = tick;
+            this.addEffect(appear.spotAnim, boss.x, boss.y, 0, secondsToTicks(1.2));
+            const to = this.aimFrom(boss, arrival);
+            boss.yaw = yawFromVector(to.dirX, to.dirY);
+            if (appear.sound !== undefined) {
+                this.emit({
+                    type: "bossAttack",
+                    enemyId: boss.def.id,
+                    sound: appear.sound,
+                    x: boss.x,
+                    y: boss.y,
+                });
+            }
+        }
+        // Out of it (its teleport in played), on to the wreck
+        if (since < out + secondsToTicks(TELEPORT_IN_SECONDS)) {
+            return;
+        }
+        const dx = arrival.beside.x - boss.x;
+        const dy = arrival.beside.y - boss.y;
+        const left = fm.hypot(dx, dy);
+        const step = appear.walk / TICKS_PER_SECOND;
+        if (left <= step) {
+            boss.x = arrival.beside.x;
+            boss.y = arrival.beside.y;
+            boss.vx = boss.vy = 0;
+            const to = this.aimFrom(boss, arrival);
+            boss.yaw = yawFromVector(to.dirX, to.dirY);
+            return;
+        }
+        boss.prevX = boss.x;
+        boss.prevY = boss.y;
+        boss.x += (dx / left) * step;
+        boss.y += (dy / left) * step;
+        boss.yaw = yawFromVector(dx, dy);
+        if (boss.anim !== "walk") {
+            boss.anim = "walk";
+            boss.animStart = tick;
+        }
+    }
+
+    // The pull: the heroes free, it at the wreck dragging what's left out, its guard down and
+    // nothing of its own
+    private startPull(arrival: BossArrival, boss: Enemy): void {
+        const pull = arrival.def.pull;
+        const tick = this.tick;
+        arrival.stage = "pull";
+        arrival.pullTick = tick;
+        arrival.pullEnd = tick + secondsToTicks(pull.seconds);
+        // Wherever the cut-scene left it (on its way, or skipped), it's there now
+        boss.dropIn = undefined;
+        boss.x = boss.prevX = arrival.beside.x;
+        boss.y = boss.prevY = arrival.beside.y;
+        boss.vx = boss.vy = 0;
+        const to = this.aimFrom(boss, arrival);
+        boss.yaw = yawFromVector(to.dirX, to.dirY);
+        boss.anim = "attack";
+        boss.attackSeq = pull.seq;
+        boss.animStart = tick;
+        boss.shieldEnd = tick;
+        boss.attackCooldown = 0;
+        const phase = boss.bossState!.phase!;
+        phase.pauseEnd = undefined;
+        this.dropGuard(boss, pull.seconds, false, "pull");
+        if (pull.spotAnim !== undefined) {
+            this.addEffect(pull.spotAnim, arrival.x, arrival.y, 0, secondsToTicks(pull.seconds));
+        }
+        if (pull.shout) {
+            this.emit({ type: "bossShout", enemyUid: boss.uid, text: pull.shout });
+        }
+        if (pull.message) {
+            this.emit({ type: "notice", message: pull.message });
+        }
+    }
+
+    // Anchored as it pulls (fireAnchor): bound pull.bind seconds more, stunned through, and its
+    // first unleash wound up in full
+    private anchorPull(boss: Enemy, thrown: Anchor): void {
+        const arrival = this.arrival;
+        if (
+            !arrival ||
+            arrival.stage !== "pull" ||
+            arrival.anchored ||
+            arrival.bossUid !== boss.uid
+        ) {
+            return;
+        }
+        const pull = arrival.def.pull;
+        const state = boss.bossState!;
+        arrival.anchored = true;
+        arrival.pullEnd += secondsToTicks(pull.bind);
+        this.pullsAnchored++;
+        state.stunEnd = Math.max(state.stunEnd ?? 0, arrival.pullEnd);
+        state.exposedEnd = Math.max(state.exposedEnd ?? 0, arrival.pullEnd);
+        const guard = boss.def.boss?.guard;
+        state.stunGraceEnd = arrival.pullEnd + secondsToTicks(guard?.stunGrace ?? 0);
+        if (guard?.stunSpotAnim !== undefined) {
+            // Its stars for the whole bind (a stun's own were for its own)
+            this.effects = this.effects.filter(
+                (e) => !(e.spotAnim === guard.stunSpotAnim && e.enemyUid === boss.uid),
+            );
+            this.addEffect(
+                guard.stunSpotAnim,
+                boss.x,
+                boss.y,
+                guard.stunHeight ?? 0,
+                arrival.pullEnd - this.tick,
+                boss.uid,
+            );
+        }
+        thrown.bound = { uid: boss.uid, until: Math.min(thrown.until, arrival.pullEnd) };
+        boss.anim = "attack";
+        boss.attackSeq = pull.seq;
+        boss.animStart = arrival.pullTick;
+        if (pull.boundMessage) {
+            this.emit({ type: "notice", message: pull.boundMessage });
+        }
+    }
+
+    // The pull done: on into its threshold, its first unleash quick unless it was anchored
+    private endPull(arrival: BossArrival, boss: Enemy, phase: BossPhase): void {
+        const state = boss.bossState!;
+        arrival.stage = "threshold";
+        state.stunEnd = state.exposedEnd = this.tick;
+        this.effects = this.effects.filter(
+            (e) => !(e.enemyUid === boss.uid && e.spotAnim === boss.def.boss?.guard?.stunSpotAnim),
+        );
+        phase.quickUnleash = arrival.anchored ? undefined : arrival.def.pull.quick;
+        this.beginPhase(boss, phase);
+    }
+
+    // Whether the boss is in an arrival's cut-scene or pull, doing nothing of its own
+    private arriving(boss: Enemy): boolean {
+        const arrival = this.arrival;
+        return (
+            arrival !== undefined && arrival.bossUid === boss.uid && arrival.stage !== "threshold"
+        );
+    }
+
+    // Dev only: through an arrival's cut-scene at once, to its threshold (?devtools' Next phase)
+    private devEndArrival(): boolean {
+        const arrival = this.arrival;
+        const boss = arrival && this.enemies.find((e) => e.uid === arrival.bossUid);
+        const phase = boss?.bossState?.phase;
+        if (!arrival || !boss || !phase || arrival.stage === "threshold") {
+            return false;
+        }
+        if (arrival.stage === "scene") {
+            this.hideProp(arrival.def.props[0]);
+            for (const prop of arrival.def.props.slice(1)) {
+                this.setPropPose(prop, arrival.def.fall.pose);
+            }
+            for (const hero of this.heroes) {
+                hero.player.frozen = 0;
+            }
+            const next = boss.def.boss!.phases!.phases[phase.index];
+            this.pushStage(boss, phase, next.message ?? next.status ?? "");
+            this.startPull(arrival, boss);
+        }
+        this.endPull(arrival, boss, phase);
         return true;
     }
 
@@ -9270,6 +9702,10 @@ export class Sim {
         // Through a chase at once
         if (this.chase) {
             return this.devEndChase();
+        }
+        // Through an arrival's cut-scene and pull at once
+        if (this.arrival && this.arrival.stage !== "threshold") {
+            return this.devEndArrival();
         }
         const boss = this.shownBoss;
         const phase = boss?.bossState?.phase;
@@ -15331,6 +15767,20 @@ export class Sim {
         phase.opener = next.opener
             ? boss.def.boss!.attacks.find((a) => a.name === next.opener)
             : undefined;
+        // Its way in first (BossArrivalDef: Ocellus's arrival in the Vault and the Pull), its
+        // threshold after (beginPhase)
+        if (next.arrival) {
+            this.startArrival(boss, phase, next.arrival, next.place);
+            return;
+        }
+        this.beginPhase(boss, phase);
+    }
+
+    // A phase's threshold (its form, gates, floor and what stands for it with it), from now: at
+    // once from nextPhase, or after its arrival (BossArrivalDef)
+    private beginPhase(boss: Enemy, phase: BossPhase): void {
+        const phases = boss.def.boss!.phases!;
+        const next = phases.phases[phase.index];
         // The fight's threshold, with what this phase's own changes (Ocellus's reach into the Heart)
         const threshold = phases.threshold && { ...phases.threshold, ...next.threshold };
         // Its form, gates and what stands for it from now, its hands from the threshold's end
@@ -15367,7 +15817,10 @@ export class Sim {
             }
             this.showImpact(threshold.impact, boss.x, boss.y);
         }
-        this.pushStage(boss, phase, next.message ?? next.status ?? "");
+        // Begun already, its bar and its music, as its arrival crashed in
+        if (!next.arrival) {
+            this.pushStage(boss, phase, next.message ?? next.status ?? "");
+        }
     }
 
     // Kneeling at a threshold: up it gets for the last of it (riseSeq)
@@ -18174,6 +18627,10 @@ export class Sim {
             }
             return;
         }
+        // In an arrival's cut-scene or its pull (BossArrivalDef), nothing of its own
+        if (this.arriving(enemy)) {
+            return;
+        }
         const phase = state.phase;
         if (phase) {
             // The arena's rhythms keep going whatever it's doing
@@ -18582,6 +19039,12 @@ export class Sim {
         const tempo = this.phaseTempo(enemy);
         if (attack.kind === "pattern") {
             windupSeconds *= tempo;
+        }
+        // Its first unleash after a pull nobody anchored comes quick (BossArrivalDef pull.quick)
+        const quick = attack.unleash ? state.phase?.quickUnleash : undefined;
+        if (quick !== undefined) {
+            windupSeconds = Math.min(windupSeconds, quick);
+            state.phase!.quickUnleash = undefined;
         }
         // Every warning longer for a party with the light to see it by (ArenaFeatures.artefacts:
         // the Lantern)
@@ -20052,7 +20515,8 @@ export class Sim {
     // The fight's button going off for the current hero, if it can now
     private fireAbility(ability: FightAbilityDef): boolean {
         const hero = this.hero;
-        if (this.tick < hero.abilityReadyTick) {
+        // Not through an arrival's cut-scene (BossArrivalDef): held, as in an intro
+        if (this.tick < hero.abilityReadyTick || this.arrival?.stage === "scene") {
             return false;
         }
         if (ability.turn) {
@@ -20166,6 +20630,8 @@ export class Sim {
                 uid: boss.uid,
                 until: Math.min(until, Math.max(held, this.tick + secondsToTicks(BIND_SHOWN))),
             };
+            // Pulling the Blade out of the wreck: bound longer (BossArrivalDef pull)
+            this.anchorPull(boss, thrown);
             if (ability.damage > 0) {
                 this.damageSource = `ability:${ability.id}`;
                 this.damageEnemy(boss, ability.damage, 0, player.x, player.y);

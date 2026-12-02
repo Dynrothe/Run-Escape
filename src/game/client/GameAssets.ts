@@ -483,6 +483,11 @@ export function getSpotAnimIds(): number[] {
             const chase = phase.chase;
             add(chase?.exit.spotAnim, chase?.teleport.out, chase?.teleport.in);
             add(chase?.debris.spotAnim);
+            // Its arrival (BossArrivalDef): the crash, the explosion, the portal out, the pull
+            const arrival = phase.arrival;
+            add(...(arrival?.crash.spotAnims ?? []), arrival?.crash.debris?.spotAnim);
+            add(...(arrival?.explode.spotAnims.map((spot) => spot.spotAnim) ?? []));
+            add(arrival?.appear.spotAnim, arrival?.pull.spotAnim);
         }
         // What's thrown up as a charge throws its boss off (EnemyDef.charge), or lashes out at him
         add(enemy.charge?.spotAnim, enemy.charge?.lash?.spotAnim, enemy.charge?.lash?.hitSpotAnim);

@@ -1929,6 +1929,7 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
     const startTime = performance.now();
     // Each tick's cost in ms (TICKS=1), and the most there was at once
     const tickMs: number[] | undefined = process.env.TICKS === "1" ? [] : undefined;
+    const arrivalMs: number[] = [];
     let mostEnemies = 0;
     let mostPickups = 0;
     if (fresh && finalBoss) {
@@ -2089,8 +2090,13 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
         const pressed = uncursed(sim, taken);
         if (tickMs) {
             const before = performance.now();
+            const arriving = sim.arrival !== undefined;
             sim.step(pressed.x, pressed.y);
             tickMs.push(performance.now() - before);
+            // Through an arrival (BossArrivalDef: the cut-scene, the pull, the threshold after)
+            if (arriving || sim.arrival) {
+                arrivalMs.push(tickMs[tickMs.length - 1]);
+            }
             mostEnemies = Math.max(mostEnemies, sim.enemies.length);
             mostPickups = Math.max(mostPickups, sim.pickups.length);
         } else {
@@ -2329,6 +2335,9 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
                           ? `, chase ${sim.chasesDone}/${sim.chases} (${sim.chaseIslands} islands, ` +
                             `${sim.chaseAnchors} anchored)`
                           : "") +
+                      (sim.arrivals > 0
+                          ? `, pull ${sim.pullsAnchored ? "anchored" : "free"}`
+                          : "") +
                       (sim.endCause ? `, lost to ${sim.endCause}` : "")
                     : ""),
         );
@@ -2436,7 +2445,12 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
         console.log(
             `  ticks: ${tickMs.length}, mean ${mean.toFixed(3)}ms, p50 ${at(0.5)}, p95 ${at(0.95)}, ` +
                 `p99 ${at(0.99)}, p99.9 ${at(0.999)}, worst ${at(1)}; most enemies ${mostEnemies}, ` +
-                `most pickups ${mostPickups}; heap ${(process.memoryUsage().heapUsed / 1048576).toFixed(1)} MB`,
+                `most pickups ${mostPickups}; heap ${(process.memoryUsage().heapUsed / 1048576).toFixed(1)} MB` +
+                (arrivalMs.length > 0
+                    ? `; arrival ${arrivalMs.length} ticks, mean ${(
+                          arrivalMs.reduce((sum, t) => sum + t, 0) / arrivalMs.length
+                      ).toFixed(3)}ms, worst ${Math.max(...arrivalMs).toFixed(3)}`
+                    : ""),
         );
     }
     runs++;

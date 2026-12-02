@@ -1987,3 +1987,146 @@ mean). The worst tick (82 ms) is 5 s in, as his intro ends, as in H3.
 prop's place; `charge.lash` is the Blade's in the Archive (H4's Blade in the Vault is pulled, not
 charged); the Vault's `RENDING_*`-free kit and its ruins (and `pillarsStopBullets`) are as they
 were.
+
+### 16.11 H4, the arrival in the Vault and the Pull, as built (2026-12-02)
+
+**How it plays.** Through the chase's portal, its white flash, and you're in the Vault, on the
+south-west quadrant where phase 3 always began; phase 3 has begun (the bar reads **Unbound**, phase
+3 of 4, full), but his threshold waits for a cut-scene of **5.6 s**, the camera leaning three
+quarters of the way to the Heart:
+
+| At    | What                                                                                                                                                                                                                                                                               |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0     | You're held where you land and nothing can hurt you; the Anchor doesn't go. He's unseen.                                                                                                                                                                                           |
+| 0.4 s | **The Guardian falls out of the sky with the Blade still in it**, pinned as phase 2 left it (14746), from 18 tiles up over a second, quicker as it comes (H2's `dropIn` fall), onto the Heart, turned to you.                                                                      |
+| 1.4 s | **The crash**: slammed down (14747), the root fire round it (4281), debris thrown off four ways (4347), the camera shaking (0.8). "The Guardian crashes into the Vault, the Blade still in it!" **Ascension starts here**, with phase 3's name.                                    |
+| 2.4 s | **It blows apart**: its death (14749, from 3 s in: its collapse), the void chain's explosion (4339, at 3.5 tiles' radius), his own explosion (4261), the root fire again and the floor's four bursts (4262-4265, a quarter turn each); the camera shaking (1), a pale green flash. |
+| 3 s   | The Guardian's gone; **the Blade stands in the wreck**, as it stood in phase 2's earlier builds (16683, unanimated, at 2.3).                                                                                                                                                       |
+| 2.8 s | His portal opens (his rift's, as the chase's) 5 tiles out from the Heart toward you and a little aside; at **3.2 s he steps out** (14813, 4267) and walks to the Blade's side (2.8 from its middle, between it and you).                                                           |
+| 5.6 s | You're free: **the Pull**.                                                                                                                                                                                                                                                         |
+
+**The Pull, 6 s.** "Come to me!" He drags the Blade out of the wreck (his reach, 14837, on his
+reaching form), the root fire round it, nothing of his own: **his guard's down** (the bar's guard
+marker, his guard's own doubling: **double damage**). "He's dragging the Blade out of the wreck: his
+guard's down! Anchor him there." The camera leans 0.3 of the way to the Heart through it, you and him both in view (on a
+phone he was off the top of the screen without it), back to you over its last 0.8 s. **Anchored
+during the Pull** (within the Anchor's reach, 5 with his guard down; from where you land it's a
+1.5-tile walk in), he's **bound 4 s more**: the Pull's 10 s, stunned through all of it, the chain
+on him, "Anchored to the wreck! He's bound, and his Unleash will come slowly." and **his first
+Unleash comes with its full 3 s warning**. Not anchored, his first Unleash of the phase comes quick:
+**2.2 s**. Then the Sundering as before (7.4 s, untouchable: the arm, 14878 and 4283; his form with
+the Blade, 14881, at 4.6 s, as the Blade standing in the wreck goes), and phase 3 as it was.
+
+Chosen: **held, not free to move**, in the cut-scene. It's 5.6 s; free to move, you'd walk under the
+falling Guardian or away from what the camera's showing, and the camera leans off you. Free from
+the Pull, when there's something to do.
+
+**Which cache effects** (checked in game, `plans/ocellus/h4/try/`): 4261 (his P1 explode on an NPC)
+is a column a tile across and 3.5 up, lost inside the Guardian; 4262-4265 are the Rending Charge's
+crack burst (the same model as 4241, out along a quarter turn), faint on the Heart. Neither reads as
+an explosion on its own, so the void chain's explosion (4339, the purple shards, 2.1k triangles) at
+3.5 tiles' radius is its middle, with the root fire's flames up out of it; 4261 and 4262-4265 are
+kept under it for the crater's cracks. 4346 (the 3 s debris fall from 8 up) is too slow for the
+crash; 4347 is used. **4282 and 4283**: 4282 (P2_TO_P3_ARM01) and 4283 (its glow) are the same
+skeletal arm (1,581 triangles each, 100 ticks); the Sundering plays 4283 on him as it did, 4282
+not (it'd draw the arm twice). 14878 is the reach on his reaching form (P2_TO_P3_PART1, 4.8 s),
+14881 the rest on his Unbound form: as built in step 7.
+
+**Engine** (`BossArrivalDef`, `phases[i].arrival`; `Sim.arrival`, `BossArrival`):
+
+- `nextPhase` begins the phase (its index, speed, light, clocks) and, for a phase with an arrival,
+  runs `startArrival` instead of its threshold: everyone to the place (`moveToPlace`), the boss
+  unseen (`dropIn` far off) at its portal's spot and held (`pauseEnd`, `shieldEnd` far off), the
+  heroes frozen through the cut-scene. The threshold half of `nextPhase` is `beginPhase` (its
+  form, gates, floor, devours and what stands for it), run once at the Pull's end; its
+  `bossStage` is pushed at the crash instead (so the music crossfades then), never twice.
+- `stepArrival` (after `stepChase`) plays the beats on their ticks and walks him in; `stepBoss`
+  does nothing of his through the cut-scene and the Pull (`arriving`). Nothing hurts a hero in the
+  cut-scene (`damagePlayer`), the fight's button doesn't go (`fireAbility`); in the Pull his
+  `pauseEnd` is cleared so his guard can drop and hits land, and he's kept at the wreck.
+- **Props that fall** (`Sim.dropProp`: a prop that acts posed with a `fall`, from height tiles up,
+  unseen before it starts) and **props unseen till posed** (`MapPropDef.unseen`) or gone
+  (`Sim.hideProp`): the Vault's Guardian (`vault_guardian`, the Archive Guardian's poses) and the
+  Blade (`vault_blade`, 16683 at 2.3, unanimated) on the Heart, drawn by `GameView.drawProp`.
+- The anchor's bind in the Pull is `anchorPull` (from `fireAnchor`): the Pull `bind` s longer,
+  `stunEnd`/`exposedEnd` to its end, the stun's stars for all of it. The quick Unleash is
+  `BossPhase.quickUnleash`, taken by the phase's first `unleash` in `startBossAttack`.
+- The camera's lean is the client's (`getIntroPan`, `BossArrivalDef.pan`: scene and pull).
+- `?devtools`' Next phase in the cut-scene or the Pull goes straight to the Sundering
+  (`devEndArrival`: the Guardian gone, the Blade there). A run that ends mid-way stops there (the
+  sim's state is the run's; a new run has none of it).
+
+**The bot** (`anchorFightMove`): in the Pull it shoots him from where it is, and while the Anchor's
+ready and there's time to walk into its reach (and 0.3 s to spare) it goes in, and `anchorPress`
+throws it as he's in reach (as it already did for a guard-down boss). It anchored every Pull it
+reached in every sim (careful 195 of 195, reacting 186, hard 40, GOD 20); with `ANCHOR=never` none.
+`simulate-run.ts` says "pull anchored" or "pull free" on the fight line, and with `TICKS=1` the
+arrival's ticks.
+
+**Sims** (`MAP=ocellus META=max ARMOURY=max DODGE=1`, the archivist):
+
+| Bot (seeds)             | H2b                                                                                     | H4                                                                                                                |
+| ----------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `GOD=1` (20)            | 20 wins, **5:34** (4:46-6:35); phases 64, 55, 121, 71 s, the chase 30.5 s               | 20 wins, **5:47** (5:04-6:22); phases 64, 55, **131**, 74 s, the chase 30.5 s; every Pull anchored                |
+| Careful (200)           | **22%** (2 die in phase 2, 3 in the chase of 198 there, 146 in 3, 5 in 4)               | **21%** (42; 2 die in phase 2, 3 in the chase of 198 there (1 fell), 147 in 3, 6 in 4); 195 of 195 Pulls anchored |
+| Reacting, `REACT=0.25`  | **4 of 300, 1.3%** (91 die in phase 2, 23 in the chase of 209 there, 168 in 3, 14 in 4) | **4 of 300, 1.3%** (91 in phase 2, 23 in the chase (16 fell), 179 in 3, 3 in 4); 186 of 186 anchored              |
+| `ANCHOR=never` (30)     | **0** (1 dies in phase 2, 1 in the chase, 20 in 3, 8 in 4)                              | **0** (1 in phase 2, 1 in the chase, 20 in 3, 8 in 4); 28 Pulls, none anchored                                    |
+| Careful, `HARD=1` (100) | **1** (1 in phase 1, 50 in phase 2, 9 in the chase of 49 there, 39 in 3)                | **2** (1 in phase 1, 50 in phase 2, 9 in the chase (4 fell), 37 in 3, 1 in 4); 40 of 40 anchored                  |
+
+Phases 1, 2 and the chase are H2b's to the seed (nothing before the portal changed). Phase 3 is 10 s
+longer for GOD (131 s, 121 s): the cut-scene's 5.6 s and a 10 s anchored Pull, less what double
+damage for 10 s takes off the rest (about 1,300 of his hitpoints at the bot's ~130 a second). The fight's 13 s
+longer, 5:47, inside 4:30-6:00 (one seed's 6:22 over). The careful bot's 21% is H2b's 22% within
+the 200 seeds' ±2.9; nothing needed retuning. The double damage didn't push careful over 25%: it
+shortens phase 3 by less than the arrival adds to it, and phase 3's deaths are its Unleash and
+Siphon later on, not its first seconds. The reacting bot holds at 1.3%, a few of its phase 4 deaths
+now phase 3's; hard at 2% (≤3%).
+
+**Phone** (`frameProbe` at 844 × 390, the phone's camera, 30 frames): the Guardian falling 38.5k,
+the crash 42.3k, **the explosion 47.6k to 50.9k** (4339's 2.1k and the root fire's 1.2k on the
+Guardian's 2.3k), him out of his portal 51k, **the Pull 44.7k**, anchored 45.9k (with the camera's 0.3 lean); his arm growing with the
+Blade still in the wreck 60.1k, **the Sundering right after 60.4k to 66.9k** (two runs) (the seams' collapse
+in view with the Heart, the camera on you 3.6 from him). All under 69k; the Sundering's the
+tightest moment of phase 3 now, as close to the Heart as the shots put you (H3's 53.5k for phase 3's
+threshold was a different moment and spot).
+
+**Tick** (`Sim.step`, GOD, 20 runs): the arrival (the cut-scene, the Pull and the Sundering till his
+form, ~1,000 ticks a run) 0.15 ms on average, its worst 2.9 ms (the explosion's effects and the
+Sundering's floor actions); the whole fight 0.17 ms on average, p99 0.56 ms, its worst 86 ms 5 s in
+as his intro ends, as before.
+
+**Deviations**:
+
+- **"No shortcut" made a shortcut**: 16.4 has the anchored Pull's first Unleash come "with the full
+  3 s"; nothing shortened it before, so not anchoring now costs that: his first Unleash after an
+  unanchored Pull warns 2.2 s. The rest of his Unleashes are 3 s.
+- **The cut-scene's 5.6 s**, the arrival in 16.1 "~8 s": inside the 5-7 s asked. The Pull and the
+  Sundering after it make ~19 s from the flash to his first swing (anchored, 23 s).
+- **The explosion's centre is 4339** (the void chain's), not 4261-4265, which are there but don't
+  read on their own (above).
+- **The crash doesn't crack the ring round the Heart** (16.1): a cracked tile is weaker to the
+  floor's rules (its fragile fall, a second rend), which would change phase 3; the floor's bursts
+  and the debris stand for it.
+- **He doesn't walk with a walk**: his reaching form has none (14839 idle as he moves, under a
+  second, about 2.4 tiles at 2.8 a second), as phase 2's.
+- The Blade's crash and the Guardian's are one fall: the Blade's the Vault's prop, not the Blade
+  enemy (an enemy would be aimed at, charged and lash him).
+
+**Rough spots**:
+
+- The explosion is brief (0.6 s of shards) next to the Guardian's slow collapse (its death's last
+  2.4 s); the Guardian simply isn't drawn at 3 s, the shards' end covering it.
+- On desktop at the default zoom the Heart sits in the screen's upper third through the cut-scene
+  (the camera leans 0.75 of the way); on a phone it's in the middle.
+- Two toasts at the crash: the crash's line and the phase's "Unbound".
+- The Pull's reach (14837) reads as a reach more than a heave; nothing in the cache is him pulling.
+- The Sundering at 60-67k on a phone with you near him: the closest to the budget in the fight.
+
+**For H5**:
+
+- The fight's 5:47 for GOD now, the chase and the arrival in it; to bring it to ~5:30, phase 3's
+  bar is the place (it's 131 s), or the Pull's 6 s.
+- The Pull's numbers are in `VAULT_ARRIVAL` (6 s, bind 4, quick 2.2); the bot always anchors it, so
+  the quick Unleash only shows in `ANCHOR=never` runs (0 wins either way). A bot that anchors only
+  sometimes would show what it's worth.
+- Phase 3 is the careful bot's (147 of its 158 deaths) as it was in H2b; the Pull didn't move it.

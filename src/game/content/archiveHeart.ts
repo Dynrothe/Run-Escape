@@ -29,6 +29,7 @@ import type {
     ArenaArtefactDef,
     ArenaFeatures,
     ArenaPlaceDef,
+    BossArrivalDef,
     BossAttackDef,
     BossChaseDef,
     BossCollapseDef,
@@ -263,6 +264,29 @@ export const OCELLUS_GUARDIAN_PROP: MapPropDef = {
         death: { seq: GUARDIAN_SEQS.death, then: "dead" },
         dead: { seq: GUARDIAN_SEQS.dead },
     },
+};
+
+// The Guardian and the Blade as they fall into the Vault after the chase (VAULT_ARRIVAL), on the
+// Heart: unseen till then, the Guardian gone once it's blown apart, the Blade standing in the wreck
+// till he has it (MapPropDef unseen, Sim.dropProp, hideProp)
+export const VAULT_GUARDIAN_PROP: MapPropDef = {
+    ...OCELLUS_GUARDIAN_PROP,
+    id: "vault_guardian",
+    ...ARCHIVE_HEART_MIDDLE,
+    place: "vault",
+    unseen: true,
+};
+// The Blade (16683) as it stood in phase 2: unanimated (its npc's idle is its fall at his death),
+// at its scale
+export const VAULT_BLADE_PROP: MapPropDef = {
+    id: "vault_blade",
+    npcId: OCELLUS_NPCS.blade,
+    seq: -1,
+    ...ARCHIVE_HEART_MIDDLE,
+    scale: 2.3,
+    place: "vault",
+    unseen: true,
+    poses: { stood: { seq: -1 } },
 };
 
 // Seconds a tile his earth lands on shakes before it falls
@@ -1542,6 +1566,67 @@ export const OCELLUS_ANCHOR: FightAbilityDef = {
     },
 };
 
+// The arrival in the Vault, after the chase (the design's 16.4, 16.11): a cut-scene of 5.6 s, you
+// held where you land and untouchable, the camera leaning to the Heart. 0.4 s in, the Guardian
+// falls out of the sky with the Blade still in it, from 18 tiles up over a second, onto the Heart:
+// it's slammed down (14747), the root fire round it (4281), debris thrown off (4347), the camera
+// shaking, and Ascension starts with phase 3's name. At 2.4 s it goes up: its death (14749, from
+// 3 s in: its collapse), his explosion on it and its floor's four bursts round it (4261, 4262 to
+// 4265), a flash; it's gone at 3 s and the Blade stands in the wreck. He steps out of his portal
+// (4271 opening at 2.8 s, out at 3.2 s, his teleport in 14813 and 4267) and walks to it. Then the
+// Pull, 6 s: he drags the Blade out of the wreck, his guard down (double damage), nothing of his
+// own. Anchored then, he's bound 4 s more, stunned; not, his first Unleash comes quick (2.2 s,
+// not its 3). Then the Sundering, as before, the Blade in his hand as his new form comes.
+const VAULT_ARRIVAL: BossArrivalDef = {
+    seconds: 5.6,
+    pan: { scene: 0.75, pull: 0.3 },
+    props: [VAULT_GUARDIAN_PROP.id!, VAULT_BLADE_PROP.id!],
+    fall: { at: 0.4, seconds: 1, height: 18, pose: "ground" },
+    crash: {
+        pose: "land",
+        spotAnims: [OCELLUS_SPOTS.rootFire],
+        debris: { spotAnim: OCELLUS_SPOTS.debrisIdle, count: 4, out: 3.6 },
+        shake: 0.8,
+        message: "The Guardian crashes into the Vault, the Blade still in it!",
+    },
+    explode: {
+        at: 2.4,
+        pose: "death",
+        from: 3,
+        spotAnims: [
+            { spotAnim: OCELLUS_SPOTS.chainCrash, fit: 3.5 },
+            { spotAnim: OCELLUS_SPOTS.explode, fit: 3 },
+            { spotAnim: OCELLUS_SPOTS.rootFire },
+            ...OCELLUS_SPOTS.explodeFloor.map((spotAnim) => ({ spotAnim })),
+        ],
+        shake: 1,
+        flash: "#d8ffc4",
+        goneAt: 3,
+        sound: OCELLUS_SOUNDS.chargeLands,
+    },
+    appear: {
+        open: 2.8,
+        at: 3.2,
+        from: 5,
+        seq: OCELLUS_SEQS.teleportIn,
+        spotAnim: OCELLUS_SPOTS.teleportIn,
+        walk: 2.8,
+        beside: 2.8,
+        sound: OCELLUS_SOUNDS.teleport,
+    },
+    pull: {
+        prop: VAULT_BLADE_PROP.id!,
+        seconds: 6,
+        seq: OCELLUS_SEQS.reachingTransform,
+        spotAnim: OCELLUS_SPOTS.rootFire,
+        shout: "Come to me!",
+        message: "He's dragging the Blade out of the wreck: his guard's down! Anchor him there.",
+        bind: 4,
+        boundMessage: "Anchored to the wreck! He's bound, and his Unleash will come slowly.",
+        quick: 2.2,
+    },
+};
+
 // Ocellus (16674), the Keeper, on the Heart: four phases by his hitpoints (the design's 7), a full
 // bar each, a pause at each threshold (2.4 s, or the phase's own), each a little quicker. His
 // hitpoints are set by the GOD=1 bot's whole fight (the design's 9).
@@ -1750,6 +1835,8 @@ export const OCELLUS_ENEMIES: EnemyDef[] = [
                         status: "Unbound",
                         chase: OCELLUS_CHASE,
                         place: "vault",
+                        // The Guardian's fall into the Vault, and the Pull (VAULT_ARRIVAL)
+                        arrival: VAULT_ARRIVAL,
                         tempo: UNBOUND_TEMPO,
                         // Ascension from here, as in OSRS: he takes up the Blade
                         music: "Ascension",

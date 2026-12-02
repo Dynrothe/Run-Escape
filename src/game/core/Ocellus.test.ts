@@ -708,6 +708,10 @@ function toPhase(sim: Sim, boss: Enemy, phase: number): void {
     if (sim.chase) {
         expect(sim.devEndChase()).toBe(true);
     }
+    // and through the arrival in the Vault and the Pull (their own tests run them)
+    if (sim.arrival) {
+        expect(sim.devNextPhase()).toBe(true);
+    }
     expect(boss.bossState!.phase!.index).toBe(phase - 1);
     const pause = boss.bossState!.phase!.pauseEnd!;
     run(sim, (pause - sim.tick) / TICKS_PER_SECOND + 0.05);
@@ -1537,7 +1541,7 @@ describe("the chase", () => {
         expect(chase.gone).toBe(true);
     });
 
-    test("reaching the portal: a white flash, and phase 3's threshold in the Vault", () => {
+    test("reaching the portal: a white flash, and phase 3 begun in the Vault, its arrival first", () => {
         const sim = createSim();
         const boss = startFight(sim);
         const chase = toRift(sim, boss);
@@ -1554,8 +1558,12 @@ describe("the chase", () => {
         const phase = boss.bossState!.phase!;
         expect(phase.index).toBe(2);
         expect(phase.pauseEnd).toBeGreaterThan(sim.tick);
-        expect([boss.x, boss.y]).toEqual([M.x, M.y]);
-        // Ascension starts with phase 3, as before
+        // Its arrival's cut-scene (its own tests run it): him unseen till he steps out of his
+        // portal, Ascension and phase 3's name from the crash
+        expect(sim.arrival?.stage).toBe("scene");
+        expect(boss.dropIn).toBeDefined();
+        expect(sim.takeEvents().some((e) => e.type === "bossStage")).toBe(false);
+        run(sim, 1.5);
         expect(sim.takeEvents().some((e) => e.type === "bossStage" && e.phase === 3)).toBe(true);
         expect(sim.runOver).toBe(false);
     });
@@ -1606,6 +1614,275 @@ describe("the chase", () => {
         expect(through.filter((t) => !t.endsWith("late"))).toHaveLength(4);
         expect(through.filter((t) => t.endsWith("late")).length).toBeGreaterThanOrEqual(4);
     }, 120000);
+});
+
+// ---- The arrival in the Vault, and the Pull (BossArrivalDef, the design's 16.4) ----
+
+const ARRIVAL = ocellus().boss!.phases!.phases[2].arrival!;
+type Arrival = NonNullable<Sim["arrival"]>;
+
+// Through the chase to its portal and its flash: the arrival's cut-scene begun in the Vault
+function toArrival(sim: Sim, boss: Enemy): Arrival {
+    const chase = toRift(sim, boss);
+    place(sim, chase.def.portal.x, chase.def.portal.y + 0.4);
+    run(sim, 0.02);
+    run(sim, (chase.doneTick - sim.tick) / TICKS_PER_SECOND + 0.01);
+    expect(sim.chase).toBeUndefined();
+    const arrival = sim.arrival!;
+    expect(arrival.stage).toBe("scene");
+    return arrival;
+}
+
+// On to so many seconds into the arrival
+function arrivalAt(sim: Sim, arrival: Arrival, seconds: number): void {
+    run(
+        sim,
+        (arrival.startTick + Math.round(seconds * TICKS_PER_SECOND) - sim.tick) / TICKS_PER_SECOND,
+    );
+}
+
+// Through the cut-scene to the Pull's start, the player within the Anchor's reach of him
+function toPull(sim: Sim, boss: Enemy): Arrival {
+    const arrival = toArrival(sim, boss);
+    arrivalAt(sim, arrival, ARRIVAL.seconds + 0.02);
+    expect(arrival.stage).toBe("pull");
+    return arrival;
+}
+
+describe("the arrival in the Vault", () => {
+    test("a cut-scene: you're held and can't be hurt, the Guardian falls with the Blade and blows apart, he steps out and walks to it", () => {
+        const sim = createSim();
+        const boss = startFight(sim);
+        const arrival = toArrival(sim, boss);
+        const phase = boss.bossState!.phase!;
+        // Phase 3 begun (its bar), its threshold to come, in the Vault
+        expect(phase.index).toBe(2);
+        expect(sim.place!.id).toBe("vault");
+        expect([arrival.x, arrival.y]).toEqual([M.x, M.y]);
+        // Held and untouchable to its end
+        const scene = arrival.pullTick - sim.tick;
+        expect(sim.player.frozen).toBeGreaterThanOrEqual(scene - 1);
+        const at = { x: sim.player.x, y: sim.player.y };
+        const hp = sim.player.hp;
+        run(sim, 1, 1, 0);
+        expect([sim.player.x, sim.player.y]).toEqual([at.x, at.y]);
+        sim["damagePlayer"](20, OCELLUS_ID, false);
+        expect(sim.player.hp).toBe(hp);
+        // Nor the Anchor
+        sim.heroes[0].abilityReadyTick = 0;
+        sim.useAbility();
+        run(sim, 0.1);
+        expect(sim.anchors).toHaveLength(0);
+        sim.heroes[0].abilityHeldUntil = -1;
+        // Falling together out of the sky, unseen till then
+        const guardian = sim.propPoses.get("vault_guardian")!;
+        const blade = sim.propPoses.get("vault_blade")!;
+        expect(guardian.fall).toMatchObject({ height: ARRIVAL.fall.height });
+        expect(blade.fall).toEqual(guardian.fall);
+        expect(guardian.pose).toBe("ground");
+        // Him unseen till his portal, and nothing his can be hit
+        expect(boss.dropIn).toBeDefined();
+        expect(boss.shieldEnd).toBeGreaterThan(sim.tick + 10 * TICKS_PER_SECOND);
+        // The crash: slammed down, fire and debris, the camera shaking, Ascension and phase 3
+        sim.takeEvents();
+        arrivalAt(sim, arrival, ARRIVAL.fall.at + ARRIVAL.fall.seconds + 0.02);
+        expect(sim.propPoses.get("vault_guardian")!.pose).toBe("land");
+        const events = sim.takeEvents();
+        expect(events.filter((e) => e.type === "bossStage")).toMatchObject([
+            { phase: 3, enemyId: OCELLUS_ID },
+        ]);
+        expect(events.some((e) => e.type === "bossImpact" && e.shake > 0)).toBe(true);
+        expect(sim.effects.some((e) => e.spotAnim === 4281)).toBe(true);
+        // It blows apart, and is gone; the Blade stands in the wreck
+        arrivalAt(sim, arrival, ARRIVAL.explode.at + 0.02);
+        expect(sim.propPoses.get("vault_guardian")!.pose).toBe("death");
+        for (const spotAnim of [4261, 4262, 4263, 4264, 4265]) {
+            expect(sim.effects.some((e) => e.spotAnim === spotAnim)).toBe(true);
+        }
+        expect(sim.takeEvents().some((e) => e.type === "bossImpact" && e.flash)).toBe(true);
+        arrivalAt(sim, arrival, ARRIVAL.explode.goneAt + 0.02);
+        expect(sim.propPoses.get("vault_guardian")!.hidden).toBe(true);
+        expect(sim.propPoses.get("vault_blade")!.hidden).toBeUndefined();
+        // His portal opens toward you, and he steps out of it
+        arrivalAt(sim, arrival, ARRIVAL.appear.open + 0.02);
+        expect(sim.portals.some((p) => p.kind === "rift" && p.shown)).toBe(true);
+        expect(boss.dropIn).toBeDefined();
+        arrivalAt(sim, arrival, ARRIVAL.appear.at + 0.02);
+        expect(boss.dropIn).toBeUndefined();
+        expect(boss.attackSeq).toBe(ARRIVAL.appear.seq);
+        const out = Math.hypot(boss.x - M.x, boss.y - M.y);
+        expect(out).toBeCloseTo(ARRIVAL.appear.from, 1);
+        // between the wreck and you
+        expect(Math.hypot(boss.x - sim.player.x, boss.y - sim.player.y)).toBeLessThan(
+            Math.hypot(M.x - sim.player.x, M.y - sim.player.y),
+        );
+        // and walks to it
+        arrivalAt(sim, arrival, ARRIVAL.seconds - 0.1);
+        expect(Math.hypot(boss.x - M.x, boss.y - M.y)).toBeCloseTo(ARRIVAL.appear.beside, 1);
+        expect(sim.player.hp).toBe(hp);
+        expect(sim.runOver).toBe(false);
+        // About 5 to 7 seconds of it
+        expect(ARRIVAL.seconds).toBeGreaterThanOrEqual(5);
+        expect(ARRIVAL.seconds).toBeLessThanOrEqual(7);
+    });
+
+    test("the Pull: his guard's down (double damage) for 6 s and he does nothing; then the Sundering, once", () => {
+        const sim = createSim();
+        const boss = startFight(sim);
+        const arrival = toArrival(sim, boss);
+        sim.takeEvents();
+        const events: string[] = [];
+        const take = () => {
+            for (const e of sim.takeEvents()) {
+                if (e.type === "bossStage") {
+                    events.push(`stage ${e.phase}`);
+                } else if (e.type === "bossShout") {
+                    events.push(e.text);
+                }
+            }
+        };
+        arrivalAt(sim, arrival, ARRIVAL.seconds + 0.02);
+        take();
+        expect(arrival.stage).toBe("pull");
+        expect(sim.player.frozen).toBe(0);
+        expect(sim.isExposed(boss)).toBe(true);
+        expect(sim.isStunned(boss)).toBe(false);
+        expect(boss.attackSeq).toBe(ARRIVAL.pull.seq);
+        // Double what a hit would be with his guard up
+        const state = boss.bossState!;
+        const open = state.exposedEnd!;
+        const hit = () => {
+            const before = boss.hp;
+            sim.damageEnemy(boss, 100, 0, boss.x, boss.y, 0);
+            return before - boss.hp;
+        };
+        const doubled = hit();
+        state.exposedEnd = sim.tick;
+        const plain = hit();
+        state.exposedEnd = open;
+        expect(plain).toBeGreaterThan(0);
+        // (each hit's its own roll)
+        expect(doubled / plain).toBeGreaterThan(1.8);
+        expect(doubled / plain).toBeLessThan(2.2);
+        // Nothing of his own through it, kept at the wreck
+        const where = { x: boss.x, y: boss.y };
+        for (let i = 0; i < 5.5 * TICKS_PER_SECOND; i++) {
+            sim.step(0, 0);
+            take();
+            expect(boss.bossState!.windup).toBeUndefined();
+        }
+        expect([boss.x, boss.y]).toEqual([where.x, where.y]);
+        expect(sim.isExposed(boss)).toBe(true);
+        expect(boss.bossState!.phase!.pauseEnd).toBeUndefined();
+        // 6 s on: the Sundering (his threshold into phase 3), untouchable, its first Unleash quick
+        run(sim, (arrival.pullEnd - sim.tick) / TICKS_PER_SECOND + 0.02);
+        take();
+        const phase = boss.bossState!.phase!;
+        expect(arrival.pullEnd - arrival.pullTick).toBe(Math.round(6 * TICKS_PER_SECOND));
+        expect(arrival.stage).toBe("threshold");
+        expect(phase.index).toBe(2);
+        expect(phase.pauseEnd).toBeGreaterThan(sim.tick);
+        expect(boss.shieldEnd).toBe(phase.pauseEnd);
+        expect(sim.isExposed(boss)).toBe(false);
+        expect(phase.quickUnleash).toBe(ARRIVAL.pull.quick);
+        // The Blade's in his hand as his new form comes, and he walks after you from its end
+        const formTick = phase.formTick!;
+        run(sim, (formTick - sim.tick) / TICKS_PER_SECOND + 0.02);
+        expect(sim.propPoses.get("vault_blade")!.hidden).toBe(true);
+        expect(sim.arrival).toBeUndefined();
+        expect(boss.variant).toBe(2);
+        run(sim, (phase.pauseEnd! - sim.tick) / TICKS_PER_SECOND + 0.5);
+        take();
+        expect(phase.pauseEnd).toBeUndefined();
+        expect(phase.index).toBe(2);
+        // One stage into phase 3 (at the crash), one Sundering, the HUD's phase 3 Unbound
+        expect(events.filter((e) => e.startsWith("stage"))).toEqual(["stage 3"]);
+        expect(events.filter((e) => e === "At last, it answers me!")).toHaveLength(1);
+        expect(events).toContain(ARRIVAL.pull.shout);
+        expect(ocellus().boss!.phases!.phases[phase.index].status).toBe("Unbound");
+    });
+
+    test("anchored in the Pull: bound 4 s more, stunned, and his first Unleash with its full warning", () => {
+        const results: number[] = [];
+        for (const anchored of [true, false]) {
+            const sim = createSim();
+            const boss = startFight(sim);
+            const arrival = toPull(sim, boss);
+            if (anchored) {
+                place(
+                    sim,
+                    boss.x + (sim.player.x - boss.x) * 0.1,
+                    boss.y + 3.5 * Math.sign(sim.player.y - boss.y),
+                );
+                sim.heroes[0].abilityReadyTick = 0;
+                expect(sim.useAbility()).toBe(true);
+                expect(arrival.anchored).toBe(true);
+                expect(sim.pullsAnchored).toBe(1);
+                expect(arrival.pullEnd - arrival.pullTick).toBe(Math.round(10 * TICKS_PER_SECOND));
+                // Stunned through the whole of it, not only the Anchor's 2.5 s
+                run(sim, 9.5);
+                expect(arrival.stage).toBe("pull");
+                expect(sim.isStunned(boss)).toBe(true);
+                expect(sim.isExposed(boss)).toBe(true);
+            }
+            run(sim, (arrival.pullEnd - sim.tick) / TICKS_PER_SECOND + 0.02);
+            const phase = boss.bossState!.phase!;
+            expect(arrival.stage).toBe("threshold");
+            expect(sim.isStunned(boss)).toBe(false);
+            expect(phase.quickUnleash).toBe(anchored ? undefined : ARRIVAL.pull.quick);
+            run(sim, (phase.pauseEnd! - sim.tick) / TICKS_PER_SECOND + 0.1);
+            quiet(sim, boss);
+            // His first Unleash, then his second
+            boss.hp = Math.round(boss.maxHp * 0.45);
+            use(sim, boss, "Unleash");
+            const first = boss.bossState!.windup!;
+            results.push((first.landTick - first.startTick) / TICKS_PER_SECOND);
+            boss.bossState!.windup = undefined;
+            use(sim, boss, "Unleash");
+            const second = boss.bossState!.windup!;
+            expect((second.landTick - second.startTick) / TICKS_PER_SECOND).toBeCloseTo(3, 1);
+        }
+        expect(results[0]).toBeCloseTo(3, 1);
+        expect(results[1]).toBeCloseTo(ARRIVAL.pull.quick, 1);
+    });
+
+    test("out of reach in the Pull, the Anchor binds nothing and the Pull's 6 s", () => {
+        const sim = createSim();
+        const boss = startFight(sim);
+        const arrival = toPull(sim, boss);
+        expect(Math.hypot(sim.player.x - boss.x, sim.player.y - boss.y)).toBeGreaterThan(5);
+        sim.heroes[0].abilityReadyTick = 0;
+        expect(sim.useAbility()).toBe(true);
+        expect(arrival.anchored).toBe(false);
+        expect(arrival.pullEnd - arrival.pullTick).toBe(Math.round(6 * TICKS_PER_SECOND));
+    });
+
+    test("a run ended mid-way stops it there, a new run has none of it; Next phase (dev) skips it", () => {
+        const sim = createSim();
+        const boss = startFight(sim);
+        const arrival = toArrival(sim, boss);
+        arrivalAt(sim, arrival, 2);
+        sim["endRun"]("dead");
+        run(sim, 0.1);
+        sim.step(0, 0);
+        expect(sim.runOver).toBe(true);
+        // A fresh run of the map has none of it
+        const again = createSim(2);
+        expect(again.arrival).toBeUndefined();
+        expect(again.propPoses.size).toBe(0);
+        // Skipped by a dev mid-way: straight into the Sundering, the Guardian gone, the Blade there
+        const other = createSim(3);
+        const him = startFight(other);
+        const second = toArrival(other, him);
+        arrivalAt(other, second, 1);
+        expect(other.devNextPhase()).toBe(true);
+        expect(second.stage).toBe("threshold");
+        expect(other.player.frozen).toBe(0);
+        expect(other.propPoses.get("vault_guardian")!.hidden).toBe(true);
+        expect(other.propPoses.get("vault_blade")!.hidden).toBeUndefined();
+        expect(him.bossState!.phase!.pauseEnd).toBeGreaterThan(other.tick);
+        expect(other.devNextPhase()).toBe(false);
+    });
 });
 
 describe("the islands' artefacts", () => {
@@ -3044,6 +3321,10 @@ describe("a dev's way through", () => {
                 expect(boss.bossState!.phase!.index).toBe(1);
                 expect(sim.devNextPhase()).toBe(true);
                 expect(sim.chase).toBeUndefined();
+                // and its arrival in the Vault, and the Pull
+                expect(sim.arrival?.stage).toBe("scene");
+                expect(sim.devNextPhase()).toBe(true);
+                expect(sim.arrival?.stage).toBe("threshold");
             }
             expect(boss.bossState!.phase!.index).toBe(phase - 1);
             // Not again mid-threshold

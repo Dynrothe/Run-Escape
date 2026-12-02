@@ -117,6 +117,10 @@ export const OCELLUS_SPOTS = {
     crackWarn: 4240,
     crackBurst: 4241,
     crackDiagonal: 4248,
+    // His explosion (P1_EXPLODE_NPC) and its floor's bursts (P1_EXPLODE_FLOOR, a quarter turn
+    // each), played as the Guardian goes up in the Vault
+    explode: 4261,
+    explodeFloor: [4262, 4263, 4264, 4265],
     teleportOut: 4266,
     teleportIn: 4267,
     entangle: 4290,

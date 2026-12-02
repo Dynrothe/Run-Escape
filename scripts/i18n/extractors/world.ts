@@ -65,6 +65,8 @@ const BOSS_TEXT_LEAVES = new Set([
     "resistShout",
     "shieldMessage",
     "blastMessage",
+    // An arrival's pull, anchored (BossArrivalDef)
+    "boundMessage",
 ]);
 
 // What's said deeper in an attack's definition

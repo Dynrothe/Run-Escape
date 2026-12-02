@@ -754,7 +754,10 @@ version and how to run it.
       to the islands open); then **the chase**: he flees through a portal into the Rift and you
       follow, over islands that fall as you step on them, round debris landing ahead and across
       the bolts he throws back, two forks each a long way round or a short way across, to his
-      portal out (falling's a loss); **Unbound** (the seams fall and two islands with them, he walks after
+      portal out (falling's a loss); out of it, in the Vault, the Guardian crashes down with the
+      Blade still in it and blows apart, and **the Pull**: he drags the Blade out of the wreck for
+      6 seconds, his guard down (double damage); anchored then, he's bound 4 seconds more and his
+      first Unleash comes with its full warning (otherwise it comes quick); **Unbound** (the seams fall and two islands with them, he walks after
       you with the Blade: Shadow Slash, Cleave, a void bolt, Unleash on the quadrant you're on
       unless it's anchored, the Soul Siphon's fragment to fetch back, void entities to shoot
       down); and **Ascension** (all but a disc round the Heart falls, he rises, the void takes a

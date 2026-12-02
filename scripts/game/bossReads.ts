@@ -2218,6 +2218,17 @@ export function anchorFightMove(sim: Sim, boss: Enemy, gates = true): Point | un
         : spokes && ready
           ? [3.3, reach]
           : [KEEP_NEAR, KEEP_FAR];
+    // Dragging the Blade out of the wreck (BossArrivalDef pull): nothing of his to dodge and his
+    // guard down, so shoot him; in to anchor him while there's time, the anchor ready
+    const arrival = sim.arrival;
+    if (arrival?.stage === "pull" && arrival.bossUid === boss.uid) {
+        const left = (arrival.pullEnd - sim.tick) / TICKS_PER_SECOND;
+        const walk = Math.max(0, away - reach) / WALK_PACE;
+        if (!arrival.anchored && ready && away > reach && left > walk + 0.3) {
+            return towards(boss.x, boss.y);
+        }
+        return away > far ? towards(boss.x, boss.y) : { x: 0, y: 0 };
+    }
     // Phase 2's (the Blade, its hands, his rifts, the gates) first
     const blade = bladeFightMove(
         sim,

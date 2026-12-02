@@ -390,6 +390,8 @@ const CAMERA_GROUND_EASE = 110;
 const BOSS_LEAN = 0.4;
 const BOSS_LEAN_MAX = 2.5;
 const BOSS_LEAN_EASE = 350;
+// Seconds an arrival's cut-scene eases the camera back to the player at its end (BossArrivalDef pan)
+const ARRIVAL_PAN_BACK = 0.8;
 // In a raid's boss room the camera stays on the player, as in the halls, leaning north only as
 // far as keeps the boss and its overhead prayer below the boss bar (a big boss on a phone's short
 // screen most of all), and only when that's no more than this many tiles: a boss further off
@@ -4805,6 +4807,18 @@ export class GameClient implements GameFrameHandler {
     // A boss's intro that pans (BossIntroDef.pan): from the player to where it rises, held
     // there, then eased back to the player
     private getIntroPan(sim: Sim, px: number, py: number, alpha: number): { x: number; y: number } {
+        // An arrival (BossArrivalDef): leaning to the place's middle from the cut, less through
+        // its pull (its boss there in view), and eased back to the player as each ends
+        const arrival = sim.arrival;
+        if (arrival && arrival.stage !== "threshold") {
+            const { scene, pull } = arrival.def.pan;
+            const end = arrival.stage === "scene" ? arrival.pullTick : arrival.pullEnd;
+            const seconds = (end - sim.tick - alpha) / TICKS_PER_SECOND;
+            const t = Math.min(1, Math.max(0, seconds / ARRIVAL_PAN_BACK));
+            const eased = t * t * (3 - 2 * t);
+            const share = arrival.stage === "scene" ? pull + (scene - pull) * eased : pull * eased;
+            return { x: (arrival.x - px) * share, y: (arrival.y - py) * share };
+        }
         const intro = sim.intro;
         const pan = intro?.def.boss?.intro?.pan;
         const rise = sim.riseSpot;

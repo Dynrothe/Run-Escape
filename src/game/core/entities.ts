@@ -2,6 +2,7 @@ import type { Rarity } from "../content/rarity";
 import {
     ArenaArtefactDef,
     ArenaStatue,
+    BossArrivalDef,
     BossAttackDef,
     BossChaseDef,
     BossHazardActorDef,
@@ -141,6 +142,9 @@ export type BossPhase = {
     shakeNext?: number;
     // When the last piece's attack (BossCollapseDef attack) is due, ticks
     collapseAttack?: number;
+    // Its first unleash this phase wound up this quick (seconds), its arrival's pull not anchored
+    // (BossArrivalDef pull.quick)
+    quickUnleash?: number;
 };
 
 // A chase between a boss's phases (BossChaseDef: Ocellus's Rift) under way: stepping through its
@@ -181,6 +185,27 @@ export type BossChase = {
     volleyNext: number;
     // Gone through the portal at the end, ahead of them
     gone: boolean;
+};
+
+// A phase's way in under way (BossArrivalDef: Ocellus's arrival in the Vault): its cut-scene from
+// startTick (the heroes held till pullTick), its boss out of its portal at appearTick, then the
+// pull till pullEnd (later if anchored), then its threshold (stage "threshold") till its prop's
+// gone with its new look
+export type BossArrival = {
+    def: BossArrivalDef;
+    bossUid: number;
+    stage: "scene" | "pull" | "threshold";
+    startTick: number;
+    pullTick: number;
+    pullEnd: number;
+    // Where its props land (the place's middle), where it steps out of its portal, and where
+    // it stands to pull
+    x: number;
+    y: number;
+    from: { x: number; y: number };
+    beside: { x: number; y: number };
+    // An anchor bound it as it pulled (pull.bind more)
+    anchored: boolean;
 };
 
 // Enemies walking to a boss to be absorbed (BossAttackDef summon.walkTo)

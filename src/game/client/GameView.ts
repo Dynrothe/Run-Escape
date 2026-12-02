@@ -1488,6 +1488,21 @@ export class GameView {
         if (!model) {
             return;
         }
+        // Unseen till the sim poses it, and gone once it's hidden it (MapPropDef unseen)
+        const shown = prop.id === undefined ? undefined : sim.propPoses.get(prop.id);
+        if ((prop.unseen && !shown) || shown?.hidden) {
+            return;
+        }
+        // Falling out of the sky into place (Sim.dropProp), unseen till it starts
+        let lift = 0;
+        const fall = shown?.fall;
+        if (fall) {
+            const t = (sim.tick + alpha - fall.startTick) / (fall.endTick - fall.startTick);
+            if (t < 0) {
+                return;
+            }
+            lift = fall.height * (1 - Math.min(1, t) ** 2);
+        }
         // A prop that acts plays its pose from when it was set, and on into the next (MapPropDef
         // poses)
         let seq = look.seq;
@@ -1513,9 +1528,9 @@ export class GameView {
         actors.draw(
             model,
             anim,
-            anim.getFrame(ticks, loop),
+            anim.getFrame(Math.max(0, ticks), loop),
             x,
-            this.ground(sim, x, y),
+            this.ground(sim, x, y) - lift,
             y,
             // Turned as the sim says (the Guardian to whom it focuses on)
             posed?.yaw ?? prop.yaw ?? 0,

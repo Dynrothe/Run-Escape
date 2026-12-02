@@ -1814,6 +1814,9 @@ export type BossPhasesDef = {
         collapse?: BossCollapseDef;
         // Reached by a chase (BossChaseDef), between the last phase's end and this one's threshold
         chase?: BossChaseDef;
+        // Its way in after the last phase (or the chase): a cut-scene in its place, then a pull,
+        // before its threshold (BossArrivalDef: Ocellus's arrival in the Vault and the Pull)
+        arrival?: BossArrivalDef;
     }[];
     // After the last blast (or, without totems, at no hitpoints left) it stands for seconds more
     // before it falls, using only these attacks (by name) interval seconds apart, opener first,
@@ -1964,6 +1967,70 @@ export type BossCollapseDef = {
 // hero on floor as it falls is lost to the void: the run's lost to cause once none is left (Sim
 // endCause). A hero within reach of portal (its rift's look again, facing nx, ny) takes everyone
 // on: a flash, and the phase begins (its threshold) in its own place.
+// A phase's way in (BossPhasesDef phases' arrival: Ocellus's in the Vault, after the chase): as the
+// last phase ends (or its chase), the fight's in the phase's place (place) and the phase begun, its
+// bar and its music (from the crash), but its threshold waits. First a cut-scene, seconds long:
+// the heroes held where they arrive, untouchable, the camera leaning pan.scene of the way to the
+// place's middle (pan.pull through the pull, so its boss is in view on a phone). Its props (MapPropDef, by id, unseen till then) fall out of the sky onto the middle
+// (fall: at seconds in, over seconds, from height tiles up, in pose); as they land (crash) the
+// first plays its pose, spotAnims at the middle, debris round it, shake, and the phase's bar and
+// music begin (its stage); at explode.at it plays its pose (from so many seconds into it), its
+// spot animations at the middle (each turned yaw, height up, fit its radius), shake and a flash,
+// and it's gone at goneAt. Its boss steps out of a portal (appear: opened at open, seen at at,
+// from tiles from the middle toward the heroes and a little aside; its seq and spotAnim) and walks
+// walk tiles a second to beside tiles from the middle, toward them. Then the
+// pull: pull.seconds of its boss dragging what's left (pull.prop) out of it, playing seq, its guard
+// down (BossDef.guard's damage) and nothing of its own; an anchor (FightAbilityDef.anchor) that
+// binds it then binds it bind seconds more, the pull that much longer, stunned through; and
+// without one, its first unleash of the phase (BossAttackDef.unleash) is wound up in quick
+// seconds, not its own. Then its threshold, the prop gone as its new look comes (or at its end).
+export type BossArrivalDef = {
+    seconds: number;
+    // The camera's lean to the middle (a share of the way): through the cut-scene, and the pull
+    pan: { scene: number; pull: number };
+    props: string[];
+    fall: { at: number; seconds: number; height: number; pose: string };
+    crash: {
+        pose: string;
+        spotAnims?: number[];
+        // Debris thrown off round it (spot animations, so many, out tiles from the middle)
+        debris?: { spotAnim: number; count: number; out: number };
+        shake?: number;
+        message?: string;
+    };
+    explode: {
+        at: number;
+        pose: string;
+        from?: number;
+        spotAnims: { spotAnim: number; yaw?: number; height?: number; fit?: number }[];
+        shake?: number;
+        flash?: string;
+        goneAt: number;
+        sound?: number;
+    };
+    appear: {
+        open: number;
+        at: number;
+        from: number;
+        seq: number;
+        spotAnim: number;
+        walk: number;
+        beside: number;
+        sound?: number;
+    };
+    pull: {
+        prop: string;
+        seconds: number;
+        seq: number;
+        spotAnim?: number;
+        shout?: string;
+        message?: string;
+        bind: number;
+        boundMessage?: string;
+        quick: number;
+    };
+};
+
 export type BossChaseDef = {
     place: string;
     status: string;
@@ -3903,6 +3970,9 @@ export type MapPropDef = {
     id?: string;
     poses?: Record<string, { seq: number; then?: string }>;
     place?: string;
+    // Not drawn till the sim poses it (Ocellus's Guardian and Blade falling into the Vault,
+    // BossArrivalDef), nor once it's hidden it (Sim.hideProp)
+    unseen?: boolean;
     // A lair's boss, asleep (MapDef.lairs, by LairDef.id): from its fight's start drawn as awake
     // instead (his throne, empty), or not at all without it, as it's up and fighting; and so once
     // it's beaten.

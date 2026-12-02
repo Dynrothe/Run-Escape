@@ -1520,6 +1520,25 @@ A boss's fight is in its `BossDef` and `BossAttackDef`, with no boss named in `S
       read is `chaseMove` (a timed way over the islands: off each before it falls, beside debris
       only once it's gone, across his bolts with time to spare) and `chasePress` (the anchor when
       there's no way on); `simulate-run.ts` counts the chase apart from the phases.
+    - A phase's way in (`phases[i].arrival`, a `BossArrivalDef`: Ocellus's arrival in the Vault
+      and the Pull, after the chase). `nextPhase` begins the phase (its index, so the HUD names
+      it) but runs `startArrival` instead of its threshold: the fight moved to the phase's place,
+      the heroes frozen there, the boss unseen (`dropIn` far off), held (`pauseEnd` and
+      `shieldEnd` far off). `Sim.arrival` (`BossArrival`) steps each tick (`stepArrival`): its
+      props fall out of the sky (`Sim.dropProp`: a prop that acts, `MapPropDef.unseen` till it's
+      posed, falling from `height` tiles up; `hideProp` once it's gone), the crash (its pose,
+      fire, shake, and the phase's `bossStage`, so its music starts there, not at the
+      threshold), the explosion, the boss out of its portal and walking to the wreck. Nothing
+      hurts the heroes through the cut-scene (`damagePlayer`), the fight's button doesn't go
+      (`fireAbility`), and `stepBoss` does nothing of the boss's (`arriving`). Then the pull: its
+      guard down (`dropGuard`), `pauseEnd` cleared so hits land; an anchor that binds it then
+      (`fireAnchor`, `anchorPull`) makes the pull `bind` seconds longer, stunned through, and
+      without one its phase's first unleash is wound up in `quick` seconds (`BossPhase.quickUnleash`,
+      `startBossAttack`). At its end `beginPhase` (the threshold half of `nextPhase`) runs, once,
+      and the pulled prop is hidden as the boss's new look comes. The client leans the camera
+      to the place's middle through the cut-scene (`getIntroPan`). `?devtools`' Next phase skips
+      it (`devEndArrival`); the bot shoots it through the pull and goes in to anchor it
+      (`anchorFightMove`).
     - A boss's hazard actor (`BossDef.hazardActor`, `BossHazardActorDef`: Ocellus's Archive
       Guardian, `Sim.hazardActor`, `stepHazardActor`) acts from where its prop is, on clocks of its
       own. Its `keepsOff` keeps its boss that far from it wherever he's put (`keepOffHazardActor`,
