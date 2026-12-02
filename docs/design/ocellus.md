@@ -1670,3 +1670,169 @@ pick).
   a timer of its own.
 - The Archive's half-gone floor isn't seen again after phase 2 (the fight moves on), so nothing
   needs it back.
+
+### 16.9 H3, as built (2026-12-02)
+
+**How it plays.** At phase 2's end (his 50%: the Archive's phases' `until`), Ocellus doesn't kneel
+into Unbound: he says "You will not follow where I go!", a rift opens beside him (4271, then 4272
+standing), he steps into it (his teleport, 14812, and 4266) and is gone. 2.6 s after his threshold
+began the screen flashes the void's purple and you're on the Rift's first island, him ahead on the
+first fork (4267 as he steps out), his bar reading **"Pursue"**, held where it was (empty: phase 2's
+done). "After him through the Rift! The islands fall as you step on them: keep moving!" The
+Archive's music goes on. The islands are the Archive's stone, lighter and darker by turns, joined
+by necks of the gap's rocks (3 across, over the void); a short way's islands are the rose's purple.
+
+- **Each island shakes as you step on it and falls 2 s later** (1.4 s on hard), for good: the
+  floor's own warning, then gone. The first, where you land, starts shaking 1.2 s in. A fork, a
+  bend or a meeting (5 by 5, the way turning across it: 6 tiles with its neck, 1.5 s at your pace,
+  more than hard's 1.4) shakes a third longer (2.6 s, 1.82 s on hard), the first island too.
+- **They fall behind you on a timer too**: 4 s in, then 2.6 tiles a second along the shortest way
+  from the first island (`behind`), so an island nobody stepped on (the way not taken) goes anyway
+  and there's no waiting it out.
+- **Debris**: a shadow grows on a tile ahead of you for 1 s (`GroundPatternDef.shadow`), the
+  debris's short fall (4347) coming down into it as it does; 8 to whoever's under it (0.6 round)
+  and the tile falls 0.5 s later, for good. A lot every 1.5 s (0.75 s on a short way), of 1 (65%),
+  2 or 3, never more than 3 at once, each 2.5 to 6.5 tiles nearer the portal than you along the
+  way, never on the island you're on, a fork, bend or meeting, or within 4.5 of the portal, and
+  never where it'd leave you no way on to the portal that doesn't pass beside a debris tile still
+  there (`chaseWayOn`, the tile and the four beside it counted gone).
+- **Ocellus ahead**: at each of his five perches (the forks, the meetings, the last island) he
+  faces you, and once you're within 9 tiles he teleports on to the next (4266 out, unseen 0.8 s,
+  4267 in); at the last he steps through the portal ahead of you. Every 8 s while you're 5 to 15
+  tiles off (2.5 s after he arrives) he throws a **Parting Volley**: three of his rift bolts back
+  at you, 0.35 s apart, each aimed afresh, after his 0.9 s cast (phase 2's tempo), 4 each.
+- **The Anchor**: thrown on an island it holds it 4 s (the shaking stops, the tiles cracked), then
+  it shakes again for its 2 s: its 6 s on the floor. Its cooldown as ever (10 s).
+- **Falling is a loss**: a hero on a tile as it falls is taken by the void, and the run's lost
+  ("You fell into the Rift. The void has taken you.", `Sim.endCause` "rift").
+- **The portal**: within 1.2 tiles of it (the last island's south edge), a white flash, 0.35 s held
+  (nothing can hurt you), and phase 3's threshold begins in the Vault as before (H1's
+  `moveToPlace`): his reach into Unbound, the Sundering, Ascension starting.
+
+**The Rift** (`maps/ocellusArchive.ts`): 48 islands in the map's two middle squares (45 by 68
+tiles with the braziers), 41 rows of void from the Vault and 38 from the Archive. From the start
+(north) a trunk to the first fork; there a long way round a bend (east 22, south 18) or a short
+way across (a diagonal staircase of 4 by 4 islands, each sharing 2 by 2 or more with the next);
+they meet, the trunk turns south and west to the second fork, and again a long way round (west
+18, south 22) or a short way across, meeting before the last island and its portal. Walked from
+the start to the portal: **103 tiles by the short ways, 124 by the long** (113 or 114 one of
+each), 26 to 31 s at the Archivist's 4 tiles a second, and his 2.6 s portal and the flash on top.
+The trunk's and long ways' islands are 3 or 4 along and 3 to 5 across, each joined to the last
+by a neck of rocks 3 across; the junctions 5 by 5; four of the Archive's braziers stand over the
+void off the bends and the start, lit. Each island's a floor group (`rift_<n>`, a character of
+`RIFT_CHARS`, hiragana).
+
+**Engine** (`BossChaseDef`, `phases[i].chase`; `Sim.chase`, `startChase`, `stepChase`): the chase
+is phase 3's way in, not a phase of its own (see deviations). `passThreshold` starts it at phase
+2's threshold, holding him there (`pauseEnd` and `shieldEnd` far off, so the Guardian, the hands
+and the collapse stand still and nothing hurts him) and leaving the Blade in the Guardian; when a
+hero reaches the portal, `endChase` runs the threshold into phase 3 (`nextPhase`, split out of
+`passThreshold`). A boss in a chase does only its windup's landing in `stepBoss`. Its two portals
+are his rift's look drawn by the portals' own view, `Portal.shown` (they take nothing through). An
+unseen enemy (`dropIn` not begun) isn't pushed off the player or moved off fallen floor. Debris
+that lands on a tile already going with its island falls sooner (its 0.5 s). `?devtools`' Next
+phase steps through a chase at once (`devEndChase`), and dev god mode doesn't fall. The HUD's bar
+reads the chase's `status`; the loss is `ui.result.rift`.
+
+**The bot** (`bossReads.ts` `chaseMove`, `chasePress`): a timed way to the portal over the
+islands, 8-way and never across a corner, each tile reached while it's there (0.55 s to spare at
+3.8 tiles a second; an island it steps onto shaking from then, so off it in time), its 4 tiles
+beside debris kept off till the debris tile's gone; failing that a dash with less to spare, or a
+short wait; across his bolts only with time to spare once it's off the island it's on; the way it
+chose kept to (a third cheaper), the long way round on half the runs; and the Anchor thrown when
+there's no way on and the island it's on is going. `simulate-run.ts` counts the chase apart from
+the phases ("chase N s" on the phases line, "chase stage" in the fight line, "lost to rift").
+
+**The chase alone** (`chasebench`: the chase from phase 2's end, the bot running it, 100 seeds, 50
+hitpoints, no shop upgrades: 4 tiles a second; time from his threshold to the Vault):
+
+| Bot                     | Through      | Time               | Hitpoints lost        |
+| ----------------------- | ------------ | ------------------ | --------------------- |
+| Careful                 | 99 (1 fell)  | 33.6 s (29.8-37.4) | 7.6 (all his volleys) |
+| Careful, `ANCHOR=never` | 99 (1 fell)  | 33.6 s (29.8-37.4) | 7.7                   |
+| Careful, `HARD=1`       | 96 (4 fell)  | 31.9 s (29.4-36.0) | 10.6                  |
+| Reacting, `REACT=0.25`  | 94 (6 fell)  | 36.9 s (31.5-40.2) | (god mode)            |
+| Reacting, `HARD=1`      | 70 (30 fell) | 34.9 s (32.0-38.2) | (god mode)            |
+
+The careful bot is never under debris as it lands: what hurts in the chase is his volley.
+
+**Sims** (`MAP=ocellus META=max ARMOURY=max DODGE=1`, the archivist; a death "in the chase" is
+one there, falling or by hitpoints, of the runs that reached it):
+
+| Bot (seeds)             | H2                                                                 | H3                                                                                                              |
+| ----------------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `GOD=1` (20)            | 20 wins, 5:28 (5:06-6:10); phases 80, 64, 118, 71 s; 4 pieces down | 20 wins, **5:58** (5:29-6:20); phases 80, 63, 118, 72 s, **the chase 31.2 s** (27.9-34.7); none fell            |
+| Careful (200)           | **13%** (26; 12 die in phase 2, 156 in 3, 6 in 4)                  | **11%** (22; 12 die in phase 2, **7 in the chase** of 188 there (1 fell), 157 in 3, 2 in 4); the chase 31.2 s   |
+| Reacting, `REACT=0.25`  | **1 of 300** (189 die in phase 2, 107 in 3)                        | **1 of 300** (188 die in phase 2, **22 in the chase** of 112 there (8 fell), 88 in 3, 1 in 4); the chase 34.7 s |
+| `ANCHOR=never` (30)     | **0** (1 dies in phase 2, 20 in 3, 9 in 4)                         | **0** (2 die in phase 2, **1 in the chase** of 28 there (fell), 20 in 3, 7 in 4)                                |
+| Careful, `HARD=1` (100) |                                                                    | **0** (54 die in phase 2, **10 in the chase** of 46 there (3 fell), 36 in 3); the chase 29.2 s                  |
+
+GOD's fight is half a minute longer by the chase: 5:58, at the top of 4:30-6:00 (H2's 5:28 and the
+chase's 31 s; the rest's untouched). The careful bot's 11% is H2's 13% less the chase's 7 (3.7% of
+the runs that reach it, under the 10% aimed at), within the 200 seeds' ±2.2. Most of the chase's
+careful deaths are by hitpoints, his volley on a bot that phase 2 wore down. The reacting bot
+loses 22 of its 112 chases (8 falling: a quarter of a second late it still dithers where a plan
+changes under it); its 1 in 300 is H2's. On hard 10 of the 46 careful runs that get there die in
+it (3 fall: the islands go in 1.4 s), and none wins (hard's ≤3% holds; H2 had no hard figure).
+
+**Retuned** (by the chase's bench and the sims): the necks 2 → 3 across; the junctions shake a
+third longer and take no debris (debris landing on a 5 by 5 as you turned across it, its 2 s
+shaking, was most of the careful bot's falls); no debris within 4.5 of the portal (the last
+island's dash took the reacting bot); debris landing on an island already going takes its tile
+sooner; and his volley 4 bolts of 6 every 6 s → **3 of 4 every 8 s** (it took 4 of the first 23
+careful chases, on bots phase 2 had worn down).
+
+**Phone** (`frameProbe` at 844 × 390, the phone's camera, 30 frames): the Archive as he steps
+through his portal 52.8k to 54.5k (as phase 2 was); the Rift 18.7k (an island shaking under you)
+to **40.2k** at its busiest (debris landing on the short way, the islands behind falling), his
+volley 33.6k to 36.6k, the Anchor holding 27.9k, the portal out 21.1k; the Vault on arrival 53.5k
+(phase 3's threshold, as before). All under 69k: the Rift's islands are the Archive's tiles and
+the gap's rocks, a few thousand triangles in view.
+
+**Tick** (`Sim.step`): through the chase 0.16 ms on average (the bench: p99 0.5 ms, p99.9 0.83 ms),
+its worst 3 to 5.6 ms (a lot of debris's way-on checks, or moving into the Rift); the whole fight
+0.2 ms on average, p99 1.2 ms. The fight's worst tick (36 to 110 ms in the sims) is 5 s in, as his
+intro ends in the Archive, not the chase's.
+
+**Deviations from 16.3**:
+
+- **It isn't 40 tiles**: 40 tiles at the Archivist's 4 a second is 10 s, not 30-35. The way's
+  103 tiles walked (the short ways) to 124 (the long), for 30 to 35 s with his portal and the
+  flash; 30-45 s was Dynny's answer, so the time won over the tiles. It makes the fight half a
+  minute longer (GOD 5:58, at the top of its band): H5 can take that from the phases if 5:30 is
+  wanted.
+- **Not a phase of its own**: the chase is phase 3's way in (`BossChaseDef` on phase 3), so his
+  phases stay four (the HUD's, the Combat Achievements' "reach phase 4", the attacks' `phases`)
+  and phase 2's index holds through it. His bar reads "Pursue", held: empty, as phase 2 left it.
+- **Junctions shake a third longer** (2.6 s, 1.82 s hard): straight across one with its neck is
+  1.5 s at the Archivist's pace, more than hard's 1.4, and turning across it more than 2 s with a
+  step aside; the rest are 2 s (1.4 s).
+- **No debris on junctions, the island you're on, or the last island**; and never where the way
+  on would have to pass beside debris still there. In the first sims debris at a junction, landing
+  as you crossed it, was what took the careful bot.
+- **Debris is 4347** (the debris's short fall, 1.2 s) rather than 4346 (its 3 s fall from 8 tiles
+  up): played so its fall ends as the shadow's done. 8 damage, as the design says, and the tile
+  goes 0.5 s after it lands (a person under it has that to step off; the bot never is).
+- **His volley is the Parting Volley**, not his Rift Volley: three bolts from him, not out of a
+  rift behind you (the camera leans to him; behind you is off the screen's edge in the chase), 4
+  each, every 8 s. Four of 6 every 6 s took the careful bot, worn down by phase 2, in 1 chase in 6.
+- **The Anchor holds 4 s, then the island shakes its 2 s again**: 6 s in all, the anchor's own
+  time on the floor.
+- **His portals are his rift's** (4271 opening, 4272 standing, tinted his purple, drawn by the
+  portals' view as his Rift Volley's are), small: the one he steps into opens beside him (behind
+  him it was under the pinned Guardian), the one out stands at the last island's south edge.
+  4266/4267 are his teleport's, played as he goes and as he comes out at each perch.
+
+**For H4**:
+
+- `endChase` calls `nextPhase`, which runs phase 3's threshold at once in the Vault. H4's arrival
+  (the Guardian's fall, the Pull) goes between: a cut-scene step in `BossChase` after `out` (the
+  heroes are already frozen and untouchable through the flash), or `nextPhase`'s threshold made
+  longer with the arrival's beats in it.
+- He's unseen through the portal (`dropIn` far off) and `endChase` clears it, so he's at the
+  Vault's middle as phase 3's threshold begins; H4's "steps out of his portal" can set his
+  `dropIn` (as the Rift's teleports do) for his walk to the Blade.
+- The Archive's Guardian prop is `gone` (the hazard actor's phase 3 has no entry); the Blade
+  was vanished as the chase began. Both come back as H4's props/enemies in the Vault.
+- The bot's chase read is `chaseMove`; it reads `Sim.chase` only, so H4's arrival needs nothing of
+  it, but `anchorPress` goes through `chasePress` only while `Sim.chase` is set.
