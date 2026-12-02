@@ -3,6 +3,7 @@ import {
     ArenaArtefactDef,
     ArenaStatue,
     BossAttackDef,
+    BossChaseDef,
     BossHazardActorDef,
     CasketTier,
     EnemyDef,
@@ -140,6 +141,46 @@ export type BossPhase = {
     shakeNext?: number;
     // When the last piece's attack (BossCollapseDef attack) is due, ticks
     collapseAttack?: number;
+};
+
+// A chase between a boss's phases (BossChaseDef: Ocellus's Rift) under way: stepping through its
+// portal (exit) till runTick, then the chase in its place, and out from outTick (the flash), on
+// into phase (its index) at doneTick
+export type BossChase = {
+    def: BossChaseDef;
+    bossUid: number;
+    phase: number;
+    stage: "exit" | "run" | "out";
+    startTick: number;
+    runTick: number;
+    outTick: number;
+    doneTick: number;
+    // Each island (def.islands'): its tiles (floor indices), its way's distance from the first
+    // (tiles, its nearest), when a hero first stood on it (-1 not yet), when an anchor's holding
+    // it till, and when it falls (-1: not going yet)
+    islands: {
+        group: string;
+        tiles: number[];
+        rubble: number;
+        from: number;
+        stepped: number;
+        heldUntil: number;
+        fallTick: number;
+    }[];
+    // By floor tile: its island (-1 none), and the walk from it to the portal (tiles, -1 none)
+    islandOf: Int16Array;
+    toPortal: Int16Array;
+    // The tiles debris has taken (kept from an anchor's hold), and is falling onto (landing
+    // then); when the next lot's due
+    debrisTiles: number[];
+    debrisFalling: { tile: number; landTick: number }[];
+    debrisNext: number;
+    // The perch it's at, or going to (unseen till appearTick, there from then); its next volley
+    perch: number;
+    appearTick: number;
+    volleyNext: number;
+    // Gone through the portal at the end, ahead of them
+    gone: boolean;
 };
 
 // Enemies walking to a boss to be absorbed (BossAttackDef summon.walkTo)
@@ -1341,7 +1382,15 @@ type SimEventBody =
       }
     // Something of a fight's landed hard at (x, y): the camera shakes (0 to 1) and the screen
     // can flash (ImpactDef)
-    | { type: "bossImpact"; x: number; y: number; shake: number; flash?: string }
+    | {
+          type: "bossImpact";
+          x: number;
+          y: number;
+          shake: number;
+          flash?: string;
+          // Of a full flash (the screen white): a boss's impact's own when unset
+          strength?: number;
+      }
     // A boss's guard is down (BossDef.guard): exposed, or stunned, and by what (the attack's
     // name: its own that missed, or its arena's that caught it, or "Pillar")
     | {

@@ -3893,7 +3893,11 @@ export class GameClient implements GameFrameHandler {
                 // Lost to something other than hitpoints (Sim.endCause: Ocellus's Ascension)
                 endedEarly:
                     endedEarly ??
-                    (sim.endCause === "ascension" ? t("ui.result.ascension") : undefined),
+                    (sim.endCause === "ascension"
+                        ? t("ui.result.ascension")
+                        : sim.endCause === "rift"
+                          ? t("ui.result.rift")
+                          : undefined),
                 // As retry() goes by
                 ...(this.coopRun && { coop: true }),
             },
@@ -5607,8 +5611,13 @@ export class GameClient implements GameFrameHandler {
                     phase: phase.index + 1,
                     phases: phases?.phases.length ?? 1,
                     stage: phase.stage,
+                    // Through a chase between its phases, held: the chase's own (BossChaseDef)
                     status:
-                        phase.stage === "finale" ? undefined : phases?.phases[phase.index]?.status,
+                        sim.chase?.bossUid === shownBoss.uid
+                            ? sim.chase.def.status
+                            : phase.stage === "finale"
+                              ? undefined
+                              : phases?.phases[phase.index]?.status,
                     // Out of reach in this world (EnemyDef.hurtIn: the Awakened Whisperer, in the
                     // realm), or of the fight's weapon
                     otherWorld:

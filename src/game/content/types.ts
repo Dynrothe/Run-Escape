@@ -1800,6 +1800,8 @@ export type BossPhasesDef = {
         standsBeside?: number;
         // The place falling apart through this phase (Ocellus's Archive, phase 2: BossCollapseDef)
         collapse?: BossCollapseDef;
+        // Reached by a chase (BossChaseDef), between the last phase's end and this one's threshold
+        chase?: BossChaseDef;
     }[];
     // After the last blast (or, without totems, at no hitpoints left) it stands for seconds more
     // before it falls, using only these attacks (by name) interval seconds apart, opener first,
@@ -1923,6 +1925,71 @@ export type BossCollapseDef = {
     shake?: number;
     shakeEvery?: number;
     message?: string;
+};
+
+// A chase between two of a boss's phases (BossPhasesDef phases' chase, on the phase it leads to:
+// Ocellus's Rift, before Unbound). At the last one's end the boss opens a portal behind it (its
+// rift's look, BossAttackDef.rift: a Portal only shown) and steps through (exit: so many seconds;
+// its seq and spotAnim at), and the heroes are taken after it into place (ArenaFeatures.places, by
+// id) in a flash. There it's timed, not fought: nothing hurts the boss, and its bar reads status, held.
+// The place's floor is islands (FloorDef groups, crossed in the order laid), each shaking as a
+// hero steps on it and falling shake seconds later (hardShake on hard mode, times the island's
+// shakes: a bigger one longer; the first, where they
+// land, first seconds in), and falling behind them anyway once the way's run on past it (behind:
+// grace seconds, then pace tiles a second along the shortest way from the first island). Debris
+// falls ahead of them (debris: its attack, a ground mark of its boss's, by name, its shadow
+// growing over the attack's windup; most at once, a new lot every so often, sooner on an island
+// with rubble more, none on one with rubble 0, nor the hero's own; each ahead tiles nearer the
+// portal than the hero, a tile they can get round:
+// never one that'd cut them off from the portal), and the tile it lands on falls fall seconds
+// later, for good. The boss stands at perches ahead of them in turn, going on to the next (its
+// teleport: out, unseen, in) once a hero's within leave tiles of it, and now and then throws
+// volley (its attack, by name) back at them from there, every seconds, within range. An anchor
+// (FightAbilityDef.anchor) thrown on an island holds it hold seconds, then it shakes again. A
+// hero on floor as it falls is lost to the void: the run's lost to cause once none is left (Sim
+// endCause). A hero within reach of portal (its rift's look again, facing nx, ny) takes everyone
+// on: a flash, and the phase begins (its threshold) in its own place.
+export type BossChaseDef = {
+    place: string;
+    status: string;
+    message?: string;
+    shout?: string;
+    exit: {
+        seconds: number;
+        seq: number;
+        at: number;
+        spotAnim: number;
+        flash?: string;
+    };
+    islands: { group: string; rubble?: number; shakes?: number }[];
+    shake: number;
+    hardShake: number;
+    first: number;
+    behind: { grace: number; pace: number };
+    debris: {
+        attack: string;
+        every: number;
+        most: number;
+        ahead: [number, number];
+        fall: number;
+        // Falling into its shadow: played so its spotTicks end as it lands
+        spotAnim?: number;
+        spotTicks?: number;
+    };
+    perches: { x: number; y: number }[];
+    leave: number;
+    teleport: {
+        outSeq: number;
+        inSeq: number;
+        out: number;
+        in: number;
+        seconds: number;
+        sound?: number;
+    };
+    volley: { attack: string; every: number; first: number; range: [number, number] };
+    hold: number;
+    portal: { x: number; y: number; nx: number; ny: number; reach: number; flash: string };
+    cause: string;
 };
 
 export type BossDef = {

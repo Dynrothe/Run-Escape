@@ -478,6 +478,11 @@ export function getSpotAnimIds(): number[] {
             add(phase.threshold?.spotAnim, phase.devours?.spotAnim);
             add(phase.rings?.spotAnim, phase.lift?.spotAnim);
             addImpact(phase.threshold?.impact);
+            // A chase on the way to it (BossChaseDef): its teleports, its debris (its portals
+            // are its boss's rift's)
+            const chase = phase.chase;
+            add(chase?.exit.spotAnim, chase?.teleport.out, chase?.teleport.in);
+            add(chase?.debris.spotAnim);
         }
         // What's thrown up as a charge throws its boss off (EnemyDef.charge)
         add(enemy.charge?.spotAnim);

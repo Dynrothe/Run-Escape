@@ -108,6 +108,7 @@ import {
     anchorFightMove,
     buttonMove,
     cageGap,
+    chaseMove,
     coneStep,
     darkFightMove,
     dodgeOrbs,
@@ -848,6 +849,11 @@ function closeSwing(boss: Enemy, phaseIndex: number, reach: number): number | un
 // Without DODGE it only goes where the fight needs it to: the totems and the
 // sleepwalkers, without which it can't be won at all.
 function fightMove(sim: Sim): { x: number; y: number } | undefined {
+    // A chase between a boss's phases (Ocellus's Rift): run, as nothing else will win it
+    const chased = chaseMove(sim);
+    if (chased) {
+        return chased;
+    }
     const boss = sim.shownBoss;
     const state = boss?.bossState;
     const phase = state?.phase;
@@ -1942,6 +1948,8 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
     dimTicks = 0;
     // A boss's finale (its last stand), counted on its own, not in its last phase
     let finaleTicks = 0;
+    // A chase between its phases (Ocellus's Rift), counted on its own, not in the phase before
+    let chaseTicks = 0;
     // The lair it's going for
     const lair = prepareLair(sim);
     let lairWoken = false;
@@ -2141,6 +2149,8 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
             const at = fighting.index;
             if (fighting.stage === "finale") {
                 finaleTicks++;
+            } else if (sim.chase) {
+                chaseTicks++;
             } else {
                 phaseTicks[at] = (phaseTicks[at] ?? 0) + 1;
             }
@@ -2288,7 +2298,9 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
     if (fightTicks > 0) {
         console.log(
             `  fight: ${(fightTicks / TICKS_PER_SECOND).toFixed(0)}s, ` +
-                (fight ? `phase ${fight.index + 1} ${fight.stage}, ` : "") +
+                (fight
+                    ? `phase ${fight.index + 1} ${sim.chase ? `chase ${sim.chase.stage}` : fight.stage}, `
+                    : "") +
                 `maxHp ${sim.player.maxHp}, armour ${sim.stats.armor}, ` +
                 `taken ${sim.damageTaken}, dps ${Math.round(sim.dps)}` +
                 (sim.ability?.anchor
@@ -2313,6 +2325,10 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
                                     .join("+") || "none"
                             } ` + `(${sim.artefactsLost} lost)`
                           : "") +
+                      (sim.chases > 0
+                          ? `, chase ${sim.chasesDone}/${sim.chases} (${sim.chaseIslands} islands, ` +
+                            `${sim.chaseAnchors} anchored)`
+                          : "") +
                       (sim.endCause ? `, lost to ${sim.endCause}` : "")
                     : ""),
         );
@@ -2330,6 +2346,9 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
                         .join(", ") +
                     (finaleTicks > 0
                         ? `, last stand ${(finaleTicks / TICKS_PER_SECOND).toFixed(0)}s`
+                        : "") +
+                    (chaseTicks > 0
+                        ? `, chase ${(chaseTicks / TICKS_PER_SECOND).toFixed(1)}s`
                         : ""),
             );
         }

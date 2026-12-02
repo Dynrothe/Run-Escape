@@ -11,7 +11,8 @@ the version in the corner).
   of your own on the Archive's Heart, a broken platform of terraces and ruins over the void, as
   the Archivist with the Ascension crossbows and the Anchor, which holds the floor and binds him.
   Four phases, the floor crumbling away as he climbs the way the real Archive's does, and
-  Ascension from his third.
+  Ascension from his third. Between his second and third he flees through a portal, and you chase
+  him through the Rift, its islands falling under you.
 - The Archive's islands hold four artefacts, each a boon for the rest of the fight: the Lantern,
   the Mask, the Fresnel casing and the Chainlinks. He devours an island you stay on.
 - Beating Ocellus brings the Ascension crossbows into your runs, and finds Orion, his pet, 1 in

@@ -1499,6 +1499,27 @@ A boss's fight is in its `BossDef` and `BossAttackDef`, with no boss named in `S
       to an island for its artefact (`artefactTrip`), stands on a quadrant whose island's gone
       while he can still unleash (`spareQuadrants`, in `clearSpot`'s score), and walks the long
       way round to him over the floor (`walkVia`) when no straight walk reaches.
+    - A chase between a boss's phases (`phases[i].chase`, a `BossChaseDef`: Ocellus's Rift,
+      before Unbound). At the last phase's threshold `passThreshold` starts it (`startChase`)
+      rather than the next phase (`nextPhase`): the boss is held there (its `pauseEnd` far off,
+      `shieldEnd` too, so its hazard actor, hands and collapse stand still and nothing hurts it),
+      steps through its portal (`exit`; its portals are its rift's look, `Portal.shown`, taking
+      nothing through), and the heroes are moved to the chase's place in a flash
+      (`runChase`, `moveToPlace`). `Sim.chase` (`BossChase`) steps each tick (`stepChase`): each of
+      its islands (floor groups) falls `shake` seconds after a hero first stands on it, or on the
+      timer behind them (`behind`), for good (`ArenaFloor.doom`); an anchor thrown on one holds it
+      (`chaseAnchor`, `ArenaFloor.spare`); debris falls ahead, a ground mark with a `shadow`, and
+      the tile it lands on goes (`stepChaseDebris`), never where it'd leave no way on past it
+      (`chaseWayOn`: the tile and those beside it gone); the boss stands at its `perches` and
+      throws its `volley` (`stepChaseBoss`; `stepBoss` only lands its windup meanwhile), unseen
+      while it teleports (`Enemy.dropIn` far off: nothing pushes or moves what's unseen). A hero
+      on floor that falls is lost (`lostToChase`, `Sim.endCause` "rift", the results'
+      "ui.result.rift"); one at its portal ends it (`chaseOut`'s white flash, then `endChase`
+      into the next phase's threshold, in its own place). The HUD's bar reads the chase's
+      `status`. `?devtools`' Next phase goes through a chase at once (`devEndChase`). The bot's
+      read is `chaseMove` (a timed way over the islands: off each before it falls, beside debris
+      only once it's gone, across his bolts with time to spare) and `chasePress` (the anchor when
+      there's no way on); `simulate-run.ts` counts the chase apart from the phases.
 - A map's `music` names an OSRS track, and its recording (from the OSRS Wiki) goes in
   `src/media/music` as the name in lower case with underscores: `the_bane_of_ashihama.ogg` for
   Phosani's Nightmare. `GameClient` finds the files with a glob, so a track can be named before

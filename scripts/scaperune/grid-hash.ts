@@ -38,7 +38,7 @@ const SHIPPED_HASHES: Record<string, string> = {
     battle_for_varrock: "437af27aa0cd7ad401d4f91f7aea4e726064c7fa436bccc50c2b49357b165d66",
     // Ocellus's map: the Vault (the Archive's Heart: its platform, islands and bridge over its
     // pit), the Rift's islands and the Archive's round room, far apart, and their scenery
-    ocellus: "7c18610b230b39398711d572e2b9813837cd997932be3d8055c0d2f5b9994345",
+    ocellus: "ddd253f9cccc05d1b31219eef45cef2952c223da8e7b9f97d83ce190bae50ead",
 };
 
 const check = !!process.env.CHECK;

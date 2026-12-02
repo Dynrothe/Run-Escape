@@ -61,6 +61,7 @@ go stale. Add anything that cost you time to work out.
 | Ocellus, the Archive's Heart: the fight's plan         | `docs/design/ocellus.md` (its "Built as" notes say what was built)     |
 | Ocellus's ids; his arena, its floor and its lights     | `content/ocellus.ts`, `archiveHeart.ts`, `maps/archiveHeart.ts`        |
 | Ocellus's places: the Archive, the Rift, the Vault     | `ArenaFeatures.places`, `Sim.moveToPlace`, `maps/ocellusArchive.ts`    |
+| A chase between a boss's phases (Ocellus's Rift)       | `BossChaseDef`, `Sim.startChase`, `stepChase`, `bossReads.chaseMove`   |
 | A prop that acts (the Archive Guardian's poses)        | `MapPropDef.poses`, `Sim.setPropPose`, `GameView.drawProp`             |
 | A floor of big pieces: the Archive's real slices       | `FloorDef.pieces`, `units`, `archiveSlices.ts`, `ocellusSlices.ts`     |
 | His attacks, the Anchor; a floor held, cracked, rent   | `content/archiveHeart.ts`, `Sim.fireAnchor`, `ArenaFloor.hold`, `rend` |

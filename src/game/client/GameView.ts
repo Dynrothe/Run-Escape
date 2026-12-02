@@ -692,7 +692,11 @@ export class GameView {
                 case "bossImpact":
                     // Faint: a lightning strike's or his gaze's light, not a power-up's
                     if (event.flash) {
-                        this.flash = { color: event.flash, start: now, strength: IMPACT_FLASH };
+                        this.flash = {
+                            color: event.flash,
+                            start: now,
+                            strength: event.strength ?? IMPACT_FLASH,
+                        };
                     }
                     break;
                 case "bossSwing":

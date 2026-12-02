@@ -293,8 +293,12 @@ describe("the Archive's Heart", () => {
             y: start.y - box.y0,
         });
         // The islands are reached by their gates, which the floor's checks don't know; the Archive
-        // and the Rift are pieces of their own, the fight's other places
-        expect(lint.warnings.filter((w) => !/pieces|can't be reached/.test(w))).toEqual([]);
+        // and the Rift are pieces of their own, the fight's other places. Its estimate of the
+        // busiest is all three places' tiles, which no camera sees at once (the phone's measured
+        // in the game, a place at a time: docs/design/ocellus.md 16.7 to 16.9)
+        expect(
+            lint.warnings.filter((w) => !/pieces|can't be reached|at its busiest/.test(w)),
+        ).toEqual([]);
         expect(lint.warnings.join(" ")).toContain("7 pieces");
         expect(lint.triangles.rest).toBeLessThan(69000);
         // From each place's start all of that place is reached and nothing else: the three

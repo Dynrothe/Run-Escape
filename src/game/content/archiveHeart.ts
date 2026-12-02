@@ -5,7 +5,7 @@ import {
     ArchiveSeam,
 } from "../scaperune/maps/archiveHeart";
 import { ARCHIVE_STRAIGHT_BANDS } from "../scaperune/maps/archiveSlices";
-import { ARCHIVE_ROOM_CHARS, RIFT_CHARS } from "../scaperune/maps/ocellusArchive";
+import { ARCHIVE_ROOM_CHARS } from "../scaperune/maps/ocellusArchive";
 import { FLOOR_SKINS } from "./floorSkins";
 import {
     ANCHOR_ICON,
@@ -30,6 +30,7 @@ import type {
     ArenaFeatures,
     ArenaPlaceDef,
     BossAttackDef,
+    BossChaseDef,
     BossCollapseDef,
     BossHazardActorDef,
     EnemyDef,
@@ -78,8 +79,8 @@ export const ARCHIVE_ROOM_MIDDLE = worldMiddle(ROOM.middle);
 export const OCELLUS_START_DISTANCE = ROOM.middle.y - ROOM.platform.y0 - 2;
 
 // The map's three places (ArenaFeatures.places), far apart: the Archive (phases 1 and 2), the
-// Rift (the chase's path, a placeholder: H3 builds it) and the Vault (phases 3 and 4), each its
-// floor's group of the same name
+// Rift (the chase's way between, OCELLUS_CHASE) and the Vault (phases 3 and 4), each its floor's
+// group of the same name
 const square = (r: { x0: number; y0: number; x1: number; y1: number }) => ({
     baseX: ARCHIVE_HEART.origin.x + r.x0,
     baseY: ARCHIVE_HEART.origin.y + r.y0,
@@ -94,12 +95,21 @@ export const OCELLUS_PLACES: ArenaPlaceDef[] = [
         arrive: ARCHIVE_HEART_SPAWN,
         group: "archive",
     },
+    // He stands at the first of his perches as you come out of his portal on the first island
     {
         id: "rift",
         name: "the Rift",
         rise: worldMiddle(ARCHIVE_HEART.rift.end),
-        bossArena: square(ARCHIVE_HEART.rift.box),
+        bossArena: {
+            ...square(ARCHIVE_HEART.rift.box),
+            size:
+                Math.max(
+                    ARCHIVE_HEART.rift.box.x1 - ARCHIVE_HEART.rift.box.x0,
+                    ARCHIVE_HEART.rift.box.y1 - ARCHIVE_HEART.rift.box.y0,
+                ) + 1,
+        },
         arrive: worldMiddle(ARCHIVE_HEART.rift.start),
+        boss: worldMiddle(ARCHIVE_HEART.rift.perches[0]),
         group: "rift",
     },
     {
@@ -360,9 +370,19 @@ const ARCHIVE_ROOM_TILES: FloorTileRuleDef[] = [
         turn: "random",
         group: "a_pillars",
     },
-    ...[...RIFT_CHARS].map(
-        (ch, i): FloorTileRuleDef => ({ where: chars(ch), skin: SKIN.bridge, group: `rift_${i}` }),
-    ),
+    // The Rift's islands, each its own group: the Archive's stone, lighter and darker by turns, a
+    // short way's the rose's purple (the void showing through: more debris falls on it), and the
+    // necks between them the gap's rocks, a rock a tile (no tile under: over the void)
+    ...ARCHIVE_HEART.rift.islands.flatMap((island): FloorTileRuleDef[] => [
+        {
+            where: chars(island.char),
+            skin: island.way === "short" ? SKIN.rose : island.index % 2 ? SKIN.dark : SKIN.tile,
+            group: `rift_${island.index}`,
+        },
+        ...island.necks.map(
+            (neck): FloorTileRuleDef => ({ where: floorRect(neck), skin: SKIN.stone }),
+        ),
+    ]),
 ];
 
 // Every tile, then what's special, then the groups the fight acts on (FloorActionDef): the Heart,
@@ -587,6 +607,19 @@ export const ARCHIVE_HEART_LIGHTING: LightingDef = {
         })),
         // The Archive: its four braziers, and the Guthixian green over its centre
         ...ROOM.braziers.map((b) => ({ ...worldMiddle(b), ...BRAZIER_LIGHT, radius: 6 })),
+        // The Rift: the braziers off its bends, and the void's purple at its portal out
+        ...ARCHIVE_HEART.rift.braziers.map((b) => ({
+            ...worldMiddle(b),
+            ...BRAZIER_LIGHT,
+            radius: 6,
+        })),
+        {
+            ...world(ARCHIVE_HEART.rift.portal),
+            radius: 4,
+            color: VOID_LIGHT,
+            intensity: 0.9,
+            pulse: { amount: 0.3, seconds: 2 },
+        },
         {
             ...ARCHIVE_ROOM_MIDDLE,
             radius: 5,
@@ -1326,6 +1359,123 @@ const ARCHIVE_COLLAPSE: BossCollapseDef = {
     message: "The Archive's falling apart!",
 };
 
+// ---- The chase (the design's 16.3): through the Rift after him ----
+//
+// At phase 2's end he opens a portal and steps through, and you're taken after him into the Rift:
+// a way of islands through the void, forking twice (a long way round and a short way across,
+// with more debris falling on it), to the portal out to the Vault. Timed, not fought: his bar
+// reads "Pursue" and holds. Each island shakes as you step on it and falls 2 s later (1.4 s on
+// hard), and they fall behind you on a timer too, so there's no waiting. Debris falls ahead of
+// you, its shadow growing a second, and the tile it lands on goes; he stands ahead on an island,
+// moving on as you near him, and throws a volley back at you now and then. The Anchor holds an
+// island 4 s. Falling is a loss; the portal, a white flash, and the Vault (phase 3).
+
+const DEBRIS_DAMAGE = 8;
+// Debris: a chunk of the Archive falling out of the void onto a tile ahead of you, its shadow
+// growing 1 s (the debris's short fall, 4347, coming down into it as it lands), 8 if you're under
+// it, and the tile falls 0.5 s later. From its middle, 1 tile and a little to be out (0.25 s).
+const RIFT_DEBRIS: BossAttackDef = {
+    name: "Rift Debris",
+    kind: "ground",
+    damage: DEBRIS_DAMAGE,
+    windup: 1,
+    cooldown: 0,
+    range: 999,
+    weight: 0,
+    phases: [],
+    ground: { spots: [], radius: 0.6, shadow: true },
+    impact: { shake: 0.12 },
+};
+
+// Parting Volley: from the island he's on ahead, three of his bolts back at you, 0.35 s apart,
+// each aimed afresh, after 1 s (his cast), 4 each. Across them, not into them: a sidestep of 0.75
+// (0.19 s). Four of his rift's 6 took the careful bot, with phase 2's wear on it, in 1 of 6 chases
+const PARTING_DAMAGE = 4;
+const PARTING_VOLLEY: BossAttackDef = {
+    name: "Parting Volley",
+    kind: "pattern",
+    damage: PARTING_DAMAGE,
+    windup: 1,
+    cooldown: 0,
+    range: 999,
+    weight: 0,
+    phases: [],
+    spotAnim: OCELLUS_SPOTS.riftBolt,
+    windupSpotAnim: OCELLUS_SPOTS.charge,
+    pattern: {
+        shape: "spread",
+        count: 1,
+        volleys: 3,
+        interval: 0.35,
+        speed: 10,
+        range: 18,
+        radius: 0.4,
+        track: true,
+        arc: 0,
+        bright: 0.4,
+    },
+};
+
+// The Rift's islands (the map's ocellusArchive.ts), in the order laid: a short way's have debris
+// falling twice as often; a fork, a bend or a meeting (5 by 5, the way turning across it: 6 tiles
+// with its neck, 1.5 s at the Archivist's pace) shakes a third longer, and no debris falls on it
+const RIFT_RUBBLE = 2;
+const RIFT_JUNCTION_SHAKES = 1.3;
+const RIFT_ISLAND_GROUPS = ARCHIVE_HEART.rift.islands.map((island) => ({
+    group: `rift_${island.index}`,
+    ...(island.way === "short" && { rubble: RIFT_RUBBLE }),
+    ...(island.junction && { rubble: 0, shakes: RIFT_JUNCTION_SHAKES }),
+}));
+
+const OCELLUS_CHASE: BossChaseDef = {
+    place: "rift",
+    status: "Pursue",
+    message: "After him through the Rift! The islands fall as you step on them: keep moving!",
+    shout: "You will not follow where I go!",
+    exit: {
+        seconds: 2.6,
+        seq: OCELLUS_SEQS.teleportOut,
+        at: 0.8,
+        spotAnim: OCELLUS_SPOTS.teleportOut,
+        flash: "#b468ff",
+    },
+    islands: RIFT_ISLAND_GROUPS,
+    shake: 2,
+    hardShake: 1.4,
+    first: 1.2,
+    behind: { grace: 4, pace: 2.6 },
+    debris: {
+        attack: RIFT_DEBRIS.name,
+        every: 1.5,
+        most: 3,
+        ahead: [2.5, 6.5],
+        fall: 0.5,
+        spotAnim: OCELLUS_SPOTS.debrisIdle,
+        spotTicks: 60,
+    },
+    perches: ARCHIVE_HEART.rift.perches.map(worldMiddle),
+    leave: 9,
+    teleport: {
+        outSeq: OCELLUS_SEQS.teleportOut,
+        inSeq: OCELLUS_SEQS.teleportIn,
+        out: OCELLUS_SPOTS.teleportOut,
+        in: OCELLUS_SPOTS.teleportIn,
+        seconds: 0.8,
+        sound: OCELLUS_SOUNDS.teleport,
+    },
+    volley: { attack: PARTING_VOLLEY.name, every: 8, first: 2.5, range: [5, 15] },
+    hold: 4,
+    // Facing back up the way, north
+    portal: {
+        ...world(ARCHIVE_HEART.rift.portal),
+        nx: 0,
+        ny: 1,
+        reach: 1.2,
+        flash: "#ffffff",
+    },
+    cause: "rift",
+};
+
 const ATTACKS: BossAttackDef[] = [
     EARTH,
     WATER,
@@ -1351,6 +1501,8 @@ const ATTACKS: BossAttackDef[] = [
     MUSHROOMS,
     VINES,
     THRASH,
+    RIFT_DEBRIS,
+    PARTING_VOLLEY,
 ];
 
 // The Anchor (MapDef.fight.ability): the Guthixian anchor thrown down where you stand, every 10 s,
@@ -1593,10 +1745,11 @@ export const OCELLUS_ENEMIES: EnemyDef[] = [
                     // The Sundering: the root arm grows, he takes up the Blade, and its first
                     // swing drops the seams (they shake from 1.6 s and fall as he changes); two
                     // islands go with them. He walks after you from now.
-                    // In the Vault from here (H1: at once; the chase, H3, comes between)
+                    // In the Vault from here, after the chase through the Rift (OCELLUS_CHASE)
                     {
                         until: 0.14,
                         status: "Unbound",
+                        chase: OCELLUS_CHASE,
                         place: "vault",
                         tempo: UNBOUND_TEMPO,
                         // Ascension from here, as in OSRS: he takes up the Blade

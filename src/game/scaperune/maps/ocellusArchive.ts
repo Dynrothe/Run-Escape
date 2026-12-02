@@ -20,7 +20,8 @@ import {
 // for the bridge in, and its four braziers on the diagonals just off the rim, as the real room's
 // are. Every quadrant and straight is a group that can fall on its own (phase 2's collapse).
 //
-// The Rift is a placeholder for now: a path of six islands, each joined to the next.
+// The Rift is the chase's path: islands through the void, forking twice, each fork a long way round
+// and a short way across, to the portal out to the Vault.
 //
 // Tiles here are the map's arena tiles (archiveHeart.ts: the Vault's square's own, 0 to 63 from
 // its south-west corner, and on north past it into the other squares).
@@ -82,8 +83,6 @@ export const ARCHIVE_ROOM_CHARS = {
     // The bridge in shares the Vault's character: one group, dropped as phase 1 begins
     bridge: "r",
 };
-// The Rift's islands, in the order they're crossed
-export const RIFT_CHARS = "567890";
 
 const key = (x: number, y: number) => `${x},${y}`;
 
@@ -186,46 +185,195 @@ function roomCharAt(dx: number, dy: number): string {
     return ".";
 }
 
-// ---- The Rift: a path of islands (a placeholder; the chase's step designs it) ----
+// ---- The Rift: the chase's path of islands through the void (docs/design/ocellus.md, 16.3) ----
+//
+// From the Archive's end (north) to the Vault's (south), through the void: a trunk of islands with
+// two forks, each a long way round a bend and a short way straight across (a diagonal, more debris
+// falling on it), meeting again. The trunk's and a long way's islands are 3 or 4 tiles along the
+// way and 3 to 5 across, each a neck of rocks (3 across) from the last; the junctions and bends 5 by
+// 5; a short way's islands 4 by 4, a staircase each sharing a corner with the next. Each island is
+// a group of its own (rift_<n>, its character RIFT_CHARS[n]), in the order laid, and falls whole.
 
-// Each island's middle, 5 by 5, from the Archive's end to the Vault's, and the path between them
-// two tiles wide
-const RIFT_ISLAND_HALF = 2;
-const RIFT_ISLANDS: Tile[] = [0, 1, 2, 3, 4, 5].map((i) => ({
-    x: 32 + (i % 2 === 0 ? -4 : 4),
-    y: 160 - i * 12,
+// What a way through is: the trunk, or a fork's long way round or short way across
+export type RiftWay = "trunk" | "long" | "short";
+export type RiftIsland = {
+    index: number;
+    char: string;
+    way: RiftWay;
+    // A fork, a bend or where two ways meet (5 by 5)
+    junction: boolean;
+    // Its middle tile, and its tiles (a tile two islands' rects share is the first's), of which
+    // the necks (a rock a tile) between it and the last, or the next
+    x: number;
+    y: number;
+    rects: Rect[];
+    necks: Rect[];
+};
+
+// The junctions' and bends' middles: from the start, the first fork, its long way's bend and where
+// its two ways meet; the second bend, the second fork, its long way's bend and where they meet;
+// the last island, with the portal at its south edge
+const RIFT_START: Tile = { x: 16, y: 158 };
+const RIFT_FORK_1: Tile = { x: 26, y: 158 };
+const RIFT_BEND_1: Tile = { x: 48, y: 158 };
+const RIFT_MEET_1: Tile = { x: 48, y: 140 };
+const RIFT_BEND_2: Tile = { x: 48, y: 130 };
+const RIFT_FORK_2: Tile = { x: 30, y: 130 };
+const RIFT_BEND_3: Tile = { x: 12, y: 130 };
+const RIFT_MEET_2: Tile = { x: 12, y: 108 };
+const RIFT_END: Tile = { x: 12, y: 98 };
+// A short way's ends: off its fork's side away from the long way, into its meeting's
+const RIFT_SHORT_1 = { from: { x: 28, y: 154 }, to: { x: 44, y: 142 } };
+const RIFT_SHORT_2 = { from: { x: 31, y: 126 }, to: { x: 17, y: 109 } };
+// A short way's islands, so many tiles across, no more than this far apart either way (so each
+// shares 2 by 2 or more with the next)
+const RIFT_STEP_SIZE = 4;
+const RIFT_STEP_APART = 2;
+// The trunk's and a long way's islands' widths across, in turn
+const RIFT_WIDTHS = [5, 3, 4, 5, 4, 3];
+
+const RIFT_LAID: Omit<RiftIsland, "index" | "char">[] = [];
+const square5 = (c: Tile): Rect => ({ x0: c.x - 2, y0: c.y - 2, x1: c.x + 2, y1: c.y + 2 });
+// The neck into the next junction, from the run before it: the junction's own
+let riftNeck: Rect | undefined;
+function riftJunction(c: Tile, way: RiftWay): void {
+    const necks = riftNeck ? [riftNeck] : [];
+    RIFT_LAID.push({ way, junction: true, x: c.x, y: c.y, rects: [square5(c), ...necks], necks });
+    riftNeck = undefined;
+}
+
+// The islands along a straight way from one 5 by 5 to the next (a row or a column), each a neck
+// of a tile then 3 or 4 tiles of island, filling it exactly, and a neck into the next
+function riftRun(from: Tile, to: Tile, way: RiftWay): void {
+    const dx = Math.sign(to.x - from.x);
+    const dy = Math.sign(to.y - from.y);
+    const length = Math.abs(to.x - from.x) + Math.abs(to.y - from.y);
+    // The tiles between the two, less the last neck: islands of a neck and 3 or 4
+    const fill = length - 6;
+    const count = Math.floor(fill / 4);
+    if (count < 1 || fill > count * 5) {
+        throw new Error(`The Rift's run ${from.x},${from.y} to ${to.x},${to.y} doesn't fit`);
+    }
+    let longer = fill - count * 4;
+    // Tiles along from the first's middle; across, from the way's line
+    let at = 3;
+    const rect = (a0: number, a1: number, c0: number, c1: number): Rect =>
+        dx !== 0
+            ? {
+                  x0: Math.min(from.x + dx * a0, from.x + dx * a1),
+                  x1: Math.max(from.x + dx * a0, from.x + dx * a1),
+                  y0: from.y + c0,
+                  y1: from.y + c1,
+              }
+            : {
+                  x0: from.x + c0,
+                  x1: from.x + c1,
+                  y0: Math.min(from.y + dy * a0, from.y + dy * a1),
+                  y1: Math.max(from.y + dy * a0, from.y + dy * a1),
+              };
+    for (let i = 0; i < count; i++) {
+        const along = longer-- > 0 ? 4 : 3;
+        const width = RIFT_WIDTHS[(RIFT_LAID.length + i) % RIFT_WIDTHS.length];
+        const lo = -Math.floor((width - 1) / 2);
+        const neck = rect(at, at, -1, 1);
+        const body = rect(at + 1, at + along, lo, lo + width - 1);
+        const middle = at + 1 + (along - 1) / 2;
+        RIFT_LAID.push({
+            way,
+            junction: false,
+            x: Math.round(from.x + dx * middle + (dx === 0 ? lo + (width - 1) / 2 : 0)),
+            y: Math.round(from.y + dy * middle + (dy === 0 ? lo + (width - 1) / 2 : 0)),
+            rects: [neck, body],
+            necks: [neck],
+        });
+        at += along + 1;
+    }
+    // The neck into the next, its own
+    riftNeck = rect(at, at, -1, 1);
+}
+
+// A short way's staircase of islands across, from one end to the other, both of them islands
+function riftAcross(from: Tile, to: Tile): void {
+    const steps = Math.ceil(
+        Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y)) / RIFT_STEP_APART,
+    );
+    const half = RIFT_STEP_SIZE / 2;
+    for (let i = 0; i <= steps; i++) {
+        const x = Math.round(from.x + ((to.x - from.x) * i) / steps);
+        const y = Math.round(from.y + ((to.y - from.y) * i) / steps);
+        RIFT_LAID.push({
+            way: "short",
+            junction: false,
+            x,
+            y,
+            rects: [{ x0: x - half, y0: y - half, x1: x + half - 1, y1: y + half - 1 }],
+            necks: [],
+        });
+    }
+}
+
+riftJunction(RIFT_START, "trunk");
+riftRun(RIFT_START, RIFT_FORK_1, "trunk");
+riftJunction(RIFT_FORK_1, "trunk");
+riftRun(RIFT_FORK_1, RIFT_BEND_1, "long");
+riftJunction(RIFT_BEND_1, "long");
+riftRun(RIFT_BEND_1, RIFT_MEET_1, "long");
+riftAcross(RIFT_SHORT_1.from, RIFT_SHORT_1.to);
+riftJunction(RIFT_MEET_1, "trunk");
+riftRun(RIFT_MEET_1, RIFT_BEND_2, "trunk");
+riftJunction(RIFT_BEND_2, "trunk");
+riftRun(RIFT_BEND_2, RIFT_FORK_2, "trunk");
+riftJunction(RIFT_FORK_2, "trunk");
+riftRun(RIFT_FORK_2, RIFT_BEND_3, "long");
+riftJunction(RIFT_BEND_3, "long");
+riftRun(RIFT_BEND_3, RIFT_MEET_2, "long");
+riftAcross(RIFT_SHORT_2.from, RIFT_SHORT_2.to);
+riftJunction(RIFT_MEET_2, "trunk");
+riftRun(RIFT_MEET_2, RIFT_END, "trunk");
+riftJunction(RIFT_END, "trunk");
+
+// Each island's character: hiragana from ぁ, one a code unit
+export const RIFT_ISLANDS: RiftIsland[] = RIFT_LAID.map((island, index) => ({
+    ...island,
+    index,
+    char: String.fromCharCode(0x3041 + index),
 }));
+export const RIFT_CHARS = RIFT_ISLANDS.map((island) => island.char).join("");
+
+// Each tile's island, the first laid that has it
+const RIFT_AT = new Map<string, RiftIsland>();
+for (const island of RIFT_ISLANDS) {
+    for (const r of island.rects) {
+        for (let y = r.y0; y <= r.y1; y++) {
+            for (let x = r.x0; x <= r.x1; x++) {
+                if (!RIFT_AT.has(key(x, y))) {
+                    RIFT_AT.set(key(x, y), island);
+                }
+            }
+        }
+    }
+}
 
 function riftCharAt(x: number, y: number): string {
-    for (let i = 0; i < RIFT_ISLANDS.length; i++) {
-        const c = RIFT_ISLANDS[i];
-        if (Math.abs(x - c.x) <= RIFT_ISLAND_HALF && Math.abs(y - c.y) <= RIFT_ISLAND_HALF) {
-            return RIFT_CHARS[i];
-        }
-    }
-    // The way on from each island to the next: south down its middle to halfway, across, and on
-    // down to the next's; the next island's
-    for (let i = 1; i < RIFT_ISLANDS.length; i++) {
-        const a = RIFT_ISLANDS[i - 1];
-        const b = RIFT_ISLANDS[i];
-        const half = Math.round((a.y + b.y) / 2);
-        const down = (cx: number, from: number, to: number) =>
-            (x === cx || x === cx + 1) && y <= Math.max(from, to) && y >= Math.min(from, to);
-        const across =
-            (y === half || y === half + 1) &&
-            x >= Math.min(a.x, b.x) &&
-            x <= Math.max(a.x, b.x) + 1;
-        if (down(a.x, a.y, half) || down(b.x, half, b.y) || across) {
-            return RIFT_CHARS[i];
-        }
-    }
-    return ".";
+    return RIFT_AT.get(key(x, y))?.char ?? ".";
 }
+
+// Where Ocellus stands ahead of you through the chase, in turn: the first fork, the first meeting,
+// the second fork, the second meeting and the last island; the portal's middle, its tile's south
+// edge's middle; and the braziers over the void off the bends' outer corners
+const RIFT_PERCHES: Tile[] = [RIFT_FORK_1, RIFT_MEET_1, RIFT_FORK_2, RIFT_MEET_2, RIFT_END];
+const RIFT_PORTAL = { x: RIFT_END.x + 0.5, y: RIFT_END.y - 2 + 0.2 };
+const RIFT_BRAZIERS: Tile[] = [
+    { x: RIFT_BEND_1.x + 3, y: RIFT_BEND_1.y + 3 },
+    { x: RIFT_BEND_2.x + 3, y: RIFT_BEND_2.y - 3 },
+    { x: RIFT_BEND_3.x - 3, y: RIFT_BEND_3.y + 3 },
+    { x: RIFT_START.x - 3, y: RIFT_START.y + 3 },
+];
 
 // ---- What the map and the fight read ----
 
 // The Archive's floor box (its tiles, the walls over the void round it and a tile more) and the
-// Rift's, in arena tiles
+// Rift's (its islands and the braziers off them), in arena tiles
 const WALL_REACH = 23;
 const ROOM_BOX: Rect = {
     x0: MID_X - WALL_REACH,
@@ -233,11 +381,15 @@ const ROOM_BOX: Rect = {
     x1: MID_X + WALL_REACH,
     y1: MID_Y + WALL_REACH,
 };
+const RIFT_RECTS = [
+    ...RIFT_ISLANDS.flatMap((island) => island.rects),
+    ...RIFT_BRAZIERS.map((b) => ({ x0: b.x, y0: b.y, x1: b.x, y1: b.y })),
+];
 const RIFT_BOX: Rect = {
-    x0: Math.min(...RIFT_ISLANDS.map((c) => c.x)) - RIFT_ISLAND_HALF - 1,
-    y0: Math.min(...RIFT_ISLANDS.map((c) => c.y)) - RIFT_ISLAND_HALF - 1,
-    x1: Math.max(...RIFT_ISLANDS.map((c) => c.x)) + RIFT_ISLAND_HALF + 1,
-    y1: Math.max(...RIFT_ISLANDS.map((c) => c.y)) + RIFT_ISLAND_HALF + 1,
+    x0: Math.min(...RIFT_RECTS.map((r) => r.x0)) - 1,
+    y0: Math.min(...RIFT_RECTS.map((r) => r.y0)) - 1,
+    x1: Math.max(...RIFT_RECTS.map((r) => r.x1)) + 1,
+    y1: Math.max(...RIFT_RECTS.map((r) => r.y1)) + 1,
 };
 
 // A tile of either place, in arena tiles: "." where there's no floor (or it's another place's)
@@ -291,7 +443,7 @@ const BRAZIERS = CORNERS.map(({ sx, sy }, i) => ({
     rotation: [2, 1, 3, 0][i],
 }));
 
-// The locs the map lays for the Archive, at arena tiles: [id, type, rotation, x, y]
+// The locs the map lays for the Archive and the Rift, at arena tiles: [id, type, rotation, x, y]
 export function archiveRoomLocs(): [
     id: number,
     type: number,
@@ -312,15 +464,18 @@ export function archiveRoomLocs(): [
                     number,
                 ],
         ),
-        ...BRAZIERS.flatMap(({ x, y, rotation }) => [
-            [ARCHIVE_BRAZIER, LOC_FLOOR_DECORATION, rotation, MID_X + x, MID_Y + y] as [
+        ...[
+            ...BRAZIERS.map((b) => ({ ...b, x: MID_X + b.x, y: MID_Y + b.y })),
+            ...RIFT_BRAZIERS.map((b, i) => ({ ...b, rotation: i })),
+        ].flatMap(({ x, y, rotation }) => [
+            [ARCHIVE_BRAZIER, LOC_FLOOR_DECORATION, rotation, x, y] as [
                 number,
                 number,
                 number,
                 number,
                 number,
             ],
-            [ARCHIVE_BRAZIER_FLAME, LOC_NORMAL, 0, MID_X + x, MID_Y + y] as [
+            [ARCHIVE_BRAZIER_FLAME, LOC_NORMAL, 0, x, y] as [
                 number,
                 number,
                 number,
@@ -434,7 +589,12 @@ export const ARCHIVE_ROOM = {
 };
 export const ARCHIVE_RIFT = {
     islands: RIFT_ISLANDS,
-    start: RIFT_ISLANDS[0],
-    end: RIFT_ISLANDS[RIFT_ISLANDS.length - 1],
+    start: RIFT_START,
+    end: RIFT_END,
     box: RIFT_BOX,
+    // Where Ocellus stands ahead of you, in turn; the portal out (world tiles' fraction: its
+    // middle); the braziers off the bends
+    perches: RIFT_PERCHES,
+    portal: RIFT_PORTAL,
+    braziers: RIFT_BRAZIERS,
 };

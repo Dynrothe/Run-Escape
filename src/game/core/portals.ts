@@ -18,6 +18,8 @@ export type Portal = {
     enemyUid?: number;
     // A gate's: the floor group behind b (ArenaFeatures.gates island)
     island?: string;
+    // Only drawn, taking nothing through (a chase's way out of a place: BossChaseDef)
+    shown?: boolean;
 };
 
 // How far in front of a mouth (along its face) a point is, and how far along it from its middle

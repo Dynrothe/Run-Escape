@@ -751,7 +751,10 @@ version and how to run it.
       a charge that catches no one leaves him spent); **the Blade** (it rises from the Heart, its
       hand sweeping the platform and its ring going out across it, his rifts open behind you and
       your bolts go back through them, and the Blade, charged by bolts, throws him off; the gates
-      to the islands open); **Unbound** (the seams fall and two islands with them, he walks after
+      to the islands open); then **the chase**: he flees through a portal into the Rift and you
+      follow, over islands that fall as you step on them, round debris landing ahead and across
+      the bolts he throws back, two forks each a long way round or a short way across, to his
+      portal out (falling's a loss); **Unbound** (the seams fall and two islands with them, he walks after
       you with the Blade: Shadow Slash, Cleave, a void bolt, Unleash on the quadrant you're on
       unless it's anchored, the Soul Siphon's fragment to fetch back, void entities to shoot
       down); and **Ascension** (all but a disc round the Heart falls, he rises, the void takes a

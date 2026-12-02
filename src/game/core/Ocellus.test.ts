@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 
+import { chaseMove } from "../../../scripts/game/bossReads";
 import {
     ARCHIVE_GATES,
     ARCHIVE_HEART_FLOOR,
@@ -686,6 +687,10 @@ function toPhase(sim: Sim, boss: Enemy, phase: number): void {
     const until = ocellus().boss!.phases!.phases[phase - 2].until!;
     boss.hp = Math.round(boss.maxHp * until) + 1;
     sim.damageEnemy(boss, 50, 0, boss.x, boss.y, 0);
+    // Through the chase before phase 3 at once (its own tests run it)
+    if (sim.chase) {
+        expect(sim.devEndChase()).toBe(true);
+    }
     expect(boss.bossState!.phase!.index).toBe(phase - 1);
     const pause = boss.bossState!.phase!.pauseEnd!;
     run(sim, (pause - sim.tick) / TICKS_PER_SECOND + 0.05);
@@ -1246,6 +1251,330 @@ function takeArtefact(sim: Sim, id: string): void {
     run(sim, 0.04);
     expect(artefact.state).toBe("taken");
 }
+
+// ---- The chase (the design's 16.3): through the Rift between phases 2 and 3 ----
+
+const RIFT = ARCHIVE_HEART.rift;
+const SHAKE = (hard: boolean) => (hard ? 1.4 : 2);
+// An arena tile's middle, in world tiles
+const riftAt = (t: { x: number; y: number }) => ({ x: O.x + t.x + 0.5, y: O.y + t.y + 0.5 });
+type Chase = NonNullable<Sim["chase"]>;
+
+// Phase 2 brought to its end: the chase begun
+function startChase(sim: Sim, boss: Enemy): Chase {
+    toPhase(sim, boss, 2);
+    boss.hp = Math.round(boss.maxHp * ocellus().boss!.phases!.phases[1].until!) + 1;
+    sim.damageEnemy(boss, 50, 0, boss.x, boss.y, 0);
+    return sim.chase!;
+}
+
+// Through his portal into the Rift
+function toRift(sim: Sim, boss: Enemy): Chase {
+    const chase = startChase(sim, boss);
+    run(sim, (chase.runTick - sim.tick) / TICKS_PER_SECOND + 0.02);
+    expect(chase.stage).toBe("run");
+    return chase;
+}
+
+// No debris and no volleys (a test of the islands)
+function calm(chase: Chase): void {
+    chase.debrisNext = Infinity;
+    chase.volleyNext = Infinity;
+}
+
+// Every island held (a test of what falls on it, or of him)
+function still(chase: Chase): void {
+    for (const island of chase.islands) {
+        island.heldUntil = Infinity;
+    }
+}
+
+const riftGroup = (sim: Sim, k: number) => sim.floor!.layout.groups.get(`rift_${k}`)!;
+
+describe("the chase", () => {
+    test("is laid as islands through the void, forking twice: a long way round, a short way across", () => {
+        const islands = RIFT.islands;
+        expect(islands.length).toBeGreaterThan(40);
+        for (const island of islands) {
+            // 3 to 5 tiles across (its biggest piece: not its neck)
+            const r = island.rects.reduce((a, b) =>
+                (b.x1 - b.x0 + 1) * (b.y1 - b.y0 + 1) > (a.x1 - a.x0 + 1) * (a.y1 - a.y0 + 1)
+                    ? b
+                    : a,
+            );
+            const across = Math.min(r.x1 - r.x0, r.y1 - r.y0) + 1;
+            expect(across).toBeGreaterThanOrEqual(3);
+            expect(across).toBeLessThanOrEqual(5);
+        }
+        expect(islands.filter((i) => i.way === "short").length).toBeGreaterThan(10);
+        // The way through, the short ways and the long: the clean run's 30 to 35 s at the
+        // Archivist's pace (4 a second), less or more
+        const sim = createSim();
+        const boss = startFight(sim);
+        const chase = toRift(sim, boss);
+        const start = sim.floor!.index(Math.floor(sim.player.x), Math.floor(sim.player.y));
+        expect(chase.toPortal[start]).toBeGreaterThan(100);
+        expect(chase.toPortal[start]).toBeLessThan(150);
+    });
+
+    test("at phase 2's end he steps through his portal, and you're taken after him into the Rift", () => {
+        const sim = createSim();
+        const boss = startFight(sim);
+        const chase = startChase(sim, boss);
+        const at = Math.round(boss.maxHp * ocellus().boss!.phases!.phases[1].until!);
+        expect([chase.stage, boss.hp, boss.bossState!.phase!.index]).toEqual(["exit", at, 1]);
+        expect(chase.def.status).toBe("Pursue");
+        // The Blade's left in the Guardian; nothing hurts him, his bar holds
+        expect(sim.enemies.some((e) => e.def.id === OCELLUS_BLADE_ID && !e.dead)).toBe(false);
+        sim.damageEnemy(boss, 900, 0, boss.x, boss.y, 0);
+        expect(boss.hp).toBe(at);
+        expect(sim.place!.id).toBe("archive");
+        run(sim, 1.8);
+        // Gone into it
+        expect(boss.dropIn!.startTick).toBeGreaterThan(sim.tick + 1000);
+        run(sim, 0.9);
+        expect(chase.stage).toBe("run");
+        expect(sim.place!.id).toBe("rift");
+        const start = riftAt(RIFT.start);
+        expect(Math.hypot(sim.player.x - start.x, sim.player.y - start.y)).toBeLessThan(0.6);
+        // Seen ahead, at the first fork
+        const perch = riftAt(RIFT.perches[0]);
+        expect([boss.x, boss.y]).toEqual([perch.x, perch.y]);
+        expect(boss.dropIn).toBeUndefined();
+        expect([boss.hp, boss.bossState!.phase!.index]).toEqual([at, 1]);
+    });
+
+    for (const hard of [false, true]) {
+        test(`an island shakes as you step on it and falls ${SHAKE(hard)} s later, you with it: lost${hard ? " (hard)" : ""}`, () => {
+            const sim = createSim(1, hard);
+            const boss = startFight(sim);
+            const chase = toRift(sim, boss);
+            calm(chase);
+            const k = 6;
+            const tiles = riftGroup(sim, k);
+            place(sim, riftAt(RIFT.islands[k]).x, riftAt(RIFT.islands[k]).y);
+            run(sim, 0.02);
+            const stepped = chase.islands[k].stepped;
+            expect(sim.tick - stepped).toBeLessThanOrEqual(1);
+            const floor = sim.floor!;
+            const falls = stepped + Math.round(SHAKE(hard) * TICKS_PER_SECOND);
+            expect(tiles.every((i) => floor.dropWarnAt[i] === stepped)).toBe(true);
+            expect(tiles.every((i) => floor.dropAt[i] === falls)).toBe(true);
+            run(sim, (falls - sim.tick - 2) / TICKS_PER_SECOND);
+            expect(sim.runOver).toBe(false);
+            run(sim, 0.1);
+            expect(sim.runOver).toBe(true);
+            expect(sim.endCause).toBe("rift");
+        });
+    }
+
+    test("islands fall behind you on a timer, stood on or not: no waiting", () => {
+        const sim = createSim();
+        const boss = startFight(sim);
+        const chase = toRift(sim, boss);
+        calm(chase);
+        // Held where it lands by the Anchor
+        sim.useAbility();
+        const def = chase.def;
+        const island = chase.islands[1];
+        expect(island.stepped).toBe(-1);
+        const due =
+            chase.runTick +
+            Math.round((def.behind.grace + island.from / def.behind.pace) * TICKS_PER_SECOND);
+        run(sim, (due - sim.tick) / TICKS_PER_SECOND - def.shake + 0.04);
+        expect(island.fallTick).toBe(due);
+        expect(riftGroup(sim, 1).every((i) => sim.floor!.dropAt[i] === due)).toBe(true);
+        // and the way on from the start was a short way across
+        expect(chase.islands[2].fallTick).toBe(-1);
+    });
+
+    test("the Anchor holds the island it's thrown on 4 s, then it shakes again", () => {
+        const sim = createSim();
+        const boss = startFight(sim);
+        const chase = toRift(sim, boss);
+        calm(chase);
+        const k = 4;
+        place(sim, riftAt(RIFT.islands[k]).x, riftAt(RIFT.islands[k]).y);
+        run(sim, 0.5);
+        const floor = sim.floor!;
+        const tiles = riftGroup(sim, k);
+        expect(tiles.every((i) => floor.dropWarnAt[i] !== -1)).toBe(true);
+        expect(sim.useAbility()).toBe(true);
+        const thrown = sim.tick;
+        expect(tiles.every((i) => floor.dropWarnAt[i] === -1 && floor.cracked[i] === 1)).toBe(true);
+        expect(sim.chaseAnchors).toBe(1);
+        run(sim, 3.9);
+        expect(tiles.every((i) => floor.dropWarnAt[i] === -1)).toBe(true);
+        run(sim, 0.2);
+        const falls = thrown + 6 * TICKS_PER_SECOND;
+        expect(chase.islands[k].fallTick).toBe(falls);
+        expect(tiles.every((i) => floor.dropAt[i] === falls)).toBe(true);
+        expect(sim.runOver).toBe(false);
+    });
+
+    test("debris: its shadow 1 s, 8 where it lands, its tile gone 0.5 s after; 1 to 3, ahead", () => {
+        const sim = createSim(3);
+        const boss = startFight(sim);
+        const chase = toRift(sim, boss);
+        still(chase);
+        chase.volleyNext = Infinity;
+        const floor = sim.floor!;
+        const seen = new Set<number>();
+        let most = 0;
+        // Walking on along the way (the long way round), a tile a second
+        for (let t = 0; t < 14 * TICKS_PER_SECOND; t++) {
+            const live = sim.hazards.filter((h) => h.attack.name === "Rift Debris");
+            most = Math.max(most, live.length);
+            for (const h of live) {
+                if (seen.has(h.uid)) {
+                    continue;
+                }
+                seen.add(h.uid);
+                expect(h.landTick - h.startTick).toBe(TICKS_PER_SECOND);
+                expect(h.damage).toBe(8);
+                const i = floor.index(Math.floor(h.x), Math.floor(h.y));
+                const here = floor.index(Math.floor(sim.player.x), Math.floor(sim.player.y));
+                const ahead = chase.toPortal[here] - chase.toPortal[i];
+                expect(ahead).toBeGreaterThanOrEqual(2.5);
+                expect(ahead).toBeLessThanOrEqual(6.5);
+            }
+            sim.step(t % 50 < 12 ? 1 : 0, 0);
+        }
+        expect(seen.size).toBeGreaterThanOrEqual(3);
+        expect(most).toBeGreaterThanOrEqual(1);
+        expect(most).toBeLessThanOrEqual(3);
+        // One landing on you
+        place(sim, riftAt(RIFT.islands[3]).x, riftAt(RIFT.islands[3]).y);
+        run(sim, 0.5);
+        sim.hazards = [];
+        chase.debrisFalling = [];
+        chase.debrisNext = sim.tick;
+        chase.def.debris.ahead = [-1, 1];
+        try {
+            run(sim, 0.02);
+        } finally {
+            chase.def.debris.ahead = [2.5, 6.5];
+        }
+        chase.debrisNext = Infinity;
+        const mark = sim.hazards.find((h) => h.attack.name === "Rift Debris")!;
+        expect(mark).toBeDefined();
+        place(sim, mark.x, mark.y);
+        const before = sim.player.hp;
+        run(sim, (mark.landTick - sim.tick + 1) / TICKS_PER_SECOND);
+        expect(before - sim.player.hp).toBe(8);
+        const i = floor.index(Math.floor(mark.x), Math.floor(mark.y));
+        expect(floor.dropAt[i]).toBe(mark.landTick + 25);
+        expect(floor.lost[i]).toBe(1);
+    });
+
+    test("he stands ahead, throws a volley back at you, and moves on as you near him", () => {
+        const sim = createSim();
+        const boss = startFight(sim);
+        const chase = toRift(sim, boss);
+        still(chase);
+        chase.debrisNext = Infinity;
+        const def = chase.def;
+        // At the start, 14 tiles off: his volley after 2.5 s
+        run(sim, def.volley.first - 0.04);
+        expect(boss.bossState!.windup).toBeUndefined();
+        run(sim, 0.1);
+        expect(boss.bossState!.windup?.attack.name).toBe("Parting Volley");
+        let bolts = 0;
+        for (let t = 0; t < 2.6 * TICKS_PER_SECOND; t++) {
+            sim.step(0, 0);
+            bolts = Math.max(bolts, sim.bullets.count);
+        }
+        expect(bolts).toBeGreaterThanOrEqual(3);
+        // Near him: out, unseen, in at the next perch
+        const perch = riftAt(RIFT.perches[0]);
+        place(sim, perch.x - 8, perch.y);
+        run(sim, 0.02);
+        expect(chase.perch).toBe(1);
+        expect(boss.dropIn).toBeDefined();
+        const next = riftAt(RIFT.perches[1]);
+        expect([boss.x, boss.y]).toEqual([next.x, next.y]);
+        run(sim, 0.9);
+        expect(boss.dropIn).toBeUndefined();
+        // At the last, through the portal ahead of you
+        const last = riftAt(RIFT.perches[RIFT.perches.length - 1]);
+        chase.perch = RIFT.perches.length - 1;
+        boss.x = last.x;
+        boss.y = last.y;
+        place(sim, last.x, last.y + 6);
+        run(sim, 0.02);
+        expect(chase.gone).toBe(true);
+    });
+
+    test("reaching the portal: a white flash, and phase 3's threshold in the Vault", () => {
+        const sim = createSim();
+        const boss = startFight(sim);
+        const chase = toRift(sim, boss);
+        sim.takeEvents();
+        place(sim, chase.def.portal.x, chase.def.portal.y + 0.4);
+        run(sim, 0.02);
+        expect(chase.stage).toBe("out");
+        const flash = sim.takeEvents().find((e) => e.type === "bossImpact" && e.flash);
+        expect(flash).toMatchObject({ flash: "#ffffff", strength: 1 });
+        run(sim, 0.4);
+        expect(sim.chase).toBeUndefined();
+        expect(sim.chasesDone).toBe(1);
+        expect(sim.place!.id).toBe("vault");
+        const phase = boss.bossState!.phase!;
+        expect(phase.index).toBe(2);
+        expect(phase.pauseEnd).toBeGreaterThan(sim.tick);
+        expect([boss.x, boss.y]).toEqual([M.x, M.y]);
+        // Ascension starts with phase 3, as before
+        expect(sim.takeEvents().some((e) => e.type === "bossStage" && e.phase === 3)).toBe(true);
+        expect(sim.runOver).toBe(false);
+    });
+
+    // The bot's run of it (simulate-run's), as a careful person runs it and a quarter of a second
+    // behind: what falls, falls where there's always a way on, past it and in time
+    test("has a clean way through, seed after seed, and for a quarter of a second's reaction", () => {
+        const through: string[] = [];
+        for (const [seed, hard, react] of [
+            [1, false, 0],
+            [2, false, 0],
+            [3, true, 0],
+            [11, true, 0],
+            [5, false, 0.25],
+            [6, false, 0.25],
+            [7, false, 0.25],
+            [8, false, 0.25],
+            [9, false, 0.25],
+            [10, false, 0.25],
+        ] as const) {
+            const sim = createSim(seed, hard);
+            const boss = startFight(sim);
+            sim.weapons.length = 0;
+            startChase(sim, boss);
+            const late = Math.round(react * TICKS_PER_SECOND);
+            const moves: { tick: number; move: { x: number; y: number } }[] = [];
+            let move = { x: 0, y: 0 };
+            let taken = move;
+            for (let t = 0; t < 70 * TICKS_PER_SECOND && sim.chase && !sim.runOver; t++) {
+                if (t % 5 === 0) {
+                    move = chaseMove(sim) ?? { x: 0, y: 0 };
+                }
+                sim.player.invulnerable = 1e9;
+                if (moves[moves.length - 1]?.move !== move) {
+                    moves.push({ tick: sim.tick + late, move });
+                }
+                while (moves.length > 0 && moves[0].tick <= sim.tick) {
+                    taken = moves.shift()!.move;
+                }
+                sim.step(taken.x, taken.y);
+            }
+            if (!sim.runOver && sim.chasesDone === 1) {
+                through.push(`${seed}${react ? " late" : ""}`);
+            }
+        }
+        // Every careful run, and most a quarter of a second late (the bot, late, dithers more than
+        // a person would: 90 of 100 through, simulate-run's REACT=0.25)
+        expect(through.filter((t) => !t.endsWith("late"))).toHaveLength(4);
+        expect(through.filter((t) => t.endsWith("late")).length).toBeGreaterThanOrEqual(4);
+    }, 120000);
+});
 
 describe("the islands' artefacts", () => {
     test("four, one on the middle of each island; none on hard mode", () => {
@@ -2592,6 +2921,13 @@ describe("a dev's way through", () => {
         const boss = startFight(sim);
         for (const phase of [2, 3, 4]) {
             expect(sim.devNextPhase()).toBe(true);
+            // Phase 3's comes after the chase: it first, then through it
+            if (phase === 3) {
+                expect(sim.chase?.stage).toBe("exit");
+                expect(boss.bossState!.phase!.index).toBe(1);
+                expect(sim.devNextPhase()).toBe(true);
+                expect(sim.chase).toBeUndefined();
+            }
             expect(boss.bossState!.phase!.index).toBe(phase - 1);
             // Not again mid-threshold
             expect(sim.devNextPhase()).toBe(false);

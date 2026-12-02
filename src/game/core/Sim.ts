@@ -220,6 +220,7 @@ import {
     BoltProcDef,
     BossAmbientDef,
     BossAttackDef,
+    BossChaseDef,
     BossCollapseDef,
     BossDef,
     BossPhasesDef,
@@ -321,6 +322,7 @@ import {
     ActivePowerUp,
     Anchor,
     ArtefactState,
+    BossChase,
     BossDischarge,
     BossHand,
     BossIntro,
@@ -493,6 +495,25 @@ const LIFT_SECONDS = 0.6;
 const CHARGE_FLING_SECONDS = 0.6;
 // A hazard actor's beam fired, its pose goes back to its phase's this long after (ticks)
 const HAZARD_POSE_BACK_TICKS = 40;
+// A chase (BossChaseDef): the portal out at its end standing this long (ticks: longer than any
+// chase), and its mouths so far either way (tiles); the flash at its end
+// this long (s) before the next phase; the first debris this long in (s); debris never so near
+// the hero, each other or the portal (tiles); so many tries at a spot for a lot's each
+const CHASE_PORTAL_TICKS = 120 * TICKS_PER_SECOND;
+const CHASE_PORTAL_HALF = 0.9;
+// Its boss's portal out of the last place, this far to its side (tiles)
+const CHASE_PORTAL_BESIDE = 2;
+const CHASE_FLASH_SECONDS = 0.35;
+const CHASE_DEBRIS_FIRST = 2;
+const CHASE_DEBRIS_NEAREST = 1.8;
+const CHASE_DEBRIS_APART = 1.5;
+const CHASE_DEBRIS_PORTAL = 4.5;
+const CHASE_DEBRIS_TRIES = 6;
+// The chances of a second and a third in a lot (BossChaseDef debris)
+const CHASE_DEBRIS_SECOND = 0.35;
+const CHASE_DEBRIS_THIRD = 0.15;
+// Unseen till then: a boss gone through its portal, for now (ticks)
+const CHASE_UNSEEN = 1e8;
 // A person's reaction (s), and the Archivist's pace (tiles a second), for what a collapse leaves
 // time to walk off (BossCollapseDef)
 const COLLAPSE_REACT = 0.25;
@@ -2038,6 +2059,13 @@ export class Sim {
     // Its beams that hit its boss, and the pieces its places' collapses took (for the bots' counts)
     beamsOnBoss = 0;
     collapses = 0;
+    // A chase between a boss's phases under way (BossChaseDef: Ocellus's Rift), and for the bots'
+    // counts: chases begun and got through, the islands stood on, the anchors that held one
+    chase?: BossChase;
+    chases = 0;
+    chasesDone = 0;
+    chaseIslands = 0;
+    chaseAnchors = 0;
     // A boss's hands turning (BossAttackDef.hand), and its discharges' rings going out
     // (BossAttackDef.discharge)
     hands: BossHand[] = [];
@@ -4351,6 +4379,7 @@ export class Sim {
         }
         this.stepEnemyProjectiles();
         this.stepHazardActor();
+        this.stepChase();
         this.stepBossFight();
         this.stepGoldenSheep();
         this.stepFloor();
@@ -5756,6 +5785,10 @@ export class Sim {
     // Crowd round the player rather than standing inside them (and the player can't walk into
     // what doesn't move, or what's solid). grid: what the enemy moves on.
     private keepOffPlayer(enemy: Enemy, player: Player, grid: ArenaGrid | FlightGrid): void {
+        // What isn't there yet (Enemy.dropIn, unseen) is in nobody's way
+        if (enemy.dropIn && this.tick < enemy.dropIn.startTick) {
+            return;
+        }
         const ox = enemy.x - player.x;
         const oy = enemy.y - player.y;
         const minDist = enemy.radius + player.radius;
@@ -6747,6 +6780,680 @@ export class Sim {
             tick: this.tick - from,
             ...((yaw ?? was?.yaw) !== undefined && { yaw: yaw ?? was?.yaw }),
         });
+        return true;
+    }
+
+    // ---- A chase between a boss's phases (BossChaseDef: Ocellus's Rift) ----
+
+    // At the last phase's end: everything of its stopped, it opens its portal and steps through
+    // (stepChaseExit), and the heroes are taken after it once it's gone. Held at its threshold
+    // meanwhile, as kneeling there: nothing of its own goes on, nor its hazard actor's, and it
+    // can't be hurt.
+    private startChase(boss: Enemy, phase: BossPhase, def: BossChaseDef): void {
+        const tick = this.tick;
+        this.clearBossAttacks();
+        this.enemyProjectiles = [];
+        const state = boss.bossState!;
+        state.windup = undefined;
+        state.chain = undefined;
+        state.follow = undefined;
+        state.leap = undefined;
+        state.dash = undefined;
+        phase.pauseEnd = tick + CHASE_UNSEEN;
+        boss.shieldEnd = tick + CHASE_UNSEEN;
+        boss.vx = boss.vy = 0;
+        boss.anim = "walk";
+        boss.animStart = tick;
+        // What stood for it (the Blade, in the Guardian) is left behind
+        const stood = this.enemies.find((e) => e.chargeOf === boss && !e.dead);
+        if (stood) {
+            this.vanish(stood);
+        }
+        // Its portal beside it, seen from the nearest hero (not behind it, nor what it stands
+        // over), turned to them
+        const near = this.nearestHero(boss.x, boss.y).player;
+        const away = this.aimFrom(near, boss);
+        const portal = {
+            x: boss.x - away.dirY * CHASE_PORTAL_BESIDE,
+            y: boss.y + away.dirX * CHASE_PORTAL_BESIDE,
+        };
+        const to = this.aimFrom(portal, near);
+        boss.yaw = yawFromVector(portal.x - boss.x, portal.y - boss.y);
+        const runTick = tick + secondsToTicks(def.exit.seconds);
+        this.showPortal(boss, portal, to.dirX, to.dirY, runTick);
+        this.chase = {
+            def,
+            bossUid: boss.uid,
+            phase: phase.index + 1,
+            stage: "exit",
+            startTick: tick,
+            runTick,
+            outTick: -1,
+            doneTick: -1,
+            islands: [],
+            islandOf: new Int16Array(0),
+            toPortal: new Int16Array(0),
+            debrisTiles: [],
+            debrisFalling: [],
+            debrisNext: 0,
+            perch: 0,
+            appearTick: 0,
+            volleyNext: 0,
+            gone: false,
+        };
+        this.chases++;
+        if (def.shout) {
+            this.emit({ type: "bossShout", enemyUid: boss.uid, text: def.shout });
+        }
+    }
+
+    // A portal of a chase's, only drawn (its boss's rift's look, opening as it opens and shutting
+    // at closeTick), facing the way given
+    private showPortal(
+        boss: Enemy,
+        at: { x: number; y: number },
+        nx: number,
+        ny: number,
+        closeTick: number,
+    ): void {
+        const mouth = { x: at.x, y: at.y, nx, ny, half: CHASE_PORTAL_HALF };
+        this.portals.push({
+            uid: this.nextUid++,
+            kind: "rift",
+            a: mouth,
+            b: mouth,
+            openTick: this.tick,
+            closeTick,
+            enemyUid: boss.uid,
+            shown: true,
+        });
+    }
+
+    // Each tick of a chase: its portal out of the last place, the islands, the debris, the boss
+    // ahead, and whether a hero's reached its portal at the end
+    private stepChase(): void {
+        const chase = this.chase;
+        if (!chase) {
+            return;
+        }
+        const boss = this.enemies.find((e) => e.uid === chase.bossUid);
+        if (!boss || boss.dead || this.runOver) {
+            this.chase = undefined;
+            return;
+        }
+        if (chase.stage === "exit") {
+            this.stepChaseExit(chase, boss);
+            return;
+        }
+        if (chase.stage === "out") {
+            if (this.tick >= chase.doneTick) {
+                this.endChase(chase, boss);
+            }
+            return;
+        }
+        this.stepChaseIslands(chase);
+        this.stepChaseDebris(chase, boss);
+        this.stepChaseBoss(chase, boss);
+        const portal = chase.def.portal;
+        const there = this.heroes.some(
+            (hero) =>
+                this.isUp(hero) &&
+                fm.hypot(hero.player.x - portal.x, hero.player.y - portal.y) <= portal.reach,
+        );
+        if (there) {
+            this.chaseOut(chase);
+        }
+    }
+
+    // Through its portal: it steps in (its seq, its spot animation) and is gone, and as the
+    // portal closes the heroes are taken after it in a flash
+    private stepChaseExit(chase: BossChase, boss: Enemy): void {
+        const def = chase.def;
+        const tick = this.tick;
+        if (tick === chase.startTick + secondsToTicks(def.exit.at)) {
+            boss.anim = "attack";
+            boss.attackSeq = def.exit.seq;
+            boss.animStart = tick;
+            this.addEffect(def.exit.spotAnim, boss.x, boss.y, 0, secondsToTicks(1.2), boss.uid);
+            this.emit({
+                type: "bossAttack",
+                enemyId: boss.def.id,
+                sound: def.teleport.sound ?? -1,
+                x: boss.x,
+                y: boss.y,
+            });
+        }
+        // Gone into it, a moment after he steps in
+        if (tick === chase.startTick + secondsToTicks(def.exit.at + 0.9)) {
+            boss.dropIn = {
+                startTick: tick + CHASE_UNSEEN,
+                endTick: tick + CHASE_UNSEEN + 1,
+                height: 0,
+            };
+        }
+        if (tick >= chase.runTick) {
+            this.runChase(chase, boss);
+        }
+    }
+
+    // Into its place after it, in a flash: its islands, how far each is along the way and from the
+    // portal, the first shaking once they've found their feet, and it ahead at its first perch
+    private runChase(chase: BossChase, boss: Enemy): void {
+        const def = chase.def;
+        const tick = this.tick;
+        if (def.exit.flash) {
+            this.emit({
+                type: "bossImpact",
+                x: boss.x,
+                y: boss.y,
+                shake: 0,
+                flash: def.exit.flash,
+                strength: 1,
+            });
+        }
+        this.moveToPlace(def.place);
+        // Its portal out at the end, standing open, turned back up the way
+        this.showPortal(boss, def.portal, def.portal.nx, def.portal.ny, tick + CHASE_PORTAL_TICKS);
+        const floor = this.floor!;
+        const count = floor.sizeX * floor.sizeY;
+        chase.islandOf = new Int16Array(count).fill(-1);
+        chase.islands = def.islands.map((island, k) => {
+            const tiles = (floor.layout.groups.get(island.group) ?? []).filter(
+                (i) => floor.layout.type[i] !== TYPE_PILLAR,
+            );
+            for (const i of tiles) {
+                chase.islandOf[i] = k;
+            }
+            return {
+                group: island.group,
+                tiles,
+                rubble: island.rubble ?? 1,
+                from: 0,
+                stepped: -1,
+                heldUntil: -1,
+                fallTick: -1,
+            };
+        });
+        // The walk to the portal from every tile of the way, and to every island from the first
+        const portal = def.portal;
+        const way = (i: number) => chase.islandOf[i] >= 0;
+        chase.toPortal = this.chaseWalk(
+            chase.islands.flatMap((island) => island.tiles),
+            (i) => {
+                const tile = floor.tileOf(i);
+                return fm.hypot(tile.x + 0.5 - portal.x, tile.y + 0.5 - portal.y) <= 1.2;
+            },
+            way,
+        );
+        const fromFirst = this.chaseWalk(
+            chase.islands.flatMap((island) => island.tiles),
+            (i) => chase.islandOf[i] === 0,
+            way,
+        );
+        for (const island of chase.islands) {
+            island.from = Math.min(...island.tiles.map((i) => fromFirst[i]).filter((d) => d >= 0));
+        }
+        chase.stage = "run";
+        chase.runTick = tick;
+        // Where they land shakes once they've found their feet
+        if (chase.islands.length > 0) {
+            chase.islands[0].stepped = tick + secondsToTicks(def.first);
+        }
+        chase.debrisNext = tick + secondsToTicks(CHASE_DEBRIS_FIRST);
+        chase.volleyNext = tick + secondsToTicks(def.volley.first);
+        chase.perch = 0;
+        const perch = def.perches[0];
+        if (perch) {
+            boss.x = boss.prevX = perch.x;
+            boss.y = boss.prevY = perch.y;
+        }
+        this.chaseAppear(chase, boss);
+        if (def.message) {
+            this.emit({ type: "notice", message: def.message });
+        }
+    }
+
+    // The walk (4-way, tiles) from each of tiles to the nearest that's a goal, over the way's tiles
+    // only, -1 where there's none, by floor index
+    private chaseWalk(
+        tiles: number[],
+        goal: (i: number) => boolean,
+        way: (i: number) => boolean,
+    ): Int16Array {
+        const floor = this.floor!;
+        const walk = new Int16Array(floor.sizeX * floor.sizeY).fill(-1);
+        const queue = tiles.filter(goal);
+        for (const i of queue) {
+            walk[i] = 0;
+        }
+        for (let head = 0; head < queue.length; head++) {
+            const i = queue[head];
+            const x = i % floor.sizeX;
+            for (const n of [i - 1, i + 1, i - floor.sizeX, i + floor.sizeX]) {
+                if (
+                    n < 0 ||
+                    n >= walk.length ||
+                    walk[n] !== -1 ||
+                    !way(n) ||
+                    (n === i - 1 && x === 0) ||
+                    (n === i + 1 && x === floor.sizeX - 1)
+                ) {
+                    continue;
+                }
+                walk[n] = walk[i] + 1;
+                queue.push(n);
+            }
+        }
+        return walk;
+    }
+
+    // Seconds an island of a chase's (by index) shakes before it falls (BossChaseDef shake, its
+    // island's shakes times it), quicker on hard mode
+    chaseShake(chase: BossChase, k: number): number {
+        const def = chase.def;
+        return (this.hardBosses ? def.hardShake : def.shake) * (def.islands[k]?.shakes ?? 1);
+    }
+
+    // The islands: one a hero's on shakes from then, one the way's run past shakes in time to fall
+    // on the timer, one an anchor holds waits for it, and each goes for good as its shake's done
+    private stepChaseIslands(chase: BossChase): void {
+        const def = chase.def;
+        const floor = this.floor!;
+        const tick = this.tick;
+        for (const hero of this.heroes) {
+            if (!this.isUp(hero)) {
+                continue;
+            }
+            const i = floor.index(Math.floor(hero.player.x), Math.floor(hero.player.y));
+            const k = i >= 0 ? chase.islandOf[i] : -1;
+            if (k >= 0 && chase.islands[k].stepped < 0) {
+                chase.islands[k].stepped = tick;
+                this.chaseIslands++;
+            }
+        }
+        const grace = chase.runTick + secondsToTicks(def.behind.grace);
+        for (const [k, island] of chase.islands.entries()) {
+            if (island.fallTick >= 0) {
+                continue;
+            }
+            const shake = secondsToTicks(this.chaseShake(chase, k));
+            const timer = grace + secondsToTicks(island.from / def.behind.pace) - shake;
+            const trigger = Math.min(island.stepped >= 0 ? island.stepped : Infinity, timer);
+            if (tick < trigger || tick < island.heldUntil) {
+                continue;
+            }
+            island.fallTick = Math.max(trigger, tick) + shake;
+            const going = island.tiles.filter((i) => !floor.lost[i]);
+            floor.doom(going, tick, island.fallTick, true);
+        }
+    }
+
+    // An anchor thrown during a chase (BossChaseDef hold): the island it's on is held so long, its
+    // shaking stopped, then it shakes again
+    private chaseAnchor(anchor: Anchor): void {
+        const chase = this.chase;
+        const floor = this.floor;
+        if (chase?.stage !== "run" || !floor) {
+            return;
+        }
+        const i = floor.index(Math.floor(anchor.x), Math.floor(anchor.y));
+        const k = i >= 0 ? chase.islandOf[i] : -1;
+        if (k < 0) {
+            return;
+        }
+        const island = chase.islands[k];
+        const tick = this.tick;
+        if (island.fallTick >= 0 && island.fallTick <= tick) {
+            return;
+        }
+        island.heldUntil = tick + secondsToTicks(chase.def.hold);
+        if (island.fallTick > tick) {
+            const taken = new Set(chase.debrisTiles);
+            floor.spare(
+                island.tiles.filter((t) => !taken.has(t)),
+                tick,
+            );
+            island.fallTick = -1;
+        }
+        this.chaseAnchors++;
+    }
+
+    // Debris falling ahead of the heroes: a lot every so often (sooner on an island with rubble
+    // more), most at once, each on a tile nearer the portal than the hero by ahead tiles, never
+    // one that'd leave them no way on to it; and the tile each lands on falls after it
+    private stepChaseDebris(chase: BossChase, boss: Enemy): void {
+        const def = chase.def;
+        const debris = def.debris;
+        const floor = this.floor!;
+        const tick = this.tick;
+        // What's landed: its tile goes, for good
+        if (chase.debrisFalling.some((d) => d.landTick <= tick)) {
+            for (const fallen of chase.debrisFalling) {
+                if (fallen.landTick <= tick && !floor.isGone(fallen.tile, tick)) {
+                    // (sooner than its island, if that's going already)
+                    const due = tick + secondsToTicks(debris.fall);
+                    floor.doom([fallen.tile], tick, due, true);
+                    floor.dropAt[fallen.tile] = Math.min(floor.dropAt[fallen.tile], due);
+                    chase.debrisTiles.push(fallen.tile);
+                }
+            }
+            chase.debrisFalling = chase.debrisFalling.filter((d) => d.landTick > tick);
+        }
+        if (tick < chase.debrisNext) {
+            return;
+        }
+        const attack = boss.def.boss!.attacks.find((a) => a.name === debris.attack);
+        const up = this.heroes.filter((hero) => this.isUp(hero));
+        if (!attack || up.length === 0) {
+            return;
+        }
+        const hero = up[this.rng.int(up.length)];
+        const player = hero.player;
+        const at = floor.index(Math.floor(player.x), Math.floor(player.y));
+        const k = at >= 0 ? chase.islandOf[at] : -1;
+        const rubble = k >= 0 ? Math.max(1, chase.islands[k].rubble) : 1;
+        chase.debrisNext = tick + secondsToTicks(debris.every / rubble);
+        let room = debris.most - chase.debrisFalling.length;
+        if (room <= 0 || at < 0 || chase.toPortal[at] < 0) {
+            return;
+        }
+        let count = 1;
+        if (this.rng.chance(CHASE_DEBRIS_SECOND)) {
+            count++;
+            if (this.rng.chance(CHASE_DEBRIS_THIRD)) {
+                count++;
+            }
+        }
+        room = Math.min(room, count);
+        const here = chase.toPortal[at];
+        const portal = def.portal;
+        const candidates: number[] = [];
+        for (const island of chase.islands) {
+            // Never where the hero stands already, nor where nothing's to fall
+            if (island.rubble <= 0 || island === chase.islands[k]) {
+                continue;
+            }
+            for (const i of island.tiles) {
+                const d = here - chase.toPortal[i];
+                if (chase.toPortal[i] < 0 || d < debris.ahead[0] || d > debris.ahead[1]) {
+                    continue;
+                }
+                if (!floor.isStanding(i)) {
+                    continue;
+                }
+                const tile = floor.tileOf(i);
+                const x = tile.x + 0.5;
+                const y = tile.y + 0.5;
+                if (
+                    fm.hypot(x - player.x, y - player.y) < CHASE_DEBRIS_NEAREST ||
+                    fm.hypot(x - portal.x, y - portal.y) < CHASE_DEBRIS_PORTAL ||
+                    chase.debrisFalling.some((d) => {
+                        const other = floor.tileOf(d.tile);
+                        return fm.hypot(other.x - tile.x, other.y - tile.y) < CHASE_DEBRIS_APART;
+                    })
+                ) {
+                    continue;
+                }
+                candidates.push(i);
+            }
+        }
+        const landTick = tick + secondsToTicks(attack.windup);
+        for (
+            let tries = 0;
+            tries < CHASE_DEBRIS_TRIES && room > 0 && candidates.length > 0;
+            tries++
+        ) {
+            const pick = this.rng.int(candidates.length);
+            const i = candidates[pick];
+            candidates.splice(pick, 1);
+            const tile = floor.tileOf(i);
+            if (
+                chase.debrisFalling.some((d) => {
+                    const other = floor.tileOf(d.tile);
+                    return fm.hypot(other.x - tile.x, other.y - tile.y) < CHASE_DEBRIS_APART;
+                }) ||
+                !this.chaseWayOn(chase, player, [
+                    ...chase.debrisFalling.map((d) => d.tile),
+                    ...chase.debrisTiles.filter((t) => !floor.isGone(t, tick)),
+                    i,
+                ])
+            ) {
+                continue;
+            }
+            room--;
+            const x = tile.x + 0.5;
+            const y = tile.y + 0.5;
+            chase.debrisFalling.push({ tile: i, landTick });
+            this.hazards.push({
+                uid: this.nextUid++,
+                enemyUid: boss.uid,
+                enemyId: boss.def.id,
+                attack,
+                x,
+                y,
+                radius: attack.ground!.radius,
+                damage: this.getBossDamage(boss, attack),
+                startTick: tick,
+                landTick,
+                endTick: landTick,
+                armed: false,
+                fuseTick: -1,
+                grabEnd: 0,
+                hit: [],
+                lingerEnd: -1,
+                nextHurt: -1,
+            });
+            if (debris.spotAnim !== undefined) {
+                const effect = this.addEffect(debris.spotAnim, x, y, 0, landTick - tick);
+                if (effect && debris.spotTicks !== undefined) {
+                    effect.startTick = landTick - debris.spotTicks;
+                }
+            }
+        }
+    }
+
+    // Whether there's still a way on from where a hero stands to the chase's portal with these
+    // tiles gone, and the tiles beside them too (so it never asks for a step past debris as it
+    // lands): over what's there and not about to go (a quarter of a second, a person's
+    // reaction), 4-way
+    chaseWayOn(chase: BossChase, from: { x: number; y: number }, without: number[]): boolean {
+        const floor = this.floor;
+        if (!floor) {
+            return false;
+        }
+        const start = floor.index(Math.floor(from.x), Math.floor(from.y));
+        if (start < 0 || chase.toPortal[start] < 0) {
+            return false;
+        }
+        const tick = this.tick;
+        const soon = tick + secondsToTicks(COLLAPSE_REACT);
+        const blocked = new Set<number>();
+        for (const i of without) {
+            const x = i % floor.sizeX;
+            blocked.add(i);
+            blocked.add(i - floor.sizeX);
+            blocked.add(i + floor.sizeX);
+            if (x > 0) {
+                blocked.add(i - 1);
+            }
+            if (x < floor.sizeX - 1) {
+                blocked.add(i + 1);
+            }
+        }
+        // (but where they stand: they're leaving it)
+        blocked.delete(start);
+        const seen = new Uint8Array(floor.sizeX * floor.sizeY);
+        const queue = [start];
+        seen[start] = 1;
+        for (let head = 0; head < queue.length; head++) {
+            const i = queue[head];
+            if (chase.toPortal[i] === 0) {
+                return true;
+            }
+            const x = i % floor.sizeX;
+            for (const n of [i - 1, i + 1, i - floor.sizeX, i + floor.sizeX]) {
+                if (
+                    n < 0 ||
+                    n >= seen.length ||
+                    seen[n] ||
+                    chase.islandOf[n] < 0 ||
+                    blocked.has(n) ||
+                    (n === i - 1 && x === 0) ||
+                    (n === i + 1 && x === floor.sizeX - 1) ||
+                    floor.isGone(n, tick) ||
+                    (floor.dropWarnAt[n] !== -1 && floor.dropAt[n] <= soon)
+                ) {
+                    continue;
+                }
+                seen[n] = 1;
+                queue.push(n);
+            }
+        }
+        return false;
+    }
+
+    // The boss ahead: on at its perch, turned to them, its volley now and then while they're in its
+    // range, and on to the next perch once one's near (through the portal at the end, ahead of
+    // them); its volley's windup and landing, as nothing else of its goes on (stepBoss)
+    private stepChaseBoss(chase: BossChase, boss: Enemy): void {
+        const def = chase.def;
+        const tick = this.tick;
+        if (chase.gone) {
+            return;
+        }
+        if (tick === chase.appearTick) {
+            this.chaseAppear(chase, boss);
+        }
+        if (tick < chase.appearTick) {
+            return;
+        }
+        const near = this.nearestHero(boss.x, boss.y);
+        const away = fm.hypot(near.player.x - boss.x, near.player.y - boss.y);
+        const state = boss.bossState!;
+        if (away < def.leave && !state.windup) {
+            this.chaseLeave(chase, boss);
+            return;
+        }
+        const to = this.aimFrom(boss, near.player);
+        boss.yaw = yawFromVector(to.dirX, to.dirY);
+        if (tick < chase.volleyNext || state.windup) {
+            return;
+        }
+        const volley = boss.def.boss!.attacks.find((a) => a.name === def.volley.attack);
+        if (!volley || away < def.volley.range[0] || away > def.volley.range[1]) {
+            chase.volleyNext = tick + secondsToTicks(0.5);
+            return;
+        }
+        chase.volleyNext = tick + secondsToTicks(def.volley.every);
+        this.as(near.index, () => this.startBossAttack(boss, volley));
+    }
+
+    // On to its next perch (out where it is, unseen, in there), or at the last through the portal
+    private chaseLeave(chase: BossChase, boss: Enemy): void {
+        const def = chase.def;
+        const tick = this.tick;
+        boss.anim = "attack";
+        boss.attackSeq = def.teleport.outSeq;
+        boss.animStart = tick;
+        this.addEffect(def.teleport.out, boss.x, boss.y, 0, secondsToTicks(1.2));
+        this.emit({
+            type: "bossAttack",
+            enemyId: boss.def.id,
+            sound: def.teleport.sound ?? -1,
+            x: boss.x,
+            y: boss.y,
+        });
+        const next = def.perches[chase.perch + 1];
+        const until = next ? tick + secondsToTicks(def.teleport.seconds) : tick + CHASE_UNSEEN;
+        boss.dropIn = { startTick: until, endTick: until + 1, height: 0 };
+        if (!next) {
+            chase.gone = true;
+            return;
+        }
+        chase.perch++;
+        chase.appearTick = until;
+        boss.x = boss.prevX = next.x;
+        boss.y = boss.prevY = next.y;
+        chase.volleyNext = Math.max(chase.volleyNext, until + secondsToTicks(def.volley.first));
+    }
+
+    // In at its perch: seen again, stepping out of its teleport
+    private chaseAppear(chase: BossChase, boss: Enemy): void {
+        const def = chase.def;
+        boss.dropIn = undefined;
+        boss.anim = "attack";
+        boss.attackSeq = def.teleport.inSeq;
+        boss.animStart = this.tick;
+        this.addEffect(def.teleport.in, boss.x, boss.y, 0, secondsToTicks(1.2));
+        const near = this.nearestHero(boss.x, boss.y).player;
+        const to = this.aimFrom(boss, near);
+        boss.yaw = yawFromVector(to.dirX, to.dirY);
+    }
+
+    // A hero at the portal: a flash, and everyone's held a moment (nothing can hurt them) before
+    // the next phase takes them on (endChase)
+    private chaseOut(chase: BossChase): void {
+        const def = chase.def;
+        const ticks = secondsToTicks(CHASE_FLASH_SECONDS);
+        chase.stage = "out";
+        chase.outTick = this.tick;
+        chase.doneTick = this.tick + ticks;
+        chase.debrisFalling = [];
+        this.clearBossAttacks();
+        this.enemyProjectiles = [];
+        for (const hero of this.heroes) {
+            hero.player.frozen = Math.max(hero.player.frozen, ticks + 1);
+            hero.player.invulnerable = Math.max(hero.player.invulnerable, ticks + TICKS_PER_SECOND);
+        }
+        this.emit({
+            type: "bossImpact",
+            x: def.portal.x,
+            y: def.portal.y,
+            shake: 0,
+            flash: def.portal.flash,
+            strength: 1,
+        });
+    }
+
+    // Out of the chase into the phase it leads to: its threshold, in its own place
+    private endChase(chase: BossChase, boss: Enemy): void {
+        this.chase = undefined;
+        this.chasesDone++;
+        boss.dropIn = undefined;
+        boss.shieldEnd = this.tick;
+        const phase = boss.bossState?.phase;
+        if (!phase) {
+            return;
+        }
+        phase.pauseEnd = undefined;
+        this.nextPhase(boss, phase);
+    }
+
+    // A hero on the floor as it falls, in a chase: taken by the void (BossChaseDef cause), and the
+    // run lost once none is left
+    private lostToChase(chase: BossChase): void {
+        const hero = this.hero;
+        if (hero.down) {
+            return;
+        }
+        hero.player.hp = 0;
+        hero.player.deathTick = this.tick;
+        hero.down = true;
+        hero.outTick = this.tick;
+        if (!this.heroes.some((other) => this.isUp(other))) {
+            this.endCause = chase.def.cause;
+            this.endRun("dead");
+        }
+    }
+
+    // Dev only: through a chase at once, to its portal (?devtools' Next phase)
+    devEndChase(): boolean {
+        const chase = this.chase;
+        const boss = chase && this.enemies.find((e) => e.uid === chase.bossUid);
+        if (!chase || !boss) {
+            return false;
+        }
+        this.endChase(chase, boss);
         return true;
     }
 
@@ -8450,6 +9157,10 @@ export class Sim {
     // testing a phase of a long fight on its own (a boss fought by its hitpoints). False when
     // there's no next phase.
     devNextPhase(): boolean {
+        // Through a chase at once
+        if (this.chase) {
+            return this.devEndChase();
+        }
         const boss = this.shownBoss;
         const phase = boss?.bossState?.phase;
         const phases = boss?.def.boss?.phases;
@@ -14483,6 +15194,24 @@ export class Sim {
         }
         boss.hp = at;
         const next = phases.phases[index + 1];
+        // Through a chase first (BossChaseDef: Ocellus's Rift), held at the threshold till it's run
+        if (this.chase?.bossUid === boss.uid) {
+            return true;
+        }
+        if (next.chase) {
+            this.startChase(boss, phase, next.chase);
+            return true;
+        }
+        this.nextPhase(boss, phase);
+        return true;
+    }
+
+    // On into a boss's next phase on its hitpoints, from its threshold (passThreshold), or the
+    // chase that leads to it at its end (BossChaseDef)
+    private nextPhase(boss: Enemy, phase: BossPhase): void {
+        const phases = boss.def.boss!.phases!;
+        const index = phase.index;
+        const next = phases.phases[index + 1];
         boss.speed *= (next.speed ?? 1) / (phases.phases[index].speed ?? 1);
         phase.index++;
         this.phaseLight(next);
@@ -14529,7 +15258,6 @@ export class Sim {
             this.showImpact(threshold.impact, boss.x, boss.y);
         }
         this.pushStage(boss, phase, next.message ?? next.status ?? "");
-        return true;
     }
 
     // Kneeling at a threshold: up it gets for the last of it (riseSeq)
@@ -16054,7 +16782,13 @@ export class Sim {
             // Enemies on a tile that's gone go to the nearest that isn't (a boss never to an island
             // its gates go to: the hero would have no way to him but the gate)
             for (const enemy of this.enemies) {
-                if (!enemy.dead && this.grid.isDropped(Math.floor(enemy.x), Math.floor(enemy.y))) {
+                // (but a boss through its chase's portal, unseen)
+                const unseen = enemy.dropIn !== undefined && this.tick < enemy.dropIn.startTick;
+                if (
+                    !enemy.dead &&
+                    !unseen &&
+                    this.grid.isDropped(Math.floor(enemy.x), Math.floor(enemy.y))
+                ) {
                     const to = this.findFloorSpot(
                         enemy.x,
                         enemy.y,
@@ -16080,6 +16814,12 @@ export class Sim {
             const tileX = Math.floor(player.x);
             const tileY = Math.floor(player.y);
             const shoved = this.hero.drag !== undefined && this.tick < this.hero.drag.endTick;
+            // In a chase, falling's a loss (BossChaseDef), but in a dev's god mode
+            const chase = this.chase;
+            if (chase?.stage === "run" && this.grid.isDropped(tileX, tileY) && !this.devGod) {
+                this.lostToChase(chase);
+                return;
+            }
             if (this.grid.isDropped(tileX, tileY) && !shoved) {
                 const to = this.findFloorSpot(player.x, player.y, player.radius);
                 const ticks = Math.max(1, secondsToTicks(def.drop.shove));
@@ -17312,6 +18052,15 @@ export class Sim {
             if (state.cooldowns[i] > 0) {
                 state.cooldowns[i]--;
             }
+        }
+        // In a chase (BossChaseDef), all it does is the chase's: its volley wound up and landing
+        if (this.chase?.bossUid === enemy.uid) {
+            const windup = state.windup;
+            if (windup && this.tick >= windup.landTick) {
+                state.windup = undefined;
+                this.landBossAttack(enemy, windup);
+            }
+            return;
         }
         const phase = state.phase;
         if (phase) {
@@ -19275,6 +20024,8 @@ export class Sim {
         this.anchors = this.anchors.filter((other) => other.hero !== hero.index);
         this.anchors.push(thrown);
         this.floor?.hold(player.x, player.y, anchor.hold, until, this.tick);
+        // In a chase, the island it's on is held (BossChaseDef hold)
+        this.chaseAnchor(thrown);
         // On what he's unleashing on, it holds it; under him up in the air, it drags him down
         this.anchorOnUnleash(thrown);
         this.dragDown(thrown);
@@ -21560,6 +22311,7 @@ export class Sim {
         }
         for (const portal of this.portals) {
             if (
+                portal.shown ||
                 this.tick < (hero.portalReady?.get(portal.uid) ?? 0) ||
                 !this.portalUsable(portal)
             ) {
@@ -21636,6 +22388,7 @@ export class Sim {
         for (const portal of this.portals) {
             if (
                 portal.kind !== "rift" ||
+                portal.shown ||
                 portal.enemyUid !== target.uid ||
                 !this.portalUsable(portal)
             ) {
@@ -21674,7 +22427,7 @@ export class Sim {
     // a rift only into its twin (out by its boss, behind its guard)
     private boltThroughPortal(projectile: Projectile): void {
         for (const portal of this.portals) {
-            if (!this.portalUsable(portal)) {
+            if (portal.shown || !this.portalUsable(portal)) {
                 continue;
             }
             for (const [from, to] of portalWays(portal)) {
@@ -21731,7 +22484,11 @@ export class Sim {
             }
             const rifted = this.bulletSources[bullets.source[slot]]?.attack.rift !== undefined;
             for (const portal of this.portals) {
-                if ((rifted && portal.kind === "rift") || !this.portalUsable(portal)) {
+                if (
+                    portal.shown ||
+                    (rifted && portal.kind === "rift") ||
+                    !this.portalUsable(portal)
+                ) {
                     continue;
                 }
                 let crossed = false;
