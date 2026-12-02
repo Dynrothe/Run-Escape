@@ -507,6 +507,10 @@ const CHASE_PORTAL_HALF = 0.9;
 const CHASE_PORTAL_BESIDE = 2;
 const CHASE_FLASH_SECONDS = 0.35;
 const CHASE_DEBRIS_FIRST = 2;
+// A tile of a chase's short way (the Rift's tags, RIFT_TAGS): more debris falls on it
+const CHASE_SHORT = 3;
+// The walk (tiles a second) a chase's way on is reckoned at, ahead of its wave (chaseWayOn)
+const CHASE_WAY_PACE = 3.6;
 const CHASE_DEBRIS_NEAREST = 1.8;
 const CHASE_DEBRIS_APART = 1.5;
 const CHASE_DEBRIS_PORTAL = 4.5;
@@ -745,6 +749,8 @@ const PET_BUBBLE_POP_SPOTANIM = 2490;
 const ABILITY_BUFFER_REACH = 1.5;
 // Tiles apart an impact's trail is laid along its way (ImpactDef.trail)
 const TRAIL_GAP = 1.5;
+// What a floor's carve draws its random numbers from (FloorDef.carve), with the run's seed
+const CARVE_SEED = 0x52494654;
 // A hero's lunge (CharacterDef.abilities, kind lunge), tiles a second down its strip
 const KIT_DASH_SPEED = 24;
 // A boss's push (BossAttackDef.push) looks along its way in steps this long for open ground
@@ -2077,7 +2083,7 @@ export class Sim {
     beamsOnBoss = 0;
     collapses = 0;
     // A chase between a boss's phases under way (BossChaseDef: Ocellus's Rift), and for the bots'
-    // counts: chases begun and got through, the islands stood on, the anchors that held one
+    // counts: chases begun and got through, the anchors thrown in them
     chase?: BossChase;
     // A phase's way in under way (BossArrivalDef: Ocellus's arrival in the Vault and the Pull), and
     // for the bots' counts: arrivals begun, pulls anchored
@@ -2086,7 +2092,8 @@ export class Sim {
     pullsAnchored = 0;
     chases = 0;
     chasesDone = 0;
-    chaseIslands = 0;
+    // and how far ahead of the wave the heroes were as they got out, each chase (s)
+    chaseLeads: number[] = [];
     chaseAnchors = 0;
     // A boss's hands turning (BossAttackDef.hand), and its discharges' rings going out
     // (BossAttackDef.discharge)
@@ -2613,6 +2620,13 @@ export class Sim {
         this.floor = this.map.floor
             ? new ArenaFloor(this.map.floor, this.grid, this.rng, TICKS_PER_SECOND)
             : undefined;
+        // What of it this run keeps (FloorDef.carve: Ocellus's Rift), on random numbers of its own
+        // from the run's seed, so the rest of the run draws on its own as it did
+        const carve = this.map.floor?.carve;
+        if (this.floor && carve) {
+            const rng = new Rng(options.seed ^ CARVE_SEED);
+            this.floor.carve(carve.lay(() => rng.next()));
+        }
         this.setUpLairs({ x: options.spawnX, y: options.spawnY });
         // On its own Rng, so a map without one plays as it did
         this.rules = [
@@ -6889,9 +6903,16 @@ export class Sim {
             runTick,
             outTick: -1,
             doneTick: -1,
-            islands: [],
-            islandOf: new Int16Array(0),
+            way: new Uint8Array(0),
+            junction: new Uint8Array(0),
+            from: new Float32Array(0),
             toPortal: new Int16Array(0),
+            order: [],
+            waved: 0,
+            held: [],
+            holds: [],
+            waveTick: 0,
+            perches: [],
             debrisTiles: [],
             debrisFalling: [],
             debrisNext: 0,
@@ -6950,7 +6971,7 @@ export class Sim {
             }
             return;
         }
-        this.stepChaseIslands(chase);
+        this.stepChaseWave(chase);
         this.stepChaseDebris(chase, boss);
         this.stepChaseBoss(chase, boss);
         const portal = chase.def.portal;
@@ -7015,53 +7036,68 @@ export class Sim {
         this.showPortal(boss, def.portal, def.portal.nx, def.portal.ny, tick + CHASE_PORTAL_TICKS);
         const floor = this.floor!;
         const count = floor.sizeX * floor.sizeY;
-        chase.islandOf = new Int16Array(count).fill(-1);
-        chase.islands = def.islands.map((island, k) => {
-            const tiles = (floor.layout.groups.get(island.group) ?? []).filter(
-                (i) => floor.layout.type[i] !== TYPE_PILLAR,
-            );
-            for (const i of tiles) {
-                chase.islandOf[i] = k;
+        // The way: what the run's carve kept of its place (FloorDef.carve), by tile
+        const carved = floor.carved;
+        chase.way = new Uint8Array(count);
+        chase.junction = new Uint8Array(count);
+        const tiles: number[] = [];
+        for (const i of floor.layout.groups.get(def.place) ?? []) {
+            if (floor.layout.mask[i] && floor.layout.type[i] !== TYPE_PILLAR) {
+                chase.way[i] = carved?.tags[i] || 1;
+                chase.junction[i] = carved?.junction[i] ?? 0;
+                tiles.push(i);
             }
-            return {
-                group: island.group,
-                tiles,
-                rubble: island.rubble ?? 1,
-                from: 0,
-                stepped: -1,
-                heldUntil: -1,
-                fallTick: -1,
-            };
-        });
-        // The walk to the portal from every tile of the way, and to every island from the first
+        }
+        chase.perches = carved?.points ?? [];
+        // The walk to the portal from every tile of the way
         const portal = def.portal;
-        const way = (i: number) => chase.islandOf[i] >= 0;
+        const way = (i: number) => chase.way[i] > 0;
         chase.toPortal = this.chaseWalk(
-            chase.islands.flatMap((island) => island.tiles),
+            tiles,
             (i) => {
                 const tile = floor.tileOf(i);
                 return fm.hypot(tile.x + 0.5 - portal.x, tile.y + 0.5 - portal.y) <= 1.2;
             },
             way,
         );
-        const fromFirst = this.chaseWalk(
-            chase.islands.flatMap((island) => island.tiles),
-            (i) => chase.islandOf[i] === 0,
-            way,
+        // and from the start's back (its tiles farthest from his first perch), as a person walks
+        // it: the wave's measure
+        const arrive = this.place?.arrive ?? { x: this.player.x, y: this.player.y };
+        const first = chase.perches[0] ?? portal;
+        const start = tiles.filter((i) => {
+            const t = floor.tileOf(i);
+            return Math.max(Math.abs(t.x + 0.5 - arrive.x), Math.abs(t.y + 0.5 - arrive.y)) <= 2.5;
+        });
+        const away = (i: number) => {
+            const t = floor.tileOf(i);
+            return fm.hypot(t.x + 0.5 - first.x, t.y + 0.5 - first.y);
+        };
+        const farthest = Math.max(...start.map(away));
+        const back = start.filter((i) => away(i) >= farthest - 0.5);
+        // Along the way round (the trunk and the long ways), so the wave never comes round a
+        // short way to cut a long way off at its meeting: it chases you along the way you take;
+        // then each short way's tiles from where it leaves the trunk
+        const round = this.chaseFrom(
+            back.map((i): [number, number] => [i, 0]),
+            (i) => way(i) && chase.way[i] !== CHASE_SHORT,
         );
-        for (const island of chase.islands) {
-            island.from = Math.min(...island.tiles.map((i) => fromFirst[i]).filter((d) => d >= 0));
-        }
+        chase.from = this.chaseFrom(
+            tiles.filter((i) => round[i] >= 0).map((i): [number, number] => [i, round[i]]),
+            (i) => chase.way[i] === CHASE_SHORT,
+        );
+        chase.order = tiles
+            .filter((i) => chase.from[i] >= 0)
+            .sort((a, b) => chase.from[a] - chase.from[b]);
+        chase.waved = 0;
+        chase.held = [];
+        chase.holds = [];
         chase.stage = "run";
         chase.runTick = tick;
-        // Where they land shakes once they've found their feet
-        if (chase.islands.length > 0) {
-            chase.islands[0].stepped = tick + secondsToTicks(def.first);
-        }
+        chase.waveTick = tick + secondsToTicks(def.wave.delay);
         chase.debrisNext = tick + secondsToTicks(CHASE_DEBRIS_FIRST);
         chase.volleyNext = tick + secondsToTicks(def.volley.first);
         chase.perch = 0;
-        const perch = def.perches[0];
+        const perch = chase.perches[0];
         if (perch) {
             boss.x = boss.prevX = perch.x;
             boss.y = boss.prevY = perch.y;
@@ -7106,74 +7142,200 @@ export class Sim {
         return walk;
     }
 
-    // Seconds an island of a chase's (by index) shakes before it falls (BossChaseDef shake, its
-    // island's shakes times it), quicker on hard mode
-    chaseShake(chase: BossChase, k: number): number {
-        const def = chase.def;
-        return (this.hardBosses ? def.hardShake : def.shake) * (def.islands[k]?.shakes ?? 1);
+    // The walk (8-way, a diagonal 1.41, never across a corner that's off the way) from seeds
+    // (each a tile and its walk already, kept) to each tile it may go on, -1 where there's none
+    private chaseFrom(seeds: [number, number][], may: (i: number) => boolean): Float32Array {
+        const floor = this.floor!;
+        const sizeX = floor.sizeX;
+        const dist = new Float32Array(floor.sizeX * floor.sizeY).fill(-1);
+        const done = new Uint8Array(dist.length);
+        const seeded = new Uint8Array(dist.length);
+        // Few enough tiles for a plain frontier
+        const open: number[] = [];
+        for (const [i, d] of seeds) {
+            dist[i] = d;
+            seeded[i] = 1;
+            open.push(i);
+        }
+        const on = (i: number) => seeded[i] === 1 || may(i);
+        while (open.length > 0) {
+            let best = 0;
+            for (let k = 1; k < open.length; k++) {
+                if (dist[open[k]] < dist[open[best]]) {
+                    best = k;
+                }
+            }
+            const i = open[best];
+            open[best] = open[open.length - 1];
+            open.pop();
+            if (done[i]) {
+                continue;
+            }
+            done[i] = 1;
+            const x = i % sizeX;
+            for (let dy = -1; dy <= 1; dy++) {
+                for (let dx = -1; dx <= 1; dx++) {
+                    if ((dx === 0 && dy === 0) || x + dx < 0 || x + dx >= sizeX) {
+                        continue;
+                    }
+                    const n = i + dx + dy * sizeX;
+                    if (n < 0 || n >= dist.length || done[n] || seeded[n] || !may(n)) {
+                        continue;
+                    }
+                    if (dx !== 0 && dy !== 0 && (!on(i + dx) || !on(i + dy * sizeX))) {
+                        continue;
+                    }
+                    const d = dist[i] + (dx !== 0 && dy !== 0 ? Math.SQRT2 : 1);
+                    if (dist[n] < 0 || d < dist[n]) {
+                        dist[n] = d;
+                        open.push(n);
+                    }
+                }
+            }
+        }
+        return dist;
     }
 
-    // The islands: one a hero's on shakes from then, one the way's run past shakes in time to fall
-    // on the timer, one an anchor holds waits for it, and each goes for good as its shake's done
-    private stepChaseIslands(chase: BossChase): void {
-        const def = chase.def;
+    // The wave's front (BossChaseDef wave): how far along the way (tiles from the start's back)
+    // it's reached by a tick, quicker as it goes to its top speed; hard mode's quicker
+    chaseFront(chase: BossChase, tick: number): number {
+        const wave = chase.def.wave;
+        const t = (tick - chase.waveTick) / TICKS_PER_SECOND;
+        if (t <= 0) {
+            return t * wave.speed;
+        }
+        const speed = this.hardBosses ? wave.hard.speed : wave.speed;
+        const top = this.hardBosses ? wave.hard.top : wave.top;
+        const rising = Math.max(0, (top - speed) / wave.accel);
+        if (t <= rising) {
+            return speed * t + (wave.accel * t * t) / 2;
+        }
+        return speed * rising + (wave.accel * rising * rising) / 2 + top * (t - rising);
+    }
+
+    // The tick the wave's front reaches so far along the way (chaseFront's inverse)
+    chaseFrontTick(chase: BossChase, along: number): number {
+        const wave = chase.def.wave;
+        const speed = this.hardBosses ? wave.hard.speed : wave.speed;
+        const top = this.hardBosses ? wave.hard.top : wave.top;
+        const rising = Math.max(0, (top - speed) / wave.accel);
+        const atTop = speed * rising + (wave.accel * rising * rising) / 2;
+        let t: number;
+        if (along <= 0) {
+            t = along / speed;
+        } else if (along <= atTop) {
+            t = (-speed + Math.sqrt(speed * speed + 2 * wave.accel * along)) / wave.accel;
+        } else {
+            t = rising + (along - atTop) / top;
+        }
+        return chase.waveTick + Math.ceil(t * TICKS_PER_SECOND);
+    }
+
+    // When a tile of the way will fall, as things stand (ticks): its fall if it's going, or the
+    // wave's, or a shake after the hold it's in lets go; never if it's off the way
+    chaseFalls(chase: BossChase, i: number): number {
+        const floor = this.floor!;
+        if (chase.way[i] === 0) {
+            return -1;
+        }
+        if (floor.dropWarnAt[i] !== -1) {
+            return floor.dropAt[i];
+        }
+        const wave = this.chaseFrontTick(chase, chase.from[i]);
+        const tile = floor.tileOf(i);
+        let until = -1;
+        for (const hold of chase.holds) {
+            if (fm.hypot(tile.x + 0.5 - hold.x, tile.y + 0.5 - hold.y) <= hold.radius) {
+                until = Math.max(until, hold.until);
+            }
+        }
+        const shake = secondsToTicks(chase.def.wave.shake);
+        return until >= 0 ? Math.max(wave, until + shake) : wave;
+    }
+
+    // Whether an anchor's holding a tile of the way against the wave now
+    private chaseHeld(chase: BossChase, i: number): boolean {
+        const tile = this.floor!.tileOf(i);
+        return chase.holds.some(
+            (hold) =>
+                hold.until > this.tick &&
+                fm.hypot(tile.x + 0.5 - hold.x, tile.y + 0.5 - hold.y) <= hold.radius,
+        );
+    }
+
+    // The wave: each tile of the way the front's about to reach shakes from now and falls as it
+    // gets there, for good, nearest the start first; one an anchor holds waits for it to let go,
+    // then shakes its full time
+    private stepChaseWave(chase: BossChase): void {
         const floor = this.floor!;
         const tick = this.tick;
-        for (const hero of this.heroes) {
-            if (!this.isUp(hero)) {
-                continue;
+        const shake = secondsToTicks(chase.def.wave.shake);
+        chase.holds = chase.holds.filter((hold) => hold.until > tick);
+        const doom = (i: number, at: number) => {
+            if (floor.isGone(i, tick) || floor.dropWarnAt[i] !== -1) {
+                return;
             }
-            const i = floor.index(Math.floor(hero.player.x), Math.floor(hero.player.y));
-            const k = i >= 0 ? chase.islandOf[i] : -1;
-            if (k >= 0 && chase.islands[k].stepped < 0) {
-                chase.islands[k].stepped = tick;
-                this.chaseIslands++;
+            floor.doom([i], tick, Math.max(tick + 1, at), true);
+        };
+        if (chase.held.length > 0) {
+            const still: number[] = [];
+            for (const i of chase.held) {
+                if (this.chaseHeld(chase, i)) {
+                    still.push(i);
+                } else {
+                    doom(i, tick + shake);
+                }
             }
+            chase.held = still;
         }
-        const grace = chase.runTick + secondsToTicks(def.behind.grace);
-        for (const [k, island] of chase.islands.entries()) {
-            if (island.fallTick >= 0) {
-                continue;
+        const reach = this.chaseFront(chase, tick + shake);
+        while (chase.waved < chase.order.length) {
+            const i = chase.order[chase.waved];
+            if (chase.from[i] > reach) {
+                break;
             }
-            const shake = secondsToTicks(this.chaseShake(chase, k));
-            const timer = grace + secondsToTicks(island.from / def.behind.pace) - shake;
-            const trigger = Math.min(island.stepped >= 0 ? island.stepped : Infinity, timer);
-            if (tick < trigger || tick < island.heldUntil) {
-                continue;
+            chase.waved++;
+            if (this.chaseHeld(chase, i)) {
+                chase.held.push(i);
+            } else {
+                doom(i, this.chaseFrontTick(chase, chase.from[i]));
             }
-            island.fallTick = Math.max(trigger, tick) + shake;
-            const going = island.tiles.filter((i) => !floor.lost[i]);
-            floor.doom(going, tick, island.fallTick, true);
         }
     }
 
-    // An anchor thrown during a chase (BossChaseDef hold): the island it's on is held so long, its
-    // shaking stopped, then it shakes again
+    // An anchor thrown during a chase (BossChaseDef hold): the way round it held so long against
+    // the wave (shaking stopped, cracked), then it shakes again its full time
     private chaseAnchor(anchor: Anchor): void {
         const chase = this.chase;
         const floor = this.floor;
         if (chase?.stage !== "run" || !floor) {
             return;
         }
-        const i = floor.index(Math.floor(anchor.x), Math.floor(anchor.y));
-        const k = i >= 0 ? chase.islandOf[i] : -1;
-        if (k < 0) {
-            return;
-        }
-        const island = chase.islands[k];
         const tick = this.tick;
-        if (island.fallTick >= 0 && island.fallTick <= tick) {
-            return;
+        const def = chase.def;
+        const hold = {
+            x: anchor.x,
+            y: anchor.y,
+            radius: def.holdRadius,
+            until: tick + secondsToTicks(def.hold),
+        };
+        chase.holds.push(hold);
+        // What's shaking already in its reach, but debris's tiles, stops
+        const taken = new Set(chase.debrisTiles);
+        const spared: number[] = [];
+        for (const i of chase.order.slice(0, chase.waved)) {
+            const t = floor.tileOf(i);
+            if (
+                fm.hypot(t.x + 0.5 - hold.x, t.y + 0.5 - hold.y) <= hold.radius &&
+                floor.dropWarnAt[i] !== -1 &&
+                floor.dropAt[i] > tick &&
+                !taken.has(i)
+            ) {
+                spared.push(i);
+            }
         }
-        island.heldUntil = tick + secondsToTicks(chase.def.hold);
-        if (island.fallTick > tick) {
-            const taken = new Set(chase.debrisTiles);
-            floor.spare(
-                island.tiles.filter((t) => !taken.has(t)),
-                tick,
-            );
-            island.fallTick = -1;
-        }
+        floor.spare(spared, tick);
+        chase.held.push(...spared);
         this.chaseAnchors++;
     }
 
@@ -7209,8 +7371,8 @@ export class Sim {
         const hero = up[this.rng.int(up.length)];
         const player = hero.player;
         const at = floor.index(Math.floor(player.x), Math.floor(player.y));
-        const k = at >= 0 ? chase.islandOf[at] : -1;
-        const rubble = k >= 0 ? Math.max(1, chase.islands[k].rubble) : 1;
+        // More of it on a short way (BossChaseDef debris shortRubble)
+        const rubble = at >= 0 && chase.way[at] === CHASE_SHORT ? debris.shortRubble : 1;
         chase.debrisNext = tick + secondsToTicks(debris.every / rubble);
         let room = debris.most - chase.debrisFalling.length;
         if (room <= 0 || at < 0 || chase.toPortal[at] < 0) {
@@ -7227,12 +7389,12 @@ export class Sim {
         const here = chase.toPortal[at];
         const portal = def.portal;
         const candidates: number[] = [];
-        for (const island of chase.islands) {
-            // Never where the hero stands already, nor where nothing's to fall
-            if (island.rubble <= 0 || island === chase.islands[k]) {
-                continue;
-            }
-            for (const i of island.tiles) {
+        {
+            // Never on a fork, a bend or a meeting (the way turns across it)
+            for (const i of chase.order) {
+                if (chase.junction[i]) {
+                    continue;
+                }
                 const d = here - chase.toPortal[i];
                 if (chase.toPortal[i] < 0 || d < debris.ahead[0] || d > debris.ahead[1]) {
                     continue;
@@ -7341,30 +7503,35 @@ export class Sim {
         }
         // (but where they stand: they're leaving it)
         blocked.delete(start);
-        const seen = new Uint8Array(floor.sizeX * floor.sizeY);
+        // and each tile there as it's reached at a walk (CHASE_WAY_PACE, 4-way: a little long),
+        // a reaction's spare: never back into the wave (a short way's neck cut ahead, and the way
+        // on round by its long way, behind you, already going)
+        const steps = new Int16Array(floor.sizeX * floor.sizeY).fill(-1);
         const queue = [start];
-        seen[start] = 1;
+        steps[start] = 0;
         for (let head = 0; head < queue.length; head++) {
             const i = queue[head];
             if (chase.toPortal[i] === 0) {
                 return true;
             }
             const x = i % floor.sizeX;
+            const reached = tick + secondsToTicks((steps[i] + 1) / CHASE_WAY_PACE + COLLAPSE_REACT);
             for (const n of [i - 1, i + 1, i - floor.sizeX, i + floor.sizeX]) {
                 if (
                     n < 0 ||
-                    n >= seen.length ||
-                    seen[n] ||
-                    chase.islandOf[n] < 0 ||
+                    n >= steps.length ||
+                    steps[n] >= 0 ||
+                    chase.way[n] === 0 ||
                     blocked.has(n) ||
                     (n === i - 1 && x === 0) ||
                     (n === i + 1 && x === floor.sizeX - 1) ||
                     floor.isGone(n, tick) ||
-                    (floor.dropWarnAt[n] !== -1 && floor.dropAt[n] <= soon)
+                    (floor.dropWarnAt[n] !== -1 && floor.dropAt[n] <= soon) ||
+                    this.chaseFalls(chase, n) <= reached
                 ) {
                     continue;
                 }
-                seen[n] = 1;
+                steps[n] = steps[i] + 1;
                 queue.push(n);
             }
         }
@@ -7422,7 +7589,7 @@ export class Sim {
             x: boss.x,
             y: boss.y,
         });
-        const next = def.perches[chase.perch + 1];
+        const next = chase.perches[chase.perch + 1];
         const until = next ? tick + secondsToTicks(def.teleport.seconds) : tick + CHASE_UNSEEN;
         boss.dropIn = { startTick: until, endTick: until + 1, height: 0 };
         if (!next) {
@@ -7454,6 +7621,14 @@ export class Sim {
     private chaseOut(chase: BossChase): void {
         const def = chase.def;
         const ticks = secondsToTicks(CHASE_FLASH_SECONDS);
+        // How far ahead of the wave they were, where they are
+        const floor = this.floor;
+        const at = floor ? floor.index(Math.floor(this.player.x), Math.floor(this.player.y)) : -1;
+        if (at >= 0 && chase.from[at] >= 0) {
+            this.chaseLeads.push(
+                (this.chaseFrontTick(chase, chase.from[at]) - this.tick) / TICKS_PER_SECOND,
+            );
+        }
         chase.stage = "out";
         chase.outTick = this.tick;
         chase.doneTick = this.tick + ticks;

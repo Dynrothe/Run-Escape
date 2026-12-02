@@ -3732,9 +3732,15 @@ export class GameView {
                     : windup.targets.map((spot) =>
                           squareCorners(spot.x, spot.y, (square! / 2) * t),
                       );
+                // (the Blade's void shows the strip itself: only a faint edge, BossAttackDef.voids)
+                const faint = windup.attack.voids !== undefined;
                 for (let i = 0; i < shapes.length; i++) {
-                    this.drawFilling(overlay, t, (whole) =>
-                        this.fight.traceGround(overlay, sim, whole ? shapes[i] : filled[i]),
+                    this.drawFilling(
+                        overlay,
+                        t,
+                        (whole) =>
+                            this.fight.traceGround(overlay, sim, whole ? shapes[i] : filled[i]),
+                        faint,
                     );
                 }
             } else if (kind === "swing" || kind === "blast") {
@@ -3765,9 +3771,22 @@ export class GameView {
 
     // A swing's mark: all it'll hit outlined in red, filling in as it comes (t, 0 to 1). trace
     // traces the whole shape, or with whole false, the part filled so far.
-    private drawFilling(overlay: Overlay, t: number, trace: (whole: boolean) => void): void {
+    private drawFilling(
+        overlay: Overlay,
+        t: number,
+        trace: (whole: boolean) => void,
+        faint = false,
+    ): void {
         const ctx = overlay.ctx;
         trace(true);
+        if (faint) {
+            ctx.fillStyle = `rgba(60, 10, 90, ${0.08 + 0.08 * t})`;
+            ctx.fill();
+            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = `rgba(200, 130, 255, ${0.35 + 0.35 * t})`;
+            ctx.stroke();
+            return;
+        }
         ctx.fillStyle = `rgba(200, 20, 20, ${0.1 + 0.12 * t})`;
         ctx.fill();
         ctx.lineWidth = 2;

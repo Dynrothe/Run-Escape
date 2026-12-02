@@ -1050,6 +1050,8 @@ export class GameAssets {
                 quarters?.hurtLocId,
                 attack.ground?.locId,
                 attack.debris?.locId,
+                // The void laid over what it'll hit (BossAttackDef.voids)
+                attack.voids?.locId,
             ]) {
                 if (locId !== undefined) {
                     requests.push({ kind: "loc", key: "loc:" + locId, locId, animated: true });
@@ -1207,6 +1209,17 @@ export class GameAssets {
                 ...(map.floor?.drift?.locs ?? []),
             ]) {
                 requests.push({ kind: "loc", key: getFloorPieceKey(locId), locId });
+            }
+            // The void up through its tiles as they're warned (FloorDef.voids), as a ground
+            // attack's loc is
+            const voids = map.floor?.voids;
+            if (voids) {
+                requests.push({
+                    kind: "loc",
+                    key: "loc:" + voids.locId,
+                    locId: voids.locId,
+                    animated: true,
+                });
             }
             // What stands on it and goes with it (FloorDef.riders)
             const riderLocs = new Map<string, LocBakeRequest>();

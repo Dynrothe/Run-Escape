@@ -159,21 +159,23 @@ export type BossChase = {
     runTick: number;
     outTick: number;
     doneTick: number;
-    // Each island (def.islands'): its tiles (floor indices), its way's distance from the first
-    // (tiles, its nearest), when a hero first stood on it (-1 not yet), when an anchor's holding
-    // it till, and when it falls (-1: not going yet)
-    islands: {
-        group: string;
-        tiles: number[];
-        rubble: number;
-        from: number;
-        stepped: number;
-        heldUntil: number;
-        fallTick: number;
-    }[];
-    // By floor tile: its island (-1 none), and the walk from it to the portal (tiles, -1 none)
-    islandOf: Int16Array;
+    // By floor tile: its way (the carve's tag, RIFT_TAGS: 0 off it), whether it's a fork, a bend
+    // or a meeting, the walk from the start's back (the wave's measure, tiles, -1 none) and to
+    // the portal (tiles, 4-way, -1 none)
+    way: Uint8Array;
+    junction: Uint8Array;
+    from: Float32Array;
     toPortal: Int16Array;
+    // The way's tiles nearest the start's back first, how many the wave's reached, those it's
+    // reached that an anchor holds (to go when it lets go), the anchors' holds, and when the
+    // wave's front set off
+    order: number[];
+    waved: number;
+    held: number[];
+    holds: { x: number; y: number; radius: number; until: number }[];
+    waveTick: number;
+    // Where it stands ahead of them, in turn (the carve's points)
+    perches: { x: number; y: number }[];
     // The tiles debris has taken (kept from an anchor's hold), and is falling onto (landing
     // then); when the next lot's due
     debrisTiles: number[];

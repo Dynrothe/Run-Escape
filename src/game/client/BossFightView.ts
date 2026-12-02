@@ -2,7 +2,7 @@ import { ActorAnim, ActorModel, ActorRenderer } from "../../mapviewer/webgl/acto
 import { getEnemy } from "../content/enemies";
 import { getBossPrayerStyles, isPrayerIgnored } from "../content/raidBosses";
 import { ZEBAK } from "../content/tombs";
-import { ArenaStatue, BossAttackDef, EnemyDef } from "../content/types";
+import { ArenaStatue, BossAttackDef, EnemyDef, VoidPoolsDef } from "../content/types";
 import {
     FREEZE_SPOTANIM,
     METEOR_FIT,
@@ -84,6 +84,58 @@ const FADE_TICKS = 40;
 // Warnings on the ground (her marks, lanes, cones and aim) are drawn nearly see
 // through, so what's under them shows and they're there to be read, not stared at
 const WARNING_ALPHA = 0.1;
+// Seconds a swing's void stays, shrinking away, after it lands (BossAttackDef.voids)
+const VOID_LINGER = 0.45;
+
+// Where a swing's void pools go (BossAttackDef.voids): across its wedge in rings out from the
+// boss, or along its strip in rows, every so many tiles, each turned its own way
+export function windupVoidSpots(
+    x: number,
+    y: number,
+    windup: Pick<BossWindup, "attack" | "dirX" | "dirY">,
+): { x: number; y: number; yaw: number }[] {
+    const attack = windup.attack;
+    const voids = attack.voids!;
+    const spots: { x: number; y: number; yaw: number }[] = [];
+    const base = Math.atan2(windup.dirY, windup.dirX);
+    const yaw = (k: number) => (k * 733) % 2048;
+    if (attack.cone !== undefined) {
+        const reach = attack.radius ?? 2;
+        for (let r = voids.every * 0.75; r <= reach - voids.fit * 0.35; r += voids.every) {
+            const across = attack.cone * r;
+            const count = Math.max(1, Math.round(across / voids.every));
+            for (let k = 0; k < count; k++) {
+                const angle = base - attack.cone / 2 + (attack.cone * (k + 0.5)) / count;
+                spots.push({
+                    x: x + Math.cos(angle) * r,
+                    y: y + Math.sin(angle) * r,
+                    yaw: yaw(spots.length + 1),
+                });
+            }
+        }
+        return spots;
+    }
+    const line = attack.line;
+    if (line) {
+        const rows = Math.max(1, Math.round(line.width / voids.every));
+        const nx = -windup.dirY;
+        const ny = windup.dirX;
+        // (evenly from end to end)
+        const count = Math.max(1, Math.round(line.length / voids.every));
+        for (let n = 0; n < count; n++) {
+            const d = (line.length * (n + 0.5)) / count;
+            for (let k = 0; k < rows; k++) {
+                const side = (k + 0.5 - rows / 2) * (line.width / rows);
+                spots.push({
+                    x: x + windup.dirX * d + nx * side,
+                    y: y + windup.dirY * d + ny * side,
+                    yaw: yaw(spots.length + 1),
+                });
+            }
+        }
+    }
+    return spots;
+}
 // The curse's pink pulses this many times a second, quicker on its last
 // attack, and flashes this long from this alpha as it lifts
 const CURSE_PULSE = 3;
@@ -248,6 +300,22 @@ export class BossFightView {
     };
     // What each statue the fight draws is playing (Sim's statueSeq), and since
     // which tick, by loc and tile
+    // The void laid over each swing as it winds up, by its windup, kept a moment after it lands
+    private readonly voidLays = new Map<
+        object,
+        {
+            spots: { x: number; y: number; yaw: number }[];
+            voids: VoidPoolsDef;
+            startTick: number;
+            landTick: number;
+            x: number;
+            y: number;
+        }
+    >();
+    // The floor's tiles a pool of its void goes on as they're warned (FloorDef.voids), once a
+    // floor's layout
+    private voidTiles: number[] = [];
+    private voidTilesFor: object | undefined;
     private statueSeqs = new Map<string, { seq: number; tick: number }>();
 
     constructor(private readonly assets: GameAssets) {}
@@ -304,8 +372,133 @@ export class BossFightView {
         }
         this.drawAnchors(actors, sim, alpha);
         this.drawPortals(actors, sim, alpha);
+        this.drawWindupVoids(actors, sim, alpha);
+        this.drawFloorVoids(actors, sim);
         if (sim.artefacts.length > 0) {
             this.drawArtefacts(actors, sim, alpha);
+        }
+    }
+
+    // The void over a swing's wedge or strip as it winds up (BossAttackDef.voids): its pools laid
+    // across what it'll hit, growing in as it comes, and shrinking away for a moment once it's
+    // landed (VOID_LINGER), so what's drawn is what's hit
+    private drawWindupVoids(actors: ActorRenderer, sim: Sim, alpha: number): void {
+        const now = sim.tick + alpha;
+        const live = new Set<object>();
+        for (const enemy of sim.enemies) {
+            const windup = enemy.bossState?.windup;
+            const voids = windup?.attack.voids;
+            if (!windup || !voids || enemy.dead) {
+                continue;
+            }
+            live.add(windup);
+            let laid = this.voidLays.get(windup);
+            if (!laid) {
+                laid = {
+                    spots: windupVoidSpots(0, 0, windup),
+                    voids,
+                    startTick: windup.startTick,
+                    landTick: windup.landTick,
+                    x: enemy.x,
+                    y: enemy.y,
+                };
+                this.voidLays.set(windup, laid);
+            }
+            // (from where he is: it's his swing's, wherever he's got to)
+            laid.x = enemy.x;
+            laid.y = enemy.y;
+        }
+        for (const [windup, laid] of this.voidLays) {
+            if (!live.has(windup) && now > laid.landTick + VOID_LINGER * TICKS_PER_SECOND) {
+                this.voidLays.delete(windup);
+                continue;
+            }
+            const model = this.assets.get("loc:" + laid.voids.locId);
+            if (!model) {
+                continue;
+            }
+            const anim = model.anims[0];
+            const t = clamp01((now - laid.startTick) / Math.max(1, laid.landTick - laid.startTick));
+            const after = Math.max(0, now - laid.landTick) / (VOID_LINGER * TICKS_PER_SECOND);
+            // From half its size to all of it as it comes; then away
+            const grow = after > 0 ? Math.max(0, 1 - after) : 0.5 + 0.5 * t;
+            if (grow <= 0) {
+                continue;
+            }
+            const scale = (laid.voids.fit * grow * 128) / Math.max(1, model.radius);
+            const options = { scale, alpha: Math.min(1, 0.55 + 0.45 * t) };
+            const frame = anim.getFrame(Math.floor(now - laid.startTick));
+            for (const spot of laid.spots) {
+                const x = laid.x + spot.x;
+                const y = laid.y + spot.y;
+                actors.draw(model, anim, frame, x, this.ground(sim, x, y), y, spot.yaw, options);
+            }
+        }
+    }
+
+    // The void up through the floor's tiles as they're warned to go (FloorDef.voids): a pool on
+    // every so many of them in its groups, the nearest the hero few
+    private drawFloorVoids(actors: ActorRenderer, sim: Sim): void {
+        const floor = sim.floor;
+        const voids = floor?.def.voids;
+        if (!floor || !voids) {
+            return;
+        }
+        const model = this.assets.get("loc:" + voids.locId);
+        if (!model) {
+            return;
+        }
+        const tick = sim.tick;
+        const layout = floor.layout;
+        if (this.voidTilesFor !== layout) {
+            const tiles: number[] = [];
+            for (const group of voids.groups) {
+                for (const i of layout.groups.get(group) ?? []) {
+                    const { x, y } = floor.tileOf(i);
+                    if (x % voids.every === 0 && y % voids.every === 0) {
+                        tiles.push(i);
+                    }
+                }
+            }
+            this.voidTiles = tiles;
+            this.voidTilesFor = layout;
+        }
+        const player = sim.player;
+        const warned: { i: number; d: number }[] = [];
+        for (const i of this.voidTiles) {
+            const warn = floor.dropWarnAt[i];
+            if (warn === -1 || tick < warn || floor.isGone(i, tick)) {
+                continue;
+            }
+            const { x, y } = floor.tileOf(i);
+            warned.push({ i, d: Math.hypot(x + 0.5 - player.x, y + 0.5 - player.y) });
+        }
+        if (warned.length === 0) {
+            return;
+        }
+        warned.sort((a, b) => a.d - b.d);
+        const anim = model.anims[0];
+        const options = { scale: 1, alpha: 1 };
+        for (const { i } of warned.slice(0, voids.most ?? 12)) {
+            const warn = floor.dropWarnAt[i];
+            const t = clamp01((tick - warn) / Math.max(1, floor.dropAt[i] - warn));
+            const { x, y } = floor.tileOf(i);
+            // Off its tile's middle and a size of its own, so they're not seen to be in rows
+            const h = Math.imul(i, 2654435761) >>> 0;
+            const cx = x + 0.5 + ((h & 255) / 255 - 0.5) * 0.9;
+            const cy = y + 0.5 + (((h >>> 8) & 255) / 255 - 0.5) * 0.9;
+            const size = 0.85 + (((h >>> 16) & 255) / 255) * 0.3;
+            options.scale = (voids.fit * size * (0.4 + 0.6 * t) * 128) / Math.max(1, model.radius);
+            actors.draw(
+                model,
+                anim,
+                anim.getFrame(tick - warn),
+                cx,
+                this.ground(sim, cx, cy),
+                cy,
+                ((i * 389) % 2048) | 0,
+                options,
+            );
         }
     }
 
@@ -1917,6 +2110,16 @@ export class BossFightView {
             }
             this.traceGround(overlay, sim, points);
         };
+        // The Blade's void shows the wedge itself (BossAttackDef.voids): only a faint edge
+        if (attack.voids) {
+            wedge(radius);
+            ctx.fillStyle = `rgba(60, 10, 90, ${0.08 + 0.08 * t})`;
+            ctx.fill();
+            ctx.lineWidth = Math.max(1.5, 2 * scale);
+            ctx.strokeStyle = `rgba(200, 130, 255, ${0.35 + 0.35 * t})`;
+            ctx.stroke();
+            return;
+        }
         wedge(radius);
         ctx.fillStyle = `rgba(200, 20, 20, ${Math.min(1, (0.14 + 0.14 * t) * solid)})`;
         ctx.fill();

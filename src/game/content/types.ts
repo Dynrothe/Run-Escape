@@ -1067,6 +1067,11 @@ export type BossAttackDef = {
     cone?: number;
     coneAlpha?: number;
     underRadius?: number;
+    // The void over what it'll hit (a swing's wedge or strip, as it winds up), in place of most of
+    // its red: a loc laid every so many tiles across it, each fitted to fit tiles' radius, growing
+    // in as it comes and gone a moment after it lands; the red's then a faint outline only
+    // (BossFightView.drawWindupVoids: Ocellus's Blade, the real fight's void pools)
+    voids?: VoidPoolsDef;
     // Projectiles: tiles per second, how many (fanned out by spread radians),
     // and how fast they turn towards the player (radians per second).
     // Blasts: how many land (the first on the player, the rest scattered up
@@ -1959,23 +1964,23 @@ export type BossCollapseDef = {
 // rift's look, BossAttackDef.rift: a Portal only shown) and steps through (exit: so many seconds;
 // its seq and spotAnim at), and the heroes are taken after it into place (ArenaFeatures.places, by
 // id) in a flash. There it's timed, not fought: nothing hurts the boss, and its bar reads status, held.
-// The place's floor is islands (FloorDef groups, crossed in the order laid), each shaking as a
-// hero steps on it and falling shake seconds later (hardShake on hard mode, times the island's
-// shakes: a bigger one longer; the first, where they
-// land, first seconds in), and falling behind them anyway once the way's run on past it (behind:
-// grace seconds, then pace tiles a second along the shortest way from the first island). Debris
-// falls ahead of them (debris: its attack, a ground mark of its boss's, by name, its shadow
-// growing over the attack's windup; most at once, a new lot every so often, sooner on an island
-// with rubble more, none on one with rubble 0, nor the hero's own; each ahead tiles nearer the
-// portal than the hero, a tile they can get round:
-// never one that'd cut them off from the portal), and the tile it lands on falls fall seconds
-// later, for good. The boss stands at perches ahead of them in turn, going on to the next (its
-// teleport: out, unseen, in) once a hero's within leave tiles of it, and now and then throws
-// volley (its attack, by name) back at them from there, every seconds, within range. An anchor
-// (FightAbilityDef.anchor) thrown on an island holds it hold seconds, then it shakes again. A
-// hero on floor as it falls is lost to the void: the run's lost to cause once none is left (Sim
-// endCause). A hero within reach of portal (its rift's look again, facing nx, ny) takes everyone
-// on: a flash, and the phase begins (its threshold) in its own place.
+// The place's floor is the way its carve laid this run (FloorDef.carve: its tags the ways, its
+// points the perches). Behind them a wave takes it tile by tile (wave: from the start's back, delay
+// seconds in, its front at speed tiles a second along the way as it's walked, quicker by accel
+// each second up to top; hard mode's own; each tile shaking shake seconds before the front gets
+// there, then gone for good). Debris falls ahead of them (debris: its attack, a ground mark of its
+// boss's, by name, its shadow growing over the attack's windup; most at once, a new lot every so
+// often, shortRubble times as often on a short way, never on a fork, a bend or a meeting; each
+// ahead tiles nearer the portal than the hero, a tile they can get round: never one that'd cut
+// them off from the portal), and the tile it lands on falls fall seconds later, for good. The
+// boss stands at its perches ahead of them in turn, going on to the next (its teleport: out,
+// unseen, in) once a hero's within leave tiles of it, and now and then throws volley (its attack,
+// by name) back at them from there, every seconds, within range. An anchor (FightAbilityDef.anchor)
+// thrown in it holds the way within holdRadius of it against the wave hold seconds (what's
+// shaking there stops), then that shakes again its full time. A hero on floor as it falls is lost
+// to the void: the run's lost to cause once none is left (Sim endCause). A hero within reach of
+// portal (its rift's look again, facing nx, ny) takes everyone on: a flash, and the phase begins
+// (its threshold) in its own place.
 // A phase's way in (BossPhasesDef phases' arrival: Ocellus's in the Vault, after the chase): as the
 // last phase ends (or its chase), the fight's in the phase's place (place) and the phase begun, its
 // bar and its music (from the crash), but its threshold waits. First a cut-scene, seconds long:
@@ -2060,22 +2065,25 @@ export type BossChaseDef = {
         spotAnim: number;
         flash?: string;
     };
-    islands: { group: string; rubble?: number; shakes?: number }[];
-    shake: number;
-    hardShake: number;
-    first: number;
-    behind: { grace: number; pace: number };
+    wave: {
+        delay: number;
+        speed: number;
+        accel: number;
+        top: number;
+        shake: number;
+        hard: { speed: number; top: number };
+    };
     debris: {
         attack: string;
         every: number;
         most: number;
         ahead: [number, number];
         fall: number;
+        shortRubble: number;
         // Falling into its shadow: played so its spotTicks end as it lands
         spotAnim?: number;
         spotTicks?: number;
     };
-    perches: { x: number; y: number }[];
     leave: number;
     teleport: {
         outSeq: number;
@@ -2087,6 +2095,7 @@ export type BossChaseDef = {
     };
     volley: { attack: string; every: number; first: number; range: [number, number] };
     hold: number;
+    holdRadius: number;
     portal: { x: number; y: number; nx: number; ny: number; reach: number; flash: string };
     cause: string;
 };
@@ -4176,6 +4185,19 @@ export type CinematicShotDef =
 // those and nothing else. To make it your own (scaperune/CLAUDE.md, "Floors that fight back"):
 // shape or ascii for which tiles there are, skins for what they look like, tiles for which skin,
 // type and slab size goes where.
+// The void laid over something (BossAttackDef.voids, FloorDef.voids): a loc every tiles apart,
+// fitted so its model reaches fit tiles from its middle (the void pool's black is about half
+// that across each way), no more than most of them (the nearest the hero)
+export type VoidPoolsDef = { locId: number; every: number; fit: number; most?: number };
+
+// What a floor's carve keeps (FloorDef.carve): its tiles (world), each's skin and tag (a number
+// of the fight's: the Rift's ways), and points the fight reads (the Rift's perches, world)
+export type FloorCarving = {
+    tiles: { x: number; y: number; skin?: number; tag?: number; junction?: boolean }[];
+    points: { x: number; y: number }[];
+};
+export type FloorCarveDef = { group: string; lay: (random: () => number) => FloorCarving };
+
 export type FloorDef = {
     // World tiles, both ends in: the box the floor's in. Its tiles are counted from its south-west
     // corner (floor tiles) by everything below.
@@ -4304,6 +4326,14 @@ export type FloorDef = {
     // Scenery that stands on the floor and goes with it (FloorRiderDef, client/FloorView.ts): the
     // Archive's and the Rift's braziers. Drawn only
     riders?: FloorRiderDef[];
+    // The void coming up through its tiles as they're warned to go, in these groups (a place's):
+    // a loc on every so many tiles of what's warned, the nearest few (BossFightView, Ocellus's
+    // Vault and Rift)
+    voids?: VoidPoolsDef & { groups: string[] };
+    // A group of its tiles laid afresh for each run (Ocellus's Rift): what lay keeps of it, from
+    // the run's own random numbers (the same seed, the same tiles); the rest are taken out as the
+    // run begins, never floor (ArenaFloor.carve)
+    carve?: FloorCarveDef;
     // The light under the floor, in its cracks as tiles tremble and far below (0xRRGGBB)
     glow?: number;
     // How a pattern shows every tile it'll hit from the moment it starts, unless it says

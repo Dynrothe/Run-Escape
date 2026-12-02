@@ -2332,7 +2332,10 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
                             } ` + `(${sim.artefactsLost} lost)`
                           : "") +
                       (sim.chases > 0
-                          ? `, chase ${sim.chasesDone}/${sim.chases} (${sim.chaseIslands} islands, ` +
+                          ? `, chase ${sim.chasesDone}/${sim.chases} (` +
+                            (sim.chaseLeads.length > 0
+                                ? `${sim.chaseLeads[0].toFixed(1)} s ahead of the wave, `
+                                : "") +
                             `${sim.chaseAnchors} anchored)`
                           : "") +
                       (sim.arrivals > 0

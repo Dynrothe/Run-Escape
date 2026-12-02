@@ -1,4 +1,10 @@
-import type { FloorActionDef, FloorBeatDef, FloorDef, FloorPatternDef } from "../content/types";
+import type {
+    FloorActionDef,
+    FloorBeatDef,
+    FloorCarving,
+    FloorDef,
+    FloorPatternDef,
+} from "../content/types";
 import type { Rng } from "./Rng";
 import {
     EFFECT_NONE,
@@ -224,6 +230,53 @@ export class ArenaFloor {
                 }
             }
         }
+    }
+
+    // What a carve kept (FloorDef.carve): its tiles' tags (0 for one it didn't touch) and its
+    // points; undefined for a floor without one
+    carved?: { tags: Uint8Array; junction: Uint8Array; points: { x: number; y: number }[] };
+
+    // A carve's tiles (FloorDef.carve) kept, each with its skin, and the rest of its group taken
+    // out as never floor (off the grid and every group), before anything's drawn or walked
+    carve(carving: FloorCarving): void {
+        const group = this.def.carve!.group;
+        const { layout } = this;
+        const count = this.sizeX * this.sizeY;
+        const tags = new Uint8Array(count);
+        const junction = new Uint8Array(count);
+        const kept = new Uint8Array(count);
+        for (const tile of carving.tiles) {
+            const i = this.index(tile.x, tile.y);
+            if (i < 0 || !layout.mask[i]) {
+                continue;
+            }
+            kept[i] = 1;
+            tags[i] = tile.tag ?? 0;
+            junction[i] = tile.junction ? 1 : 0;
+            if (tile.skin !== undefined) {
+                layout.skin[i] = tile.skin;
+            }
+        }
+        const out = new Set<number>();
+        for (const i of layout.groups.get(group) ?? []) {
+            if (!kept[i]) {
+                out.add(i);
+                layout.mask[i] = 0;
+                this.grid.dropTile(
+                    this.x0 + (i % this.sizeX),
+                    this.y0 + Math.floor(i / this.sizeX),
+                );
+            }
+        }
+        for (const [name, tiles] of layout.groups) {
+            if (tiles.some((i) => out.has(i))) {
+                layout.groups.set(
+                    name,
+                    tiles.filter((i) => !out.has(i)),
+                );
+            }
+        }
+        this.carved = { tags, junction, points: carving.points };
     }
 
     // The floor's holes, gone from the grid: walked round from now

@@ -10,7 +10,9 @@ import {
     ARCHIVE_BRAZIER_FLAME,
     ARCHIVE_RIDERS,
     ARCHIVE_ROOM_CHARS,
+    RIFT_CHAR,
 } from "../scaperune/maps/ocellusArchive";
+import { layRift } from "../scaperune/maps/ocellusRift";
 import { FLOOR_SKINS } from "./floorSkins";
 import {
     ANCHOR_ICON,
@@ -42,6 +44,7 @@ import type {
     EnemyDef,
     FightAbilityDef,
     FloorActionDef,
+    FloorCarveDef,
     FloorDef,
     FloorPieceDef,
     FloorPieceLocDef,
@@ -77,6 +80,12 @@ const worldMiddle = (tile: { x: number; y: number }) => {
 // moves to the Vault (the Heart's arena) as phase 3 begins (docs/design/ocellus.md, 16)
 const ROOM = ARCHIVE_HEART.archive;
 export const ARCHIVE_HEART_SPAWN = worldMiddle(ROOM.start);
+// The Blade's void (H6, Dynny: "use the void effect from Ocellus's final phase"): the real fight's
+// void pool (TFA_OCELLUS_VOID_DEGEN_BOMB, "Void", 180 triangles, a black hole in the floor rimmed
+// in his purple), laid over what each of his Blade's swings will hit as it winds up, and up
+// through the Vault's floor (and the Rift's) wherever it's about to go (FloorDef.voids)
+const VOID_POOL = COLLAPSE_IDS.voidPool;
+
 // The Vault's Heart, and the Archive's centre (where the Guardian is)
 export const ARCHIVE_HEART_MIDDLE = worldMiddle(ARCHIVE_HEART.middle);
 export const ARCHIVE_ROOM_MIDDLE = worldMiddle(ROOM.middle);
@@ -115,7 +124,8 @@ export const OCELLUS_PLACES: ArenaPlaceDef[] = [
                 ) + 1,
         },
         arrive: worldMiddle(ARCHIVE_HEART.rift.start),
-        boss: worldMiddle(ARCHIVE_HEART.rift.perches[0]),
+        // (at his first perch as the chase begins: the run's own, OCELLUS_RIFT_CARVE)
+        boss: worldMiddle(ARCHIVE_HEART.rift.end),
         group: "rift",
     },
     {
@@ -382,20 +392,37 @@ const ARCHIVE_ROOM_TILES: FloorTileRuleDef[] = [
             }),
         ),
     ]),
-    // The Rift's islands, each its own group: the Archive's stone, lighter and darker by turns, a
-    // short way's the rose's purple (the void showing through: more debris falls on it), and the
-    // necks between them the gap's rocks, a rock a tile (no tile under: over the void)
-    ...ARCHIVE_HEART.rift.islands.flatMap((island): FloorTileRuleDef[] => [
-        {
-            where: chars(island.char),
-            skin: island.way === "short" ? SKIN.rose : island.index % 2 ? SKIN.dark : SKIN.tile,
-            group: `rift_${island.index}`,
-        },
-        ...island.necks.map(
-            (neck): FloorTileRuleDef => ({ where: floorRect(neck), skin: SKIN.stone }),
-        ),
-    ]),
+    // The Rift: the whole of its box the map's floor, the Archive's stone; each run keeps its own
+    // way of it (OCELLUS_RIFT_CARVE), each tile's skin as it's laid
+    { where: chars(RIFT_CHAR), skin: SKIN.tile },
 ];
+
+// Ocellus's Rift, laid afresh each run (scaperune/maps/ocellusRift.ts, FloorDef.carve): its way's
+// tiles kept, the trunk's and the long ways' islands the Archive's stone, lighter and darker by
+// turns, a short way's the rose's purple (more debris falls there), the necks between them the
+// gap's rocks; each tagged with its way (RIFT_TAGS), and his perches the points
+export const RIFT_TAGS = { trunk: 1, long: 2, short: 3 } as const;
+const OCELLUS_RIFT_CARVE: FloorCarveDef = {
+    group: "rift",
+    lay: (random) => {
+        const lay = layRift(random);
+        return {
+            tiles: lay.tiles.map((t) => ({
+                ...world(t),
+                skin: t.neck
+                    ? SKIN.stone
+                    : t.way === "short"
+                      ? SKIN.rose
+                      : t.island % 2
+                        ? SKIN.dark
+                        : SKIN.tile,
+                tag: RIFT_TAGS[t.way],
+                junction: t.junction,
+            })),
+            points: lay.perches.map(worldMiddle),
+        };
+    },
+};
 
 // Every tile, then what's special, then the groups the fight acts on (FloorActionDef): the Heart,
 // each quadrant (its slices and its tiles of our own), seam (its straight and its tiles of our
@@ -562,6 +589,11 @@ export const ARCHIVE_HEART_FLOOR: FloorDef = (() => {
             scale: [0.7, 1.6],
             tint: 0x6e6690,
         },
+        // The void up through the Vault's floor as it's about to go (the Sundering's seams, an
+        // Unleash's quadrant, Obliteration, the rings) and the Rift's (the wave): a pool on every
+        // other tile warned, the six nearest you (H6: a dozen took an Unleash past a phone's budget)
+        voids: { locId: VOID_POOL, every: 2, fit: 2.4, most: 6, groups: ["vault", "rift"] },
+        carve: OCELLUS_RIFT_CARVE,
         // The Archive's braziers and the Rift's, beside the floor's edge: they go with the tile in
         // from them (the slice's, the island's corner), not left standing over the void
         riders: ARCHIVE_RIDERS.map((rider) => ({
@@ -989,6 +1021,7 @@ const SHADOW_SLASH: BossAttackDef = {
     radius: 3.2,
     cone: (100 * Math.PI) / 180,
     coneAlpha: 1,
+    voids: { locId: VOID_POOL, every: 1.2, fit: 1.9 },
     impactSpotAnim: OCELLUS_SPOTS.shadowSlashSmall,
     scars: {
         count: 3,
@@ -1018,6 +1051,7 @@ const CLEAVE: BossAttackDef = {
     sound: OCELLUS_SOUNDS.cleave,
     strikeAt: 0.5,
     line: { width: 2, length: 9 },
+    voids: { locId: VOID_POOL, every: 1.5, fit: 2 },
     shatters: "stones",
     opens: EXPENDED,
     impact: {
@@ -1219,6 +1253,7 @@ const THE_BEAM: BossAttackDef = {
     seq: OCELLUS_SEQS.unboundProjectile,
     windupSpotAnim: OCELLUS_SPOTS.magicCast,
     line: { width: 2, length: 16 },
+    voids: { locId: VOID_POOL, every: 1.7, fit: 2 },
     sound: OCELLUS_SOUNDS.beam,
     impact: {
         trail: { spotAnim: OCELLUS_SPOTS.magicImpact, fit: 0.8 },
@@ -1484,17 +1519,11 @@ const PARTING_VOLLEY: BossAttackDef = {
     },
 };
 
-// The Rift's islands (the map's ocellusArchive.ts), in the order laid: a short way's have debris
-// falling twice as often; a fork, a bend or a meeting (5 by 5, the way turning across it: 6 tiles
-// with its neck, 1.5 s at the Archivist's pace) shakes a third longer, and no debris falls on it
-const RIFT_RUBBLE = 2;
-const RIFT_JUNCTION_SHAKES = 1.3;
-const RIFT_ISLAND_GROUPS = ARCHIVE_HEART.rift.islands.map((island) => ({
-    group: `rift_${island.index}`,
-    ...(island.way === "short" && { rubble: RIFT_RUBBLE }),
-    ...(island.junction && { rubble: 0, shakes: RIFT_JUNCTION_SHAKES }),
-}));
-
+// The Rift's wave (H6, Dynny: "the tiles should be falling immediately as a wave instead of one
+// full platform at a time"): from the start's back a second in, its front along the way as it's
+// walked at 3.1 tiles a second, quicker by 0.035 each second to 3.7 (the Archivist's 4; hard mode
+// 3.35 to 3.85), each tile shaking 0.6 s before it gets there. A short way's debris is twice as
+// often; an anchor holds the way 2.5 tiles round it 4 s
 const OCELLUS_CHASE: BossChaseDef = {
     place: "rift",
     status: "Pursue",
@@ -1507,21 +1536,24 @@ const OCELLUS_CHASE: BossChaseDef = {
         spotAnim: OCELLUS_SPOTS.teleportOut,
         flash: "#b468ff",
     },
-    islands: RIFT_ISLAND_GROUPS,
-    shake: 2,
-    hardShake: 1.6,
-    first: 1.2,
-    behind: { grace: 4, pace: 2.6 },
+    wave: {
+        delay: 1,
+        speed: 3.1,
+        accel: 0.035,
+        top: 3.7,
+        shake: 0.6,
+        hard: { speed: 3.35, top: 3.85 },
+    },
     debris: {
         attack: RIFT_DEBRIS.name,
         every: 1.5,
         most: 3,
         ahead: [2.5, 6.5],
         fall: 0.5,
+        shortRubble: 2,
         spotAnim: OCELLUS_SPOTS.debrisIdle,
         spotTicks: 60,
     },
-    perches: ARCHIVE_HEART.rift.perches.map(worldMiddle),
     leave: 9,
     teleport: {
         outSeq: OCELLUS_SEQS.teleportOut,
@@ -1533,6 +1565,7 @@ const OCELLUS_CHASE: BossChaseDef = {
     },
     volley: { attack: PARTING_VOLLEY.name, every: 8, first: 2.5, range: [5, 15] },
     hold: 4,
+    holdRadius: 2.5,
     // Facing back up the way, north
     portal: {
         ...world(ARCHIVE_HEART.rift.portal),

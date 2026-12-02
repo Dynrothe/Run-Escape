@@ -21,7 +21,7 @@ import {
     buildArchiveHeart,
     countArchiveTiles,
 } from "./archiveHeart";
-import { ARCHIVE_ROOM_CHARS, ARCHIVE_WALL_LOCS, RIFT_CHARS } from "./ocellusArchive";
+import { ARCHIVE_ROOM_CHARS, ARCHIVE_WALL_LOCS, RIFT_CHAR } from "./ocellusArchive";
 
 // It builds without the cache, as the Owl's Court does: what blocks and how big it is is all the
 // build asks, and the recipe's table says
@@ -209,7 +209,7 @@ describe("the Archive's Heart", () => {
             `[${Object.values(ARCHIVE_CHARS)
                 .flatMap((v) => (typeof v === "string" ? [v] : Object.values(v)))
                 .join("")
-                .replace(/[.r]/g, "")}${RIFT_CHARS}]`,
+                .replace(/[.r]/g, "")}${RIFT_CHAR}]`,
         );
         for (let y = archive.box.y0; y <= archive.box.y1; y++) {
             for (let x = archive.box.x0; x <= archive.box.x1; x++) {
@@ -252,7 +252,7 @@ describe("the Archive's Heart", () => {
             for (let x = box.x0; x <= box.x1; x++) {
                 const ch = charAt(x, y);
                 const archiveFloor = y >= archive.box.y0 && ch !== ".";
-                const riftFloor = RIFT_CHARS.includes(ch) && ch !== ".";
+                const riftFloor = ch === RIFT_CHAR;
                 expect(`${x},${y} ${ch} ${inArchive(x, y)}`).toBe(
                     `${x},${y} ${ch} ${archiveFloor}`,
                 );
@@ -316,7 +316,7 @@ describe("the Archive's Heart", () => {
         const counts = countArchiveTiles();
         const tiles = (chars: string) => [...chars].reduce((n, ch) => n + (counts[ch] ?? 0), 0);
         const [inArchive, inRift, inVault] = [archive.start, rift.start, start].map(reach);
-        expect(inRift.reached).toBe(tiles(RIFT_CHARS));
+        expect(inRift.reached).toBe(tiles(RIFT_CHAR));
         expect(inArchive.reached + inRift.reached + inVault.reached + tiles("ijkl")).toBe(
             inVault.total,
         );

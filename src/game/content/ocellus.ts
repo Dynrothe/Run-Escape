@@ -204,7 +204,7 @@ export const OCELLUS_SPOTS = {
 // chunk of rubble crumbling (TFA_OCELLUS_ARENA_COLLAPSE01 to 03, model 62697, 824 triangles) and
 // a smaller heavier one (04, 62735, 2.6k); the falling debris (4346 to 4348, model 62687, 2k);
 // the cracks across the floor (TFA_OCELLUS_CRACK01 to 03, locs of 1 by 5.5 tiles, 1.2k); the
-// debris loc (62702); and the Archive's two floor tiles (63207, 63224), the void's platforms
+// debris loc (62702), the void pool (62701); and the Archive's two floor tiles (63207, 63224), the void's platforms
 // (62691, 62692) and the gap's jump platforms (62686 to 62690)
 export const COLLAPSE_IDS = {
     chunks: [4331, 4332, 4333],
@@ -212,6 +212,9 @@ export const COLLAPSE_IDS = {
     debris: [4346, 4347, 4348],
     cracks: [62703, 62704, 62705],
     debrisLoc: 62702,
+    // The void pool (TFA_OCELLUS_VOID_DEGEN_BOMB, the cache's "Void"): a black hole in the floor
+    // rimmed in purple, 180 triangles, on its own loop (14891)
+    voidPool: 62701,
     tiles: [63207, 63224],
     voidPlatforms: [62691, 62692],
     jumpPlatforms: [62686, 62687, 62688, 62689, 62690],

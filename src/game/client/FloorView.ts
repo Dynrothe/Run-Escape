@@ -401,7 +401,10 @@ export class FloorView {
     private nearMask?: Uint8Array;
     // The void within FloorDef.below's round of the floor, and what floats in it (drift), worked
     // out once a floor
-    private roundFor?: FloorDef;
+    private roundFor?: object;
+    // The tiles of the floor's void's groups (FloorDef.voids), by the layout they're of
+    private voidMask = new Uint8Array(0);
+    private voidMaskFor?: object;
     private roundMask?: Uint8Array;
     private drifts: {
         locId: number;
@@ -1012,8 +1015,10 @@ export class FloorView {
             const ground = sim.grid.getHeight(group.x, group.y) / 128 - group.lift;
             const pick = Math.imul(group.block + 1, 0x9e3779b1) >>> 0;
             if (now < group.drop) {
-                // Its crack, opening through the warning
-                const cracks = def.cracks ?? [];
+                // Its crack, opening through the warning (where the void's coming up through the
+                // floor instead, FloorDef.voids, it's that: the two together were over a phone's
+                // budget as an Unleash's quadrant went, H6)
+                const cracks = this.voidsOver(floor, group.x, group.y) ? [] : (def.cracks ?? []);
                 const crack =
                     cracks.length > 0
                         ? this.assets.get(getFloorCrackKey(cracks[pick % cracks.length]))
@@ -1093,6 +1098,27 @@ export class FloorView {
             }
         }
         this.reset();
+    }
+
+    // Whether a point (world tiles) is on the floor's void's groups (FloorDef.voids), by a mask
+    // made once a layout
+    private voidsOver(floor: ArenaFloor, x: number, y: number): boolean {
+        const voids = floor.def.voids;
+        if (!voids) {
+            return false;
+        }
+        if (this.voidMaskFor !== floor.layout) {
+            const mask = new Uint8Array(floor.layout.mask.length);
+            for (const group of voids.groups) {
+                for (const i of floor.layout.groups.get(group) ?? []) {
+                    mask[i] = 1;
+                }
+            }
+            this.voidMask = mask;
+            this.voidMaskFor = floor.layout;
+        }
+        const i = floor.index(Math.floor(x), Math.floor(y));
+        return i >= 0 && this.voidMask[i] === 1;
     }
 
     // The tiles under the floor's big pieces (FloorDef.pieces), once a floor
@@ -1306,10 +1332,11 @@ export class FloorView {
     // The void round a floor (FloorDef.below's round) and what floats in it (drift), once a floor
     private layVoid(floor: ArenaFloor): void {
         const def = floor.def;
-        if (this.roundFor === def) {
+        // (by the run's layout: a carved floor's differs from run to run, FloorDef.carve)
+        if (this.roundFor === floor.layout) {
             return;
         }
-        this.roundFor = def;
+        this.roundFor = floor.layout;
         const { sizeX, sizeY, layout } = floor;
         const reach = Math.max(def.below?.round ?? 0, def.drift?.reach ?? 0);
         // How far each tile of the box is from the floor (Chebyshev), up to reach
