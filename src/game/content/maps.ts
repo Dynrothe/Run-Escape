@@ -857,8 +857,9 @@ export const MAPS: MapDef[] = [
         difficulty: { hp: 1, damage: 1 },
         hits: OCELLUS_HITS,
         // Harder hits than most fights' hard mode: at 1.3 the careful bot still won one in
-        // twelve (docs/design/ocellus.md, 9)
-        hard: { hp: 1.3, damage: 1.5 },
+        // twelve (docs/design/ocellus.md, 9). 1.45 times his hitpoints: as many on hard mode as
+        // before H5 shortened his first and last phases (16.12)
+        hard: { hp: 1.45, damage: 1.5 },
         waves: [],
         events: [{ at: 0, kind: "finalBoss", enemyId: OCELLUS_ID, hp: OCELLUS_HITPOINTS }],
         finalBossWarning: "",

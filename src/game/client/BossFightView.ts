@@ -46,6 +46,15 @@ const BEAM_MS = 700;
 const PORTAL_BACK = 0.3;
 const PORTAL_YAW = 0;
 const PORTAL_OPEN_TICKS = 30;
+// A chase's portals and the Vault's (Portal.shown), this much bigger than a rift's: the way out,
+// not a side door
+const SHOWN_PORTAL_SCALE = 1.9;
+// A lash (EnemyDef.charge lash) along the floor: seen this long, a jagged line of so many pieces
+// across this far either side, its kinks moving every few ticks
+const LASH_TICKS = 70;
+const LASH_KINK = 0.35;
+const LASH_STEP = 0.9;
+const LASH_FLICKER = 3;
 const PORTAL_TINT = 0.6;
 const HAND_FILL = "rgba(255, 40, 120, 0.32)";
 const HAND_EDGE = "rgba(255, 170, 210, 0.75)";
@@ -491,7 +500,11 @@ export class BossFightView {
                     this.ground(sim, floorX, floorY),
                     y,
                     yawFromVector(mouth.nx, mouth.ny) + PORTAL_YAW,
-                    tint === undefined ? { unlit: 1 } : { unlit: 1, tint, flash: -PORTAL_TINT },
+                    {
+                        unlit: 1,
+                        ...(portal.shown && { scale: SHOWN_PORTAL_SCALE }),
+                        ...(tint !== undefined && { tint, flash: -PORTAL_TINT }),
+                    },
                 );
             }
         }
@@ -1308,6 +1321,9 @@ export class BossFightView {
         if (sim.hazardActor) {
             this.drawHazardBeam(overlay, sim, alpha);
         }
+        if (sim.lashes.length > 0) {
+            this.drawLashes(overlay, sim, alpha, scale);
+        }
         this.drawRiftBursts(overlay, sim, alpha, scale);
         for (const enemy of sim.enemies) {
             const state = enemy.bossState;
@@ -1348,6 +1364,69 @@ export class BossFightView {
 
     // What's to be shot down before it bursts (EnemyDef.bursts shootable: Ocellus's Void Rift):
     // its reach outlined in red, filling as its fuse burns down
+    // A lash (EnemyDef.charge lash: the pinned Blade's at him) along the floor from it to him: a
+    // jagged line of its violet, white-hot at its heart, crackling as it fades, so it reads from
+    // the game's camera where its discharge spots alone are small. A colour overlay: no triangles
+    private drawLashes(overlay: Overlay, sim: Sim, alpha: number, scale: number): void {
+        const ctx = overlay.ctx;
+        const now = sim.tick + alpha;
+        for (const lash of sim.lashes) {
+            const age = now - lash.tick;
+            if (age < 0 || age >= LASH_TICKS) {
+                continue;
+            }
+            const fade = 1 - age / LASH_TICKS;
+            const dx = lash.toX - lash.x;
+            const dy = lash.toY - lash.y;
+            const length = Math.hypot(dx, dy);
+            if (length < 0.5) {
+                continue;
+            }
+            const nx = -dy / length;
+            const ny = dx / length;
+            const pieces = Math.max(2, Math.round(length / LASH_STEP));
+            // Its kinks, the same for a few ticks at a time
+            const beat = Math.floor(age / LASH_FLICKER) + lash.tick;
+            ctx.beginPath();
+            let drawn = false;
+            for (let k = 0; k <= pieces; k++) {
+                const t = k / pieces;
+                const noise = Math.sin((k + 1) * 12.9898 + beat * 78.233) * 43758.5453;
+                const kink = k === 0 || k === pieces ? 0 : (noise - Math.floor(noise)) * 2 - 1;
+                const x = lash.x + dx * t + nx * kink * LASH_KINK;
+                const y = lash.y + dy * t + ny * kink * LASH_KINK;
+                const p = overlay.project(x, this.ground(sim, x, y) - 0.08, y, this.a);
+                if (p.behind) {
+                    drawn = false;
+                    break;
+                }
+                if (k === 0) {
+                    ctx.moveTo(p.x, p.y);
+                } else {
+                    ctx.lineTo(p.x, p.y);
+                }
+                drawn = true;
+            }
+            if (!drawn) {
+                continue;
+            }
+            const crackle = 0.75 + 0.25 * Math.sin(age * 1.7);
+            ctx.lineCap = "round";
+            ctx.lineJoin = "round";
+            ctx.strokeStyle = `rgba(150, 60, 255, ${(0.35 * fade * crackle).toFixed(3)})`;
+            ctx.lineWidth = 14 * scale;
+            ctx.stroke();
+            ctx.strokeStyle = `rgba(200, 140, 255, ${(0.8 * fade * crackle).toFixed(3)})`;
+            ctx.lineWidth = 5 * scale;
+            ctx.stroke();
+            ctx.strokeStyle = `rgba(255, 245, 255, ${(0.95 * fade).toFixed(3)})`;
+            ctx.lineWidth = 2 * scale;
+            ctx.stroke();
+            ctx.lineCap = "butt";
+            ctx.lineJoin = "miter";
+        }
+    }
+
     private drawRiftBursts(overlay: Overlay, sim: Sim, alpha: number, scale: number): void {
         const ctx = overlay.ctx;
         for (const enemy of sim.enemies) {

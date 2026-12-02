@@ -599,6 +599,8 @@ const DISGUISE_TOUCH = 1;
 const DISGUISE_ATTACK_DELAY = 100;
 // Bosses' pools on the ground at once (the oldest dries up)
 const MAX_POOLS = 12;
+// A lash (EnemyDef.charge lash) is kept this long for its line on the floor to be drawn
+const LASH_KEEP_TICKS = 150;
 // A pool that spreads (BossAttackDef.pool.spreads) lights the next this many of its radii away
 const POOL_SPREAD_STEP = 1.6;
 // Steam where something's put out a pool (BossAttackDef.pool.dousedBy): Ice Barrage's frost
@@ -2090,6 +2092,9 @@ export class Sim {
     // (BossAttackDef.discharge)
     hands: BossHand[] = [];
     discharges: BossDischarge[] = [];
+    // A charged enemy's lashes out to its boss (EnemyDef.charge lash), from and to, as they struck:
+    // drawn only, kept a few seconds (BossFightView's line along the floor)
+    lashes: { x: number; y: number; toX: number; toY: number; tick: number }[] = [];
     // Hitpoints torn out of heroes, flying and drifting back to their boss (BossAttackDef.siphon),
     // and how many were caught and lost, for the bots' counts
     fragments: SoulFragment[] = [];
@@ -7621,6 +7626,11 @@ export class Sim {
             if (since === at(def.explode.at)) {
                 this.arrivalExplode(arrival);
             }
+            for (const burst of def.explode.again ?? []) {
+                if (since === at(burst.at)) {
+                    this.arrivalBurst(arrival, burst.spotAnims, burst.shake);
+                }
+            }
             if (since === at(def.explode.goneAt)) {
                 this.hideProp(def.props[0]);
             }
@@ -7675,11 +7685,9 @@ export class Sim {
         if (crash.shake !== undefined) {
             this.emit({ type: "bossImpact", x, y, shake: crash.shake });
         }
-        if (crash.message) {
-            this.emit({ type: "notice", message: crash.message });
-        }
+        // One toast: the crash's line as the phase's own (its name's on the bar)
         const next = boss.def.boss!.phases!.phases[phase.index];
-        this.pushStage(boss, phase, next.message ?? next.status ?? "");
+        this.pushStage(boss, phase, crash.message ?? next.message ?? next.status ?? "");
     }
 
     // The first prop goes up: its pose (from partway in), the explosion round the middle, the
@@ -7688,7 +7696,27 @@ export class Sim {
         const explode = arrival.def.explode;
         const { x, y } = arrival;
         this.setPropPose(arrival.def.props[0], explode.pose, secondsToTicks(explode.from ?? 0));
-        for (const spot of explode.spotAnims) {
+        this.arrivalBurst(arrival, explode.spotAnims);
+        this.emit({
+            type: "bossImpact",
+            x,
+            y,
+            shake: explode.shake ?? 0,
+            ...(explode.flash !== undefined && { flash: explode.flash, strength: 0.6 }),
+        });
+        if (explode.sound !== undefined) {
+            this.emit({ type: "bossAttack", enemyId: "", sound: explode.sound, x, y });
+        }
+    }
+
+    // A burst at the middle: its spot animations, each played once (and a shake, for a later one)
+    private arrivalBurst(
+        arrival: BossArrival,
+        spotAnims: BossArrivalDef["explode"]["spotAnims"],
+        shake?: number,
+    ): void {
+        const { x, y } = arrival;
+        for (const spot of spotAnims) {
             const effect = this.addEffect(spot.spotAnim, x, y, spot.height ?? 0, STOOD_SPOT_TICKS);
             if (effect && spot.yaw !== undefined) {
                 effect.yaw = spot.yaw;
@@ -7700,15 +7728,8 @@ export class Sim {
                 effect.once = true;
             }
         }
-        this.emit({
-            type: "bossImpact",
-            x,
-            y,
-            shake: explode.shake ?? 0,
-            ...(explode.flash !== undefined && { flash: explode.flash, strength: 0.6 }),
-        });
-        if (explode.sound !== undefined) {
-            this.emit({ type: "bossAttack", enemyId: "", sound: explode.sound, x, y });
+        if (shake !== undefined) {
+            this.emit({ type: "bossImpact", x, y, shake });
         }
     }
 
@@ -21529,8 +21550,14 @@ export class Sim {
                 );
                 if (effect) {
                     effect.yaw = yaw;
+                    if (lash.fit !== undefined) {
+                        effect.fitRadius = lash.fit;
+                    }
                 }
             }
+            // Its line along the floor, for the view (old ones let go)
+            this.lashes = this.lashes.filter((l) => this.tick - l.tick < LASH_KEEP_TICKS);
+            this.lashes.push({ x: enemy.x, y: enemy.y, toX: boss.x, toY: boss.y, tick: this.tick });
         }
         if (lash.hitSpotAnim !== undefined) {
             this.addEffect(lash.hitSpotAnim, boss.x, boss.y, 0, 90, boss.uid);
@@ -27066,6 +27093,14 @@ export class Sim {
             }
         }
         (lighting.lights ?? []).forEach((look, id) => {
+            // Out while what it stands on is gone (a brazier fallen with its floor)
+            const floor = this.floor;
+            if (look.rides && floor) {
+                const i = floor.index(Math.floor(look.rides.x), Math.floor(look.rides.y));
+                if (i >= 0 && floor.isGone(i, this.tick)) {
+                    return;
+                }
+            }
             lights.push({ kind: "map", id, x: look.x, y: look.y, radius: look.radius, look });
         });
         // Under the cold too (the Frozen and Dark remixes together): lit braziers and embers, in the

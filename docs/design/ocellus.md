@@ -2130,3 +2130,163 @@ as his intro ends, as before.
   the quick Unleash only shows in `ANCHOR=never` runs (0 wins either way). A bot that anchors only
   sometimes would show what it's worth.
 - Phase 3 is the careful bot's (147 of its 158 deaths) as it was in H2b; the Pull didn't move it.
+
+### 16.12 H5, as built (2026-12-02)
+
+The last step: tuning, polish, a phone's headroom and a full set of shots. H4's list, item by item:
+
+- **Fight time.** His hitpoints are set phase by phase now (`OCELLUS_PHASE_HITPOINTS`), each
+  phase's end and each turn within one (the pair of charges 60% into phase 1, the second hand 68%
+  into phase 2, Unleash an eighteenth into phase 3) worked out from them, so a phase can be
+  shortened without moving the others. Phases 2 and 3 are where the bots die and stay as step 11
+  set them (7,750 and 11,160); **phase 1 is 30% shorter (5,425) and phase 4 20% (3,472)**: 27,807
+  in all (31,000). Phase 3's bar, the one H4 pointed to, was tried first, with every phase a tenth
+  less (28,000): GOD 5:31 with two seeds over 6:00 (6:04, 6:08), the careful bot 21.5%. Phases 1
+  and 4 shorter: **GOD 5:20 (4:45-5:44)**, every seed in 4:30-6:00, and the careful bot 24%. The
+  Pull's 6 s is as it was (the bot always anchors it, so it's 10 s a run; it isn't where the
+  spread is). The thresholds are fractions still (0.805, 0.526, 0.125); the tests read them from
+  the phases rather than 0.75, 0.5 and 0.14.
+- **Earth.** It wasn't the ring. Nearly all of what hit the careful bot in phase 1 (41 of 49
+  phase 1 hits in a 25-seed trace) was an Earth thrown while the Guardian's beam was over the
+  floor: the bot, clear of the beam's line, stood still (`lineDodge`'s "clear: stay") through the
+  Earth's 0.9 s, H2b's beam-keeping. **A bot fix**: clear of the line but still in something else's
+  way, it finds a spot clear of both (`ocellusDanger` without the fired beam, then `clearSpot`).
+  Earth's damage, rate, radius and flight are as they were (a radius of 1.1 moved it 12.6 to 11.8,
+  so it was never the circle). Earth a run: careful **12.6 → 3.6**, reacting 19.8 → 11.4, hard
+  29.9 → 8.3. A person isn't held by the beam as the bot was, so this is the sims catching up with
+  a person, not phase 1 made easier.
+- **Floating props.** The Archive's four braziers and the Rift's four aren't the map's locs now:
+  they're the floor's (`FloorDef.riders`, `FloorRiderDef`), drawn by `FloorView.drawRiders`, each
+  tied to the floor's tile beside it (the slice's in from it on the diagonal; the Rift's island's
+  corner, as they stand over the void off the bends). They rattle with that tile's warning, tip
+  over and fall as it goes (or as the slice's own collapse is seen to start), fading, and come back
+  with it; **their light goes out as they fall** (`LightingDef` lights' `rides`). The Vault's
+  ruins are left standing: they're the Archive's pillars, four tiles up and six down into the void,
+  pillar tiles the floor never drops, and read as columns from below. The Vault's islands' shelves
+  and braziers stand on their scenery tiles, which don't fall either. The map's grid hash is
+  re-pinned (eight braziers fewer in its locs).
+- **The lash.** Its discharge (4305) is drawn bigger (`charge.lash.fit`, 1.1 tiles), and the lash
+  is now **a line along the floor** from the Blade to him: a jagged violet bolt, white at its
+  heart, crackling as it fades over 1.4 s (`Sim.lashes`, drawn by `BossFightView.drawLashes` on the
+  overlay, so no triangles).
+- **Chase polish.** The debris's shadow is **a soft shadow** (`GroundPatternDef.shadow: "soft"`,
+  `GameView.drawSoftShadow`): five discs one in another, darkest in the middle and fading out a
+  third past its reach, growing and deepening as it comes, with only a faint rim where it hits:
+  no outlined circle. The Tombs' and the Leviathan's shadows are as they were. **The portals** (his
+  way out of the Archive, the Rift's end and his portal in the Vault, `Portal.shown`) are drawn 1.9
+  times their size. **Hard's islands shake 1.6 s** (1.4), the junctions a third longer still
+  (2.08 s).
+- **Arrival polish.** The explosion **bursts twice more** as the wreck goes (`explode.again`):
+  4339 wider (4.6 tiles) with the root fire at 2.85 s, and smaller (2.8) at 3.3 s, a shake each, so
+  its shards run 2.4 to 3.9 s and cover the Guardian's going at 3 s. **One toast at the crash**:
+  its line is the phase's own (`bossStage` with the crash's message; Unbound's on the bar), no
+  separate notice.
+- **Phone headroom.** The Sundering peaked at 66.9k (H4) because the four straights' real
+  collapse pieces were in view together. Now the straights go **0.6 s apart** round the Heart
+  (`SUNDERING_ROUND`, 0.4), a falling piece is drawn **0.25 s** after its tiles go (`piecesFall`,
+  0.6), the floor's collapse draws **two blocks at once** near you (`collapse.most`, 4) with **the
+  light chunk as rubble** (`chunks[0]`, 824 triangles, for the heavy 2.6k one): **62.8k at the
+  Sundering's worst**. The pieces were most of it (23k of 59k at its peak, from hiding them); the
+  lower Archive spaced wider (every 9) saved nothing at the peak and was put back. The last band
+  now starts 4.1 s into the 7.4 s threshold (3.5 s before), so it's gone at 7.1 s, still inside it
+  (0.8 apart scanned at 61.5k but left the last band falling 0.3 s after he's free; 0.65 isn't a
+  whole number of ticks).
+- **Prettier.** `docs/design/justiciar-zachariah.md` and `src/util/MathUtil.ts` fail Prettier on
+  main too (they're main's, unchanged on this branch): left as they are.
+- **The quick Unleash** after an unanchored Pull (2.2 s): as H4 built it.
+
+**Sims** (`MAP=ocellus META=max ARMOURY=max DODGE=1`, the archivist):
+
+| Bot (seeds)             | H4                                                                          | H5                                                                                                                 |
+| ----------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `GOD=1` (20)            | 20 wins, 5:47 (5:04-6:22); phases 64, 55, 131, 74 s, the chase 30.5 s       | 20 wins, **5:20** (4:45-5:44); phases 51, 54, 130, 61 s, the chase 31.1 s; every Pull anchored                     |
+| Careful (200)           | 21% (2 die in phase 2, 3 in the chase (1 fell), 147 in 3, 6 in 4)           | **24%** (48; 1 dies in phase 2, 2 in the chase of 199 there (1 fell), 148 in 3, 1 in 4); 197 of 199 Pulls anchored |
+| Reacting, `REACT=0.25`  | 4 of 300, 1.3% (91 in phase 2, 23 in the chase (16 fell), 179 in 3, 3 in 4) | **7 of 300, 2.3%** (63 in phase 2, 31 in the chase of 237 there (19 fell), 193 in 3, 6 in 4)                       |
+| `ANCHOR=never` (30)     | 0 (1 in phase 2, 1 in the chase, 20 in 3, 8 in 4)                           | **0** (1 in phase 2, 1 in the chase (fell), 21 in 3, 7 in 4); no Pull anchored                                     |
+| Careful, `HARD=1` (100) | 2 (1 in phase 1, 50 in phase 2, 9 in the chase (4 fell), 37 in 3, 1 in 4)   | **2, 2%** (28 in phase 2, 6 in the chase of 72 there (none fell), 64 in 3); hard 1.45 times his hitpoints          |
+
+Every bot is in its band: GOD every seed inside 4:30-6:00 (mean 5:20, in 5:15-5:30), careful 24%
+(15-25%), reacting 2.3% (1-3%), `ANCHOR=never` none, hard careful 2% (≤3%). What the shorter
+phases 1 and 4 and the bot fix did: fewer die in phase 2 (reacting 91 → 63, hard 50 → 28), the
+Earth that wore them down in phase 1 gone, so more reach phase 3, where they die as before
+(careful 147 → 148, reacting 179 → 193). Phase 3 is as long as H4's (130 s for GOD, 131); phase
+1 is 51 s (64), phase 4 61 s (74).
+
+**Hard mode** needed its own lever: the bot fix took hard's Earth from 29.9 a run to 8.6 and its
+phase 2 deaths from 50 to 17, so hard careful went 2% → **9%** at H4's numbers. Tried at 100
+seeds each: hits 1.65 times (H4: 1.5) 4%, 1.8 times 3%, **1.45 times his hitpoints** (H4: 1.3) 1%:
+kept, as it gives hard mode the same hitpoints he had before phases 1 and 4 were cut (40,320,
+40,300).
+
+The sims ran with the straights 0.65 s apart (the final 0.6 came after, for whole ticks); 0.4,
+0.65 and 0.8 gave the careful and the reacting bot the same runs to the seed. Rerun on the final
+code: careful the same to the seed, hard 2 wins (65 → 64 dying in phase 3): the table's hard row is
+the final code's. Its fight is 5:56 and 6:34 for its wins.
+
+**The chase alone** (the bot running it from phase 2's end, phases 1 and 2 skipped, 50
+hitpoints: `CHASE_BENCH`, a patch to the sims' copy of `simulate-run.ts`, not in the branch):
+
+| Bot (100 seeds)        | H3 (H4 the same)            | H5                                               |
+| ---------------------- | --------------------------- | ------------------------------------------------ |
+| Careful                | 99 through (1 fell), 33.6 s | **100 through**, 31.2 s (27.8-35.0), 4.9 hp lost |
+| Careful, `HARD=1`      | 96 (4 fell), 31.9 s         | **100 through**, 29.8 s (27.7-33.2), 7.7 hp lost |
+| Reacting, `REACT=0.25` | 94 (6 fell), 36.9 s         | **92 (8 fell)**, 34.6 s (30.9-39.4)              |
+| Reacting, `HARD=1`     | 70 (30 fell), 34.9 s        | **83 (17 fell)**, 33.0 s (29.7-36.4)             |
+
+Hard's 1.6 s islands (1.4) took the careful bot's falls on hard from 4 in 100 to none and the
+reacting bot's from 30 to 17; normal's islands are as they were (its 8 against H3's 6 is the
+seeds' spread; the chase itself is unchanged there). In the whole-fight sims the chase took the
+careful bot twice in 199 (1 fell), the reacting bot 31 times in 237 (19 fell), hard 6 in 72 (none
+fell).
+
+**Phone** (`frameProbe` at 844 × 390, the phone's camera, 30 frames; the Sundering scanned every
+0.2 s, 8 frames each):
+
+| Moment                                                 | H5 (H4 or before)                |
+| ------------------------------------------------------ | -------------------------------- |
+| The Archive: the intro                                 | 44.6k                            |
+| The beam's lock line, firing, through him              | 46.3k, 47.3k, 46.6k (50.8-51.6k) |
+| Mushrooms                                              | 48.5k                            |
+| The pair of Rending Charges from him                   | 53.2k (52.9k)                    |
+| The Blade falling onto the Guardian                    | 49.7k (51.5k)                    |
+| Vines, Thrash                                          | 51.3k, 46.4k (55.6k, 50.6k)      |
+| A collapse's warning, its fall                         | 50.1k, 54.1k (60.1k)             |
+| The beam firing as a piece falls, with Thrash          | 47.1k (57.2k)                    |
+| The lash                                               | 44.1k (50.3k)                    |
+| A slice falling with its brazier                       | 38.7k                            |
+| The Archive half gone                                  | 30.8k (51.8k)                    |
+| His portal out of the Archive                          | 33.7k (52.8-54.5k)               |
+| The Rift with debris, an island falling, its busiest   | 26.6k, 31.1k, 31.1k (40.2k)      |
+| The end portal                                         | 18.4k (21.1k)                    |
+| The Guardian falling, the crash                        | 38.5k, 42.3k (38.5k, 42.3k)      |
+| The explosion, its second and third bursts             | 47.6k, 53.1k, 53.3k (47.6-50.9k) |
+| The Pull, anchored                                     | 46.6k (45.9k)                    |
+| His arm growing, taking the Blade                      | 56.0k (60.1k)                    |
+| **The Sundering** (scanned every 0.2 s)                | **48.5k to 62.8k** (60.4-66.9k)  |
+| Phase 3 after it, steady; his first swing at your side | 60.5k; 66.3k to 67.5k            |
+| Phase 4                                                | 43.6k                            |
+| The win (his death, the floor coming back)             | 53.2k                            |
+
+All under 69k. The Sundering's 62.8k is under 63k with little to spare: from hiding parts at its
+worst, the big pieces in view are 23k of it and the floor round you, broken (its tiles' edges
+beside the holes), holds phase 3 at ~60.5k from the moment it's done, so there's little left to
+take. What reaches furthest now is phase 3's first swing right after, him at your side (66-67.5k
+in five of nine scans), not the Sundering. Several H4 figures were other moments and spots (the
+Archive's from H2/H2b, with the camera elsewhere), so lower numbers there aren't all H5's doing.
+
+**Tick** (`Sim.step`, GOD, 20 runs): through the fight 0.16 ms on average (each run 0.15 to
+0.21), p99 0.6 ms; the arrival (cut-scene, Pull, Sundering) 0.15 ms, its worst 2.5 ms; the worst
+tick 68.9 ms in the first run (its warm-up; the other 19 runs' worst 20.5 to 27 ms), not placed
+this time (H3 and H4 found it as his intro ends). A rider costs nothing in the sim; a lash is one
+entry kept 3 s.
+
+**What's left**:
+
+- The careful bot is near the top of its band (24%, ±3 at 200 seeds), the bot fix having given
+  back what phase 1's Earth took. Hard mode's 1.45 wants a person's playtest more than another sim.
+- The Sundering's 62.8k leaves little margin under 63k; phase 3's first swing beside you right
+  after reaches 66-67.5k.
+- The riders are the braziers only: the Vault's islands' shelves and braziers stand on tiles that
+  don't fall, and its ruins are columns from below by design.
+- 4305's spots are still small on a phone; the floor line is what reads.
+- The win's shot is his death's rebuild, not the results screen.

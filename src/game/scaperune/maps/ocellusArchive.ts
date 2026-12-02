@@ -344,11 +344,17 @@ function riftCharAt(x: number, y: number): string {
 // edge's middle; and the braziers over the void off the bends' outer corners
 const RIFT_PERCHES: Tile[] = [RIFT_FORK_1, RIFT_MEET_1, RIFT_FORK_2, RIFT_MEET_2, RIFT_END];
 const RIFT_PORTAL = { x: RIFT_END.x + 0.5, y: RIFT_END.y - 2 + 0.2 };
-const RIFT_BRAZIERS: Tile[] = [
-    { x: RIFT_BEND_1.x + 3, y: RIFT_BEND_1.y + 3 },
-    { x: RIFT_BEND_2.x + 3, y: RIFT_BEND_2.y - 3 },
-    { x: RIFT_BEND_3.x - 3, y: RIFT_BEND_3.y + 3 },
-    { x: RIFT_START.x - 3, y: RIFT_START.y + 3 },
+// (each off its 5 by 5's corner, and falling with that corner's tile: on)
+const riftBrazier = (c: Tile, sx: number, sy: number): Tile & { on: Tile } => ({
+    x: c.x + 3 * sx,
+    y: c.y + 3 * sy,
+    on: { x: c.x + 2 * sx, y: c.y + 2 * sy },
+});
+const RIFT_BRAZIERS = [
+    riftBrazier(RIFT_BEND_1, 1, 1),
+    riftBrazier(RIFT_BEND_2, 1, -1),
+    riftBrazier(RIFT_BEND_3, -1, 1),
+    riftBrazier(RIFT_START, -1, 1),
 ];
 
 // ---- What the map and the fight read ----
@@ -415,16 +421,19 @@ const WALLS: [id: number, x: number, y: number, rotation: number][] = [
 ];
 
 // The real room's braziers (TFA_BRAZIER_GUTHIXIAN01_FINAL01, a floor decoration, and its flame),
-// each turned as the real room's
+// each turned as the real room's (drawn by the floor: ARCHIVE_RIDERS)
 export const ARCHIVE_BRAZIER = 62894;
 export const ARCHIVE_BRAZIER_FLAME = 62895;
 const BRAZIERS = CORNERS.map(({ sx, sy }, i) => ({
     x: sx * BRAZIER_AT,
     y: sy * BRAZIER_AT,
     rotation: [2, 1, 3, 0][i],
+    // The slice's tile in from it on the diagonal, whose fall it goes with
+    on: { x: sx * (BRAZIER_AT - 1), y: sy * (BRAZIER_AT - 1) },
 }));
 
-// The locs the map lays for the Archive and the Rift, at arena tiles: [id, type, rotation, x, y]
+// The locs the map lays for the Archive, at arena tiles: [id, type, rotation, x, y]. Its braziers
+// and the Rift's aren't the map's: they stand on the floor and fall with it (ARCHIVE_RIDERS)
 export function archiveRoomLocs(): [
     id: number,
     type: number,
@@ -433,39 +442,30 @@ export function archiveRoomLocs(): [
     y: number,
 ][] {
     const LOC_NORMAL = 10;
-    const LOC_FLOOR_DECORATION = 22;
-    return [
-        ...WALLS.map(
-            ([id, x, y, rotation]) =>
-                [id, LOC_NORMAL, rotation, MID_X + x, MID_Y + y] as [
-                    number,
-                    number,
-                    number,
-                    number,
-                    number,
-                ],
-        ),
-        ...[
-            ...BRAZIERS.map((b) => ({ ...b, x: MID_X + b.x, y: MID_Y + b.y })),
-            ...RIFT_BRAZIERS.map((b, i) => ({ ...b, rotation: i })),
-        ].flatMap(({ x, y, rotation }) => [
-            [ARCHIVE_BRAZIER, LOC_FLOOR_DECORATION, rotation, x, y] as [
+    return WALLS.map(
+        ([id, x, y, rotation]) =>
+            [id, LOC_NORMAL, rotation, MID_X + x, MID_Y + y] as [
                 number,
                 number,
                 number,
                 number,
                 number,
             ],
-            [ARCHIVE_BRAZIER_FLAME, LOC_NORMAL, 0, x, y] as [
-                number,
-                number,
-                number,
-                number,
-                number,
-            ],
-        ]),
-    ];
+    );
 }
+
+// The braziers of the Archive and the Rift, the bowl and its flame, beside the floor's edge
+// (FloorDef.riders), at arena tiles: on, the tile of the floor each falls with (the slice's in from
+// it, the Rift's island's corner)
+export const ARCHIVE_RIDERS: { x: number; y: number; turn: number; on: Tile }[] = [
+    ...BRAZIERS.map((b) => ({
+        x: MID_X + b.x,
+        y: MID_Y + b.y,
+        turn: b.rotation,
+        on: { x: MID_X + b.on.x, y: MID_Y + b.on.y },
+    })),
+    ...RIFT_BRAZIERS.map((b, i) => ({ x: b.x, y: b.y, turn: i, on: b.on })),
+];
 
 // The Archive's big pieces (FloorDef.pieces), in arena tiles: each quadrant's two slices breaking
 // as its three collapse pieces (a_slice_<corner>_0 to 2), each straight cracking and collapsing
@@ -576,5 +576,5 @@ export const ARCHIVE_RIFT = {
     // middle); the braziers off the bends
     perches: RIFT_PERCHES,
     portal: RIFT_PORTAL,
-    braziers: RIFT_BRAZIERS,
+    braziers: RIFT_BRAZIERS.map(({ x, y }) => ({ x, y })),
 };

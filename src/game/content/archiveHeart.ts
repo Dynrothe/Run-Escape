@@ -5,7 +5,12 @@ import {
     ArchiveSeam,
 } from "../scaperune/maps/archiveHeart";
 import { ARCHIVE_STRAIGHT_BANDS } from "../scaperune/maps/archiveSlices";
-import { ARCHIVE_ROOM_CHARS } from "../scaperune/maps/ocellusArchive";
+import {
+    ARCHIVE_BRAZIER,
+    ARCHIVE_BRAZIER_FLAME,
+    ARCHIVE_RIDERS,
+    ARCHIVE_ROOM_CHARS,
+} from "../scaperune/maps/ocellusArchive";
 import { FLOOR_SKINS } from "./floorSkins";
 import {
     ANCHOR_ICON,
@@ -490,8 +495,9 @@ const VOID_LIGHT = 0x8a4dff;
 // fewer triangles (plans' proto-findings.md)
 const PIECES_CUT = 2;
 // Seconds a falling piece is still drawn after its tiles go: it's well under the floor by then,
-// and four of them on their way down at once were over a phone's budget
-const PIECES_FALL = 0.6;
+// and four of them on their way down at once were over a phone's budget (0.6 till H5: the
+// Sundering's straights were the fight's heaviest moment on a phone)
+const PIECES_FALL = 0.25;
 // The map's pieces (ARCHIVE_HEART.pieces), in world tiles
 const ARCHIVE_PIECES: FloorPieceDef[] = ARCHIVE_HEART.pieces.map((piece) => {
     const at = <T extends FloorPieceLocDef>(loc: T): T => ({ ...loc, ...world(loc) });
@@ -556,6 +562,14 @@ export const ARCHIVE_HEART_FLOOR: FloorDef = (() => {
             scale: [0.7, 1.6],
             tint: 0x6e6690,
         },
+        // The Archive's braziers and the Rift's, beside the floor's edge: they go with the tile in
+        // from them (the slice's, the island's corner), not left standing over the void
+        riders: ARCHIVE_RIDERS.map((rider) => ({
+            locs: [{ loc: ARCHIVE_BRAZIER }, { loc: ARCHIVE_BRAZIER_FLAME, animated: true }],
+            ...worldMiddle(rider),
+            turn: rider.turn,
+            on: worldMiddle(rider.on),
+        })),
         // A tile his earth cracks shakes 3 s before it goes (a cracked one, half that), and falls
         // back into place 10 s after
         drop: { ...wardens.drop, warn: EARTH_FALL },
@@ -564,7 +578,8 @@ export const ARCHIVE_HEART_FLOOR: FloorDef = (() => {
         // at in the game: plans' collapse-findings.md): blocks of 5 by 5 from the Heart's corner,
         // each crack across it as it shakes, the void's purple cracks bursting over it (TFA_OCELLUS_
         // ARENA_COLLAPSE, its longer rays when much goes at once), the rubble kicking up and the
-        // debris falling as it goes
+        // debris falling as it goes. Two blocks at a time near you, the light chunk as the rubble
+        // (824 triangles, not the heavy one's 2.6k): the Sundering was over a phone's budget
         collapse: {
             size: 5,
             origin: world({ x: ARCHIVE_HEART.heart.x0, y: ARCHIVE_HEART.heart.y0 }),
@@ -573,10 +588,10 @@ export const ARCHIVE_HEART_FLOOR: FloorDef = (() => {
             bursts: [COLLAPSE_IDS.chunks[0]],
             bigBursts: [COLLAPSE_IDS.chunks[1], COLLAPSE_IDS.chunks[2]],
             big: 60,
-            rubble: COLLAPSE_IDS.chunkHeavy,
+            rubble: COLLAPSE_IDS.chunks[0],
             debris: [COLLAPSE_IDS.debris[1]],
             near: 12,
-            most: 4,
+            most: 2,
         },
         // Nothing moves it but Ocellus
         script: [],
@@ -612,13 +627,14 @@ export const ARCHIVE_HEART_LIGHTING: LightingDef = {
             intensity: 0.7,
             pulse: { amount: 0.3, seconds: 4 },
         })),
-        // The Archive: its four braziers, and the Guthixian green over its centre
-        ...ROOM.braziers.map((b) => ({ ...worldMiddle(b), ...BRAZIER_LIGHT, radius: 6 })),
-        // The Rift: the braziers off its bends, and the void's purple at its portal out
-        ...ARCHIVE_HEART.rift.braziers.map((b) => ({
+        // The Archive's four braziers and the Rift's off its bends, each out once it's fallen
+        // with its floor; the void's purple at the Rift's portal out, and the Guthixian green
+        // over the Archive's centre
+        ...ARCHIVE_RIDERS.map((b) => ({
             ...worldMiddle(b),
             ...BRAZIER_LIGHT,
             radius: 6,
+            rides: worldMiddle(b.on),
         })),
         {
             ...world(ARCHIVE_HEART.rift.portal),
@@ -646,6 +662,19 @@ export const ARCHIVE_HEART_LIGHTING: LightingDef = {
 // on them and drops the ones it's cracked before. A charge that catches no one leaves him spent, his
 // guard down: the Anchor's moment. Every warning leaves a person's reaction (a quarter of a
 // second) over the step it asks for (the design's 7.5, Ocellus.test.ts).
+
+// His hitpoints, phase by phase (the design's 9 and 16.12): set by the GOD=1 bot's whole fight,
+// the chase and the arrival in it, to 4:30 to 6:00. Phases 2 and 3 are where the deaths are, and
+// stay as step 11 set them (7,750 and 11,160); phases 1 and 4, where hardly anyone dies, are 30%
+// and 20% shorter (H5: the chase and the arrival made the fight 5:47). Each phase's end (its
+// until), and a turn within one (an attack's whileHp), as a share of them all: what's left once
+// the phase is done of the way through
+export const OCELLUS_PHASE_HITPOINTS = [5425, 7750, 11160, 3472];
+function hpLeft(phase: number, done: number): number {
+    const all = OCELLUS_PHASE_HITPOINTS.reduce((a, b) => a + b, 0);
+    const gone = OCELLUS_PHASE_HITPOINTS.slice(0, phase).reduce((a, b) => a + b, 0);
+    return Math.round(((all - gone - done * OCELLUS_PHASE_HITPOINTS[phase]) / all) * 10000) / 10000;
+}
 
 // The Archivist's 50 hitpoints are the design's scale (OCELLUS_HITS): its damage numbers as they are
 const EARTH_DAMAGE = 5;
@@ -729,6 +758,9 @@ const KEEPERS_STEP: BossAttackDef = {
     rim: { distance: RIM, near: 6, far: 13, arriveSeq: OCELLUS_SEQS.teleportIn },
 };
 
+// The pair of charges from 60% of the way into phase 1 (88% of him)
+const PAIR_FROM = hpLeft(0, 0.6);
+
 // The Rending Charge: cast from where he stands (the Archive's centre is the Guardian's: design
 // 16.10), the charge gathering on him, and four spokes lit out from him across the room to the
 // floor's edge, straight or diagonal, 1.6 wide. From a spoke's middle it's 0.8 and the
@@ -744,7 +776,7 @@ const RENDING_CHARGE: BossAttackDef = {
     range: 999,
     weight: 1,
     phases: [1],
-    whileHp: { above: 0.85 },
+    whileHp: { above: PAIR_FROM },
     seq: OCELLUS_SEQS.charge,
     windupSpotAnim: OCELLUS_SPOTS.charge,
     windupSound: OCELLUS_SOUNDS.charge,
@@ -769,13 +801,13 @@ const RENDING_CHARGE_DIAGONAL: BossAttackDef = {
         spots: [{ shape: "spokes", count: 4, offset: 45, length: ARCHIVE_SPAN }],
     },
 };
-// From 85%, a pair: straight, then the diagonals 0.6 s later, both shown from the start. The
-// pockets between are narrow near him (wide enough from 3 tiles out)
+// From 60% into phase 1 (PAIR_FROM), a pair: straight, then the diagonals 0.6 s later, both
+// shown from the start. The pockets between are narrow near him (wide enough from 3 tiles out)
 const RENDING_CHARGES: BossAttackDef = {
     ...RENDING_CHARGE,
     name: "Rending Charges",
     weight: 2,
-    whileHp: { below: 0.85 },
+    whileHp: { below: PAIR_FROM },
     message: "Two charges: straight, then diagonal!",
     ground: {
         ...SPOKES,
@@ -818,6 +850,9 @@ const HEART_EDGE = 2.5;
 const HAND_REACH = ARCHIVE_HEART.reach + 1;
 // Phase 2's tempo (its phase's): a pattern's windup is times it, and the rift's is to be 1.2 s
 const BLADE_TEMPO = 0.9;
+
+// The second hand, opposite, from 68% of the way into phase 2 (62% of him)
+const SECOND_HAND_FROM = hpLeft(1, 0.68);
 
 // The Hand: a line from the Heart's edge to the rim, turning 31 degrees a second all the time, 1.2
 // across (the design's 50 was hit three to nine times a fight by the careful bot, and at 40 it was
@@ -1021,6 +1056,8 @@ const VOID_BOLT: BossAttackDef = {
 // Heart or its gate: 1.5 s. An anchor thrown on it meanwhile (or standing there as it began)
 // holds it: it cracks and stays. Twice a phase at most, never while only two stand. Slow to come
 // down after: his guard's down 2 s.
+// From an eighteenth of the way into phase 3 (50% of him), so not as it begins
+const UNLEASH_FROM = hpLeft(2, 1 / 18);
 const UNLEASH: BossAttackDef = {
     name: "Unleash",
     kind: "ground",
@@ -1030,7 +1067,7 @@ const UNLEASH: BossAttackDef = {
     range: 999,
     weight: 1.5,
     phases: [3],
-    whileHp: { below: 0.48 },
+    whileHp: { below: UNLEASH_FROM },
     seq: OCELLUS_SEQS.unleashIn,
     windupSpotAnim: OCELLUS_SPOTS.unleash,
     windupSound: OCELLUS_SOUNDS.unleash,
@@ -1395,7 +1432,7 @@ const ARCHIVE_COLLAPSE: BossCollapseDef = {
 // At phase 2's end he opens a portal and steps through, and you're taken after him into the Rift:
 // a way of islands through the void, forking twice (a long way round and a short way across,
 // with more debris falling on it), to the portal out to the Vault. Timed, not fought: his bar
-// reads "Pursue" and holds. Each island shakes as you step on it and falls 2 s later (1.4 s on
+// reads "Pursue" and holds. Each island shakes as you step on it and falls 2 s later (1.6 s on
 // hard), and they fall behind you on a timer too, so there's no waiting. Debris falls ahead of
 // you, its shadow growing a second, and the tile it lands on goes; he stands ahead on an island,
 // moving on as you near him, and throws a volley back at you now and then. The Anchor holds an
@@ -1414,7 +1451,7 @@ const RIFT_DEBRIS: BossAttackDef = {
     range: 999,
     weight: 0,
     phases: [],
-    ground: { spots: [], radius: 0.6, shadow: true },
+    ground: { spots: [], radius: 0.6, shadow: "soft" },
     impact: { shake: 0.12 },
 };
 
@@ -1472,7 +1509,7 @@ const OCELLUS_CHASE: BossChaseDef = {
     },
     islands: RIFT_ISLAND_GROUPS,
     shake: 2,
-    hardShake: 1.4,
+    hardShake: 1.6,
     first: 1.2,
     behind: { grace: 4, pace: 2.6 },
     debris: {
@@ -1570,10 +1607,11 @@ export const OCELLUS_ANCHOR: FightAbilityDef = {
 // held where you land and untouchable, the camera leaning to the Heart. 0.4 s in, the Guardian
 // falls out of the sky with the Blade still in it, from 18 tiles up over a second, onto the Heart:
 // it's slammed down (14747), the root fire round it (4281), debris thrown off (4347), the camera
-// shaking, and Ascension starts with phase 3's name. At 2.4 s it goes up: its death (14749, from
-// 3 s in: its collapse), his explosion on it and its floor's four bursts round it (4261, 4262 to
-// 4265), a flash; it's gone at 3 s and the Blade stands in the wreck. He steps out of his portal
-// (4271 opening at 2.8 s, out at 3.2 s, his teleport in 14813 and 4267) and walks to it. Then the
+// shaking, and Ascension starts with phase 3's name (the crash's line its one toast). At 2.4 s it
+// goes up: its death (14749, from 3 s in: its collapse), his explosion on it and its floor's four
+// bursts round it (4261, 4262 to 4265), a flash, and it bursts twice more as it goes (2.85 s and
+// 3.3 s); it's gone at 3 s and the Blade stands in the wreck. He steps out of his portal (4271
+// opening at 2.8 s, out at 3.2 s, his teleport in 14813 and 4267) and walks to it. Then the
 // Pull, 6 s: he drags the Blade out of the wreck, his guard down (double damage), nothing of his
 // own. Anchored then, he's bound 4 s more, stunned; not, his first Unleash comes quick (2.2 s,
 // not its 3). Then the Sundering, as before, the Blade in his hand as his new form comes.
@@ -1603,6 +1641,19 @@ const VAULT_ARRIVAL: BossArrivalDef = {
         flash: "#d8ffc4",
         goneAt: 3,
         sound: OCELLUS_SOUNDS.chargeLands,
+        // and twice more as the wreck goes, wider then smaller, so the blast holds through its
+        // fall (4339's shards are 0.6 s): 2.4 to 3.9 s of it
+        again: [
+            {
+                at: 2.85,
+                spotAnims: [
+                    { spotAnim: OCELLUS_SPOTS.chainCrash, fit: 4.6 },
+                    { spotAnim: OCELLUS_SPOTS.rootFire },
+                ],
+                shake: 0.6,
+            },
+            { at: 3.3, spotAnims: [{ spotAnim: OCELLUS_SPOTS.chainCrash, fit: 2.8 }], shake: 0.3 },
+        ],
     },
     appear: {
         open: 2.8,
@@ -1629,8 +1680,8 @@ const VAULT_ARRIVAL: BossArrivalDef = {
 
 // Ocellus (16674), the Keeper, on the Heart: four phases by his hitpoints (the design's 7), a full
 // bar each, a pause at each threshold (2.4 s, or the phase's own), each a little quicker. His
-// hitpoints are set by the GOD=1 bot's whole fight (the design's 9).
-export const OCELLUS_HITPOINTS = 31000;
+// hitpoints are set by the GOD=1 bot's whole fight (the design's 9): OCELLUS_PHASE_HITPOINTS.
+export const OCELLUS_HITPOINTS = OCELLUS_PHASE_HITPOINTS.reduce((a, b) => a + b, 0);
 export const OCELLUS_BLADE_ID = "ocellus_blade";
 
 // The Blade's charge (EnemyDef.charge): your bolts give what they'd have hit for, his rift bolts
@@ -1686,8 +1737,10 @@ const RING_RADII = [5.5, 4.5, 3.5, 0];
 // Heart out, band by band as its collapse runs (the outer bands a little later, never sooner)
 const SUNDERING_AT = 1.6;
 // and the four go one after another round the Heart, this long apart (four collapsing at once
-// were over a phone's budget; later is a longer warning, never a shorter one)
-const SUNDERING_ROUND = 0.4;
+// were over a phone's budget; 0.4 apart, two in view together still were, 67k: design 16.12),
+// the last still gone inside his threshold (7.1 s of 7.4); later is a longer warning, never a
+// shorter one
+const SUNDERING_ROUND = 0.6;
 const SUNDERING: FloorActionDef[] = [
     { kind: "drop", group: "seams_ours", forever: true, delay: SUNDERING_AT },
     ...SEAMS.flatMap((s, k) =>
@@ -1791,7 +1844,7 @@ export const OCELLUS_ENEMIES: EnemyDef[] = [
             phases: {
                 phases: [
                     {
-                        until: 0.75,
+                        until: hpLeft(0, 1),
                         status: "The Keeper",
                         opener: "The seal",
                         look: {
@@ -1803,7 +1856,7 @@ export const OCELLUS_ENEMIES: EnemyDef[] = [
                     // He reaches for the Blade, and it falls out of the sky onto the Guardian,
                     // pinning it to the centre (ARCHIVE_GUARDIAN pin): he can't pull it out
                     {
-                        until: 0.5,
+                        until: hpLeft(1, 1),
                         status: "The Blade",
                         tempo: BLADE_TEMPO,
                         look: { variant: 1, idleSeq: OCELLUS_SEQS.reachingIdle },
@@ -1823,7 +1876,7 @@ export const OCELLUS_ENEMIES: EnemyDef[] = [
                         collapse: ARCHIVE_COLLAPSE,
                         hands: [
                             { attack: "The Hand" },
-                            { attack: "The Hand", turn: 180, below: 0.58 },
+                            { attack: "The Hand", turn: 180, below: SECOND_HAND_FROM },
                         ],
                     },
                     // The Sundering: the root arm grows, he takes up the Blade, and its first
@@ -1831,7 +1884,7 @@ export const OCELLUS_ENEMIES: EnemyDef[] = [
                     // islands go with them. He walks after you from now.
                     // In the Vault from here, after the chase through the Rift (OCELLUS_CHASE)
                     {
-                        until: 0.14,
+                        until: hpLeft(2, 1),
                         status: "Unbound",
                         chase: OCELLUS_CHASE,
                         place: "vault",
@@ -1951,6 +2004,7 @@ export const OCELLUS_ENEMIES: EnemyDef[] = [
                 spotAnim: OCELLUS_SPOTS.discharge,
                 gap: 1.2,
                 height: 1.2,
+                fit: 1.1,
                 hitSpotAnim: OCELLUS_SPOTS.rootFire,
             },
             message: "He can't pull the Blade out of the Guardian! It lashes out at him.",

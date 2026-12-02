@@ -65,6 +65,7 @@ go stale. Add anything that cost you time to work out.
 | A phase's way in: a cut-scene, a pull (the Vault's)    | `BossArrivalDef`, `Sim.startArrival`, `stepArrival`, `Sim.dropProp`    |
 | A prop that acts (the Archive Guardian's poses)        | `MapPropDef.poses`, `Sim.setPropPose`, `GameView.drawProp`             |
 | A floor of big pieces: the Archive's real slices       | `FloorDef.pieces`, `units`, `archiveSlices.ts`, `ocellusSlices.ts`     |
+| Scenery that falls with its floor (the braziers)       | `FloorDef.riders`, `FloorView.drawRiders`, `LightingDef` lights' rides |
 | His attacks, the Anchor; a floor held, cracked, rent   | `content/archiveHeart.ts`, `Sim.fireAnchor`, `ArenaFloor.hold`, `rend` |
 | Ocellus's artefacts: boons on islands, the HUD's row   | `ArenaFeatures.artefacts`, `Sim.stepArtefacts`, `ui/AbilityButton.tsx` |
 | Portals: his gates and rifts, through for all          | `core/portals.ts`, `Sim.portals`, `BossFightView.drawPortals`          |

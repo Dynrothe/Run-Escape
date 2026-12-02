@@ -37,8 +37,9 @@ const SHIPPED_HASHES: Record<string, string> = {
     beneath_cursed_sands: "5c8af37f8d7dd69e1ba682d4b3910d780a2f5a5be76e62e556eba8cd3700d722",
     battle_for_varrock: "437af27aa0cd7ad401d4f91f7aea4e726064c7fa436bccc50c2b49357b165d66",
     // Ocellus's map: the Vault (the Archive's Heart: its platform, islands and bridge over its
-    // pit), the Rift's islands and the Archive's round room, far apart, and their scenery
-    ocellus: "ddd253f9cccc05d1b31219eef45cef2952c223da8e7b9f97d83ce190bae50ead",
+    // pit), the Rift's islands and the Archive's round room, far apart, and their scenery (the
+    // Archive's and the Rift's braziers the floor's since H5, not the map's)
+    ocellus: "18a989d0e69d927851abc4ddc4348d41575976414da3babcca8ad09a3e434665",
 };
 
 const check = !!process.env.CHECK;

@@ -341,7 +341,15 @@ export type EnemyDef = {
         message?: string;
         // Its boss's animation as it's thrown off
         seq?: number;
-        lash?: { spotAnim: number; gap: number; height: number; hitSpotAnim?: number };
+        // lash: its spot animation laid every gap tiles from it to him, height up, scaled to fit
+        // tiles round if fit; what hits him on him; and a line along the floor between (drawn)
+        lash?: {
+            spotAnim: number;
+            gap: number;
+            height: number;
+            fit?: number;
+            hitSpotAnim?: number;
+        };
     };
     // With looks: the seqs baked on each look, by index (all of them on each when unset), for a
     // boss whose forms each play their own (Ocellus's)
@@ -671,8 +679,9 @@ export type GroundPatternDef = {
     // tile cracks, and cracked already, it falls. A round mark rends the tile under its middle.
     rends?: boolean;
     // Marked by a shadow on the floor, darkening as what falls comes down (BossAttackDef.falls),
-    // rather than by its spot animation
-    shadow?: boolean;
+    // rather than by its spot animation: a dark disc with a pale rim where it'll reach, or "soft",
+    // a shadow's soft-edged dark growing and deepening, its reach a faint rim (the Rift's debris)
+    shadow?: boolean | "soft";
     radius: number;
     // Set: it stays armed this many seconds after the windup, going off under
     // whoever comes within radius rather than landing all at once (spores)
@@ -1976,7 +1985,7 @@ export type BossCollapseDef = {
 // first plays its pose, spotAnims at the middle, debris round it, shake, and the phase's bar and
 // music begin (its stage); at explode.at it plays its pose (from so many seconds into it), its
 // spot animations at the middle (each turned yaw, height up, fit its radius), shake and a flash,
-// and it's gone at goneAt. Its boss steps out of a portal (appear: opened at open, seen at at,
+// its bursts again after (explode.again), and it's gone at goneAt. Its boss steps out of a portal (appear: opened at open, seen at at,
 // from tiles from the middle toward the heroes and a little aside; its seq and spotAnim) and walks
 // walk tiles a second to beside tiles from the middle, toward them. Then the
 // pull: pull.seconds of its boss dragging what's left (pull.prop) out of it, playing seq, its guard
@@ -1996,6 +2005,7 @@ export type BossArrivalDef = {
         // Debris thrown off round it (spot animations, so many, out tiles from the middle)
         debris?: { spotAnim: number; count: number; out: number };
         shake?: number;
+        // Said as it lands: the phase's own toast (its name's on the bar), not one more
         message?: string;
     };
     explode: {
@@ -2007,6 +2017,13 @@ export type BossArrivalDef = {
         flash?: string;
         goneAt: number;
         sound?: number;
+        // More bursts after it (at seconds into the cut-scene, each its spot animations and
+        // shake), so the blast holds as long as the wreck takes to go
+        again?: {
+            at: number;
+            spotAnims: { spotAnim: number; yaw?: number; height?: number; fit?: number }[];
+            shake?: number;
+        }[];
     };
     appear: {
         open: number;
@@ -3548,8 +3565,10 @@ export type LightingDef = {
     // can change it for a while (BossPhasesDef light, Sim.dimTo).
     ambient?: number;
     ambientColor?: number;
-    // Lights that stay put, world tiles. Sim lights: weapons aim by them (litTargetsOnly).
-    lights?: (LightLook & { x: number; y: number })[];
+    // Lights that stay put, world tiles. Sim lights: weapons aim by them (litTargetsOnly). rides:
+    // a floor's tile (world tiles) it's out while gone, the light of what stands on it
+    // (FloorDef.riders: a brazier falling with its floor)
+    lights?: (LightLook & { x: number; y: number; rides?: { x: number; y: number } })[];
     // A light round each player. A sim light.
     player?: LightLook;
     // Scenery that lights itself, by loc id: every one on the map. Only drawn: weapons don't aim
@@ -4282,6 +4301,9 @@ export type FloorDef = {
     // Groups that go as one (FloorUnitDef): the Archive's slices and straights, which can't be
     // seen to break in pieces of their own
     units?: FloorUnitDef[];
+    // Scenery that stands on the floor and goes with it (FloorRiderDef, client/FloorView.ts): the
+    // Archive's and the Rift's braziers. Drawn only
+    riders?: FloorRiderDef[];
     // The light under the floor, in its cracks as tiles tremble and far below (0xRRGGBB)
     glow?: number;
     // How a pattern shows every tile it'll hit from the moment it starts, unless it says
@@ -4303,6 +4325,21 @@ export type FloorDef = {
     triggers?: Record<string, FloorTriggerDef>;
     // The floor's phases by name (FloorActionDef "phase"): another script, and skins swapped
     phases?: Record<string, FloorPhaseDef>;
+};
+
+// A loc standing on a floor (FloorDef.riders), drawn by client/FloorView.ts rather than laid with
+// the map, so it goes with the floor: it rattles as the tile it's on is warned, falls with it,
+// turning over and fading, and comes back with it. Its middle in world tiles (x, y), turned
+// (0 to 3, as a loc's rotation), playing its own animation if animated (a brazier's flame). on:
+// the world tile it stands on, when that isn't the one under it (a brazier over the void beside
+// an island, which falls with the island's tile). Its light, if it has one (LightingDef lights,
+// rides), goes out as it falls.
+export type FloorRiderDef = {
+    locs: { loc: number; animated?: boolean }[];
+    x: number;
+    y: number;
+    turn?: number;
+    on?: { x: number; y: number };
 };
 
 // A floor that breaks up in blocks as it falls (FloorDef.collapse), as the Fractured Archive's

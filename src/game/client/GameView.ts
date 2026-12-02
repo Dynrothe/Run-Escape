@@ -137,6 +137,11 @@ const CHILLED_TINT = 0xd4ecff;
 // Tiles past a sheltered swing's shelter its storm's edge starts, closing in as it winds up
 // (BossAttackDef.outside)
 const STORM_EDGE = 9;
+// A soft shadow (GroundPatternDef.shadow "soft"): discs one inside another, each this dark, out to
+// this much past what it'll hit, so its middle's darkest and its edge fades
+const SOFT_SHADOW_RINGS = 5;
+const SOFT_SHADOW_ALPHA = 0.16;
+const SOFT_SHADOW_SPREAD = 1.35;
 // Co-op teammates' names and arrows, like a friend's name in the client, and
 // the name of one who's down (out of the run)
 export const TEAMMATE_COLOR = "#00ff80";
@@ -3613,6 +3618,8 @@ export class GameView {
                         squareCorners(hazard.x, hazard.y, whole ? half : half * t),
                     ),
                 );
+            } else if (ground.shadow === "soft") {
+                this.drawSoftShadow(overlay, sim, hazard.x, hazard.y, hazard.radius, t);
             } else if (ground.shadow) {
                 this.drawShadow(overlay, sim, hazard.x, hazard.y, hazard.radius, t);
             } else {
@@ -3797,6 +3804,32 @@ export class GameView {
         this.traceGroundCircle(overlay, sim, x, y, radius);
         ctx.lineWidth = 2;
         ctx.strokeStyle = `rgba(255, 228, 170, ${0.45 + 0.45 * t})`;
+        ctx.stroke();
+    }
+
+    // A shadow on the floor (GroundPatternDef.shadow "soft"): what's coming down's dark, soft at
+    // its edge and deepest at its middle, a little bigger than it'll hit (a shadow spreads) as it
+    // comes, and only a faint rim at its reach, so it reads as a shadow, not a ring
+    private drawSoftShadow(
+        overlay: Overlay,
+        sim: Sim,
+        x: number,
+        y: number,
+        radius: number,
+        t: number,
+    ): void {
+        const ctx = overlay.ctx;
+        const strength = 0.25 + 0.75 * t;
+        const grown = 0.6 + 0.4 * t;
+        for (let k = 0; k < SOFT_SHADOW_RINGS; k++) {
+            const share = 1 - k / SOFT_SHADOW_RINGS;
+            this.traceGroundCircle(overlay, sim, x, y, radius * SOFT_SHADOW_SPREAD * grown * share);
+            ctx.fillStyle = `rgba(6, 4, 14, ${(SOFT_SHADOW_ALPHA * strength).toFixed(3)})`;
+            ctx.fill();
+        }
+        this.traceGroundCircle(overlay, sim, x, y, radius);
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = `rgba(255, 228, 170, ${(0.12 + 0.18 * t).toFixed(3)})`;
         ctx.stroke();
     }
 

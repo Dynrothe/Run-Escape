@@ -768,6 +768,11 @@ export function getFloorPieceLocKey(locId: number, seq?: number): string {
     return "floorpieceloc:" + locId + (seq !== undefined ? ":" + seq : "");
 }
 
+// Scenery standing on a floor (FloorDef.riders), on its own animation if animated
+export function getFloorRiderKey(locId: number, animated = false): string {
+    return "floorrider:" + locId + (animated ? ":a" : "");
+}
+
 // A floor's tile skin (FloorDef.skins): what it's baked from is all there is to it
 export function getFloorSkinKey(skin: FloorSkinDef): string {
     const { spotAnim, loc, model, recolor, retexture, scale } = skin;
@@ -1203,6 +1208,15 @@ export class GameAssets {
             ]) {
                 requests.push({ kind: "loc", key: getFloorPieceKey(locId), locId });
             }
+            // What stands on it and goes with it (FloorDef.riders)
+            const riderLocs = new Map<string, LocBakeRequest>();
+            for (const rider of map.floor?.riders ?? []) {
+                for (const { loc, animated } of rider.locs) {
+                    const key = getFloorRiderKey(loc, animated);
+                    riderLocs.set(key, { kind: "loc", key, locId: loc, animated });
+                }
+            }
+            requests.push(...riderLocs.values());
             // A collapsing floor's cracks, played as they open (FloorDef.collapse)
             for (const locId of map.floor?.collapse?.cracks ?? []) {
                 requests.push({ kind: "loc", key: getFloorCrackKey(locId), locId, animated: true });

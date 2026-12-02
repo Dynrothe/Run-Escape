@@ -12,6 +12,7 @@ import type {
     FloorMaterialFxDef,
     FloorPieceDef,
     FloorPieceLocDef,
+    FloorRiderDef,
     FloorSkinDef,
 } from "../content/types";
 import {
@@ -31,6 +32,7 @@ import {
     getFloorLidKey,
     getFloorPieceKey,
     getFloorPieceLocKey,
+    getFloorRiderKey,
     getFloorSkinKey,
 } from "./GameAssets";
 
@@ -282,6 +284,12 @@ function piecesLift(): number | undefined {
     return typeof lift === "number" ? lift : undefined;
 }
 
+// What stands on the floor (FloorDef.riders) falls this much slower than a tile and further, as
+// something taller tips over and drops away, turning over this much (RS angle units) as it goes
+const RIDER_FALL = 1.4;
+const RIDER_DEPTH = 1.5;
+const RIDER_TURN = 520;
+const RIDER_VIEW = 24;
 const DRIFT_BOB = 0.18;
 const DRIFT_RATE = 0.12;
 
@@ -407,6 +415,9 @@ export class FloorView {
 
     // The tiles the floor's big pieces cover (FloorDef.pieces), not drawn as tiles; worked out
     // once a floor
+    // The tiles riders stand on (FloorDef.riders), and when the big piece over each is seen to
+    // fall (drawPieces), so a rider goes as its piece does, not as its tile does
+    private ridden?: Map<number, number>;
     private piecesFor?: FloorDef;
     private pieceMask?: Uint8Array;
 
@@ -805,6 +816,13 @@ export class FloorView {
             }
         }
         this.drawUnder(actors, sim, floor, slab, rising, tick);
+        if (def.riders) {
+            this.ridden ??= new Map();
+            for (const rider of def.riders) {
+                const on = rider.on ?? rider;
+                this.ridden.set(floor.index(Math.floor(on.x), Math.floor(on.y)), -1);
+            }
+        }
         if (def.pieces) {
             this.drawPieces(actors, sim, floor, def.pieces, now);
         }
@@ -814,6 +832,97 @@ export class FloorView {
         if (def.drift) {
             this.drawDrift(actors, sim, floor, def.drift, seconds);
         }
+        if (def.riders) {
+            this.drawRiders(actors, sim, floor, def.riders, now, fallTicks);
+        }
+    }
+
+    // When the big piece over a rider's tile is seen to fall (drawPieces), or never
+    private pieceStart(i: number): number {
+        const start = this.ridden?.get(i) ?? -1;
+        return start === -1 ? Infinity : start;
+    }
+
+    // What stands on the floor (FloorDef.riders), going with the tile it's on: rattling and sagging
+    // through its warning, tipping over and falling away as it goes, fading into the dark, and back
+    // up out of it with the tile
+    private drawRiders(
+        actors: ActorRenderer,
+        sim: Sim,
+        floor: ArenaFloor,
+        riders: FloorRiderDef[],
+        now: number,
+        fallTicks: number,
+    ): void {
+        const options = this.options;
+        const tick = Math.floor(now);
+        const seconds = now / TICKS_PER_SECOND;
+        const player = sim.player;
+        for (const rider of riders) {
+            // A few of them: drawn as far as the camera sees past the floor's own reach
+            const dx = rider.x - player.x;
+            const dy = rider.y - player.y;
+            if (Math.abs(dx) > RIDER_VIEW || dy > RIDER_VIEW || dy < -RIDER_VIEW) {
+                continue;
+            }
+            const on = rider.on ?? rider;
+            const i = floor.index(Math.floor(on.x), Math.floor(on.y));
+            if (i < 0) {
+                continue;
+            }
+            const phase = this.phase(i);
+            const ground = sim.grid.getHeight(rider.x, rider.y) / 128;
+            let down = 0;
+            let turn = 0;
+            this.reset();
+            const dropAt = floor.dropAt[i];
+            const restoreAt = floor.restoreAt[i];
+            const dropWarnAt = floor.dropWarnAt[i];
+            if (restoreAt !== -1 && tick >= restoreAt) {
+                // Back up out of the dark with its tile
+                const t = smooth((now - restoreAt) / Math.max(1, floor.restoredAt[i] - restoreAt));
+                options.alpha = Math.min(1, t * 2);
+                down = (1 - t) * RESTORE_DEPTH;
+            } else if (dropAt !== -1 && tick >= Math.min(dropAt, this.pieceStart(i))) {
+                // Tipping over and falling away, slower than its tile (it's taller), then gone:
+                // as its tile goes, or as the big piece it's on is seen to
+                const from = Math.min(dropAt, this.pieceStart(i));
+                const t = (now - from) / (fallTicks * RIDER_FALL);
+                if (t >= 1) {
+                    continue;
+                }
+                options.alpha = t < FADE_FROM ? 1 : 1 - (t - FADE_FROM) / (1 - FADE_FROM);
+                down = t * t * FALL_DEPTH * RIDER_DEPTH;
+                const over = smooth(Math.min(1, t * 1.6)) * RIDER_TURN;
+                options.pitch = over * Math.cos(phase * Math.PI * 2);
+                options.roll = over * Math.sin(phase * Math.PI * 2);
+            } else if (dropWarnAt !== -1 && tick >= dropWarnAt) {
+                // Rattling and sagging with its tile
+                const t = Math.min(1, (now - dropWarnAt) / Math.max(1, dropAt - dropWarnAt));
+                const tremor = this.tremor(seconds, phase, SAG_TREMOR * (0.4 + 0.6 * t), 0);
+                down = t * t * SAG_DEPTH + tremor.lift;
+                turn = tremor.turn;
+            }
+            for (const part of rider.locs) {
+                const model = this.assets.get(getFloorRiderKey(part.loc, part.animated));
+                if (!model) {
+                    continue;
+                }
+                const anim = model.anims[0];
+                const frame = part.animated && anim ? anim.getFrame(tick, true) : 0;
+                actors.draw(
+                    model,
+                    anim,
+                    frame,
+                    rider.x,
+                    ground + down,
+                    rider.y,
+                    ((rider.turn ?? 0) & 3) * 512 + turn,
+                    options,
+                );
+            }
+        }
+        this.reset();
     }
 
     // A collapsing floor's blocks going (FloorCollapseDef): each block's tiles going together, by
@@ -1075,6 +1184,14 @@ export class FloorView {
                     continue;
                 }
                 const start = drop - fall.at * TICKS_PER_SECOND;
+                // What stands on it goes as it's seen to (drawRiders)
+                if (this.ridden) {
+                    for (const i of layout.groups.get(part.group) ?? []) {
+                        if (this.ridden.has(i)) {
+                            this.ridden.set(i, start);
+                        }
+                    }
+                }
                 if (now >= start) {
                     // Seen falling a while after its last tile's gone, then left to the void
                     if (now <= last + after) {

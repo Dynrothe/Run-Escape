@@ -11,6 +11,7 @@ import {
     OCELLUS_ANCHOR,
     OCELLUS_BLADE_ID,
     OCELLUS_HITPOINTS,
+    OCELLUS_PHASE_HITPOINTS,
     OCELLUS_START_DISTANCE,
 } from "../content/archiveHeart";
 import { getCharacter } from "../content/characters";
@@ -129,6 +130,41 @@ describe("the map", () => {
         expect(map.floor).toBe(ARCHIVE_HEART_FLOOR);
         expect(map.hits?.throughArmor).toBe(true);
         expect(getWeapon(ASCENSION_CROSSBOWS_ID).levels).toHaveLength(5);
+    });
+
+    test("the Archive's braziers and the Rift's go with the floor they stand by, their lights too", () => {
+        const sim = createSim();
+        const riders = ARCHIVE_HEART_FLOOR.riders!;
+        expect(riders).toHaveLength(8);
+        const floor = sim.floor!;
+        const tileOn = (r: (typeof riders)[number]) =>
+            floor.index(Math.floor(r.on!.x), Math.floor(r.on!.y));
+        for (const rider of riders) {
+            // Beside the floor's edge, over the void, each tied to a tile of floor beside it
+            const i = tileOn(rider);
+            expect(floor.layout.mask[i]).toBe(1);
+            expect(floor.layout.mask[floor.index(Math.floor(rider.x), Math.floor(rider.y))]).toBe(
+                0,
+            );
+            expect(Math.hypot(rider.on!.x - rider.x, rider.on!.y - rider.y)).toBeLessThan(1.5);
+            expect(rider.locs.map((l) => l.loc)).toEqual([62894, 62895]);
+        }
+        // Their light out once that tile's gone: the north-east quadrant's, as phase 2's collapse
+        // takes it
+        startFight(sim);
+        const lit = () => sim.lights.filter((l) => l.kind === "map").length;
+        const before = lit();
+        const ne = riders[0];
+        const piece = ARCHIVE_HEART_FLOOR.pieces!.find((p) => p.group === "a_slice_ne")!;
+        for (const action of piece.fall!) {
+            sim.floorAct(action);
+        }
+        run(sim, 6);
+        expect(floor.isGone(tileOn(ne), sim.tick)).toBe(true);
+        expect(lit()).toBe(before - 1);
+        expect(
+            sim.lights.some((l) => l.kind === "map" && Math.hypot(l.x - ne.x, l.y - ne.y) < 0.01),
+        ).toBe(false);
     });
 
     test("plays Artifacts of Old, and Ascension from phase 3", () => {
@@ -250,6 +286,11 @@ function ocellus() {
     return getEnemy(OCELLUS_ID);
 }
 
+// What's left of him as a phase ends (0-based), a share of his hitpoints
+function until(phase: number): number {
+    return ocellus().boss!.phases!.phases[phase].until!;
+}
+
 function attackNamed(name: string): BossAttackDef {
     return ocellus().boss!.attacks.find((a) => a.name === name)!;
 }
@@ -320,7 +361,14 @@ const groupOf = (sim: Sim, i: number) =>
 describe("Ocellus, phase 1", () => {
     test("four phases by his hitpoints, a full bar each, a pause between", () => {
         const phases = ocellus().boss!.phases!;
-        expect(phases.phases.map((p) => p.until)).toEqual([0.75, 0.5, 0.14, undefined]);
+        // Each phase's end what's left of him after its share (OCELLUS_PHASE_HITPOINTS)
+        const all = OCELLUS_PHASE_HITPOINTS.reduce((a, b) => a + b, 0);
+        expect(all).toBe(OCELLUS_HITPOINTS);
+        OCELLUS_PHASE_HITPOINTS.slice(0, 3).forEach((_, k) => {
+            const left = all - OCELLUS_PHASE_HITPOINTS.slice(0, k + 1).reduce((a, b) => a + b, 0);
+            expect(phases.phases[k].until).toBeCloseTo(left / all, 4);
+        });
+        expect(phases.phases[3].until).toBeUndefined();
         expect(phases.barPerPhase).toBe(true);
         expect(phases.threshold?.seconds).toBe(2.4);
         expect(ocellus().hp).toBe(OCELLUS_HITPOINTS);
@@ -553,10 +601,12 @@ describe("Ocellus, phase 1", () => {
         }
     });
 
-    test("from 85% a pair, straight then the diagonals 0.6 s later, both shown from the start", () => {
+    test("60% into phase 1 a pair, straight then the diagonals 0.6 s later, both shown from the start", () => {
         const pair = attackNamed("Rending Charges");
-        expect(pair.whileHp).toEqual({ below: 0.85 });
-        expect(attackNamed("Rending Charge").whileHp).toEqual({ above: 0.85 });
+        // 60% of the way into phase 1
+        const from = 1 - 0.6 * (1 - until(0));
+        expect(pair.whileHp!.below).toBeCloseTo(from, 3);
+        expect(attackNamed("Rending Charge").whileHp!.above).toBe(pair.whileHp!.below);
         const sim = createSim();
         const boss = startFight(sim);
         // Between a straight spoke and a diagonal, three tiles out from him: clear of both
@@ -571,7 +621,7 @@ describe("Ocellus, phase 1", () => {
         expect(sim.isExposed(boss)).toBe(true);
     });
 
-    test("he uses phase 1's kit by his hitpoints: the pair only from 85%", () => {
+    test("he uses phase 1's kit by his hitpoints: the pair only from 60% into it", () => {
         const sim = createSim(5);
         const boss = startFight(sim);
         boss.attackCooldown = 0;
@@ -599,7 +649,7 @@ describe("Ocellus, phase 1", () => {
         startFight(sim);
         const boss = sim.enemies.find((e) => e.def.id === OCELLUS_ID)!;
         boss.attackCooldown = 0;
-        boss.hp = boss.maxHp * 0.8;
+        boss.hp = boss.maxHp * (until(0) + 0.05);
         const floor = sim.floor!;
         const pieces = () => floor["pieces"]([]).pieces;
         const start = pieces();
@@ -892,7 +942,7 @@ describe("Ocellus, phase 2", () => {
         const sim = createSim();
         const boss = startFight(sim);
         expect(boss.variant).toBe(0);
-        boss.hp = Math.round(boss.maxHp * 0.75) + 1;
+        boss.hp = Math.round(boss.maxHp * until(0)) + 1;
         sim.damageEnemy(boss, 50, 0, boss.x, boss.y, 0);
         expect(boss.variant).toBe(1);
         expect(boss.attackSeq).toBe(ocellus().boss!.phases!.phases[1].threshold!.seq);
@@ -920,7 +970,7 @@ describe("Ocellus, phase 2", () => {
         const seen = new Set<string>();
         for (let i = 0; i < 70 * TICKS_PER_SECOND; i++) {
             sim.player.hp = sim.player.maxHp;
-            boss.hp = Math.max(boss.hp, boss.maxHp * 0.6);
+            boss.hp = Math.max(boss.hp, boss.maxHp * (until(1) + 0.1));
             sim.step(Math.cos(i / 90) * 0.5, Math.sin(i / 90) * 0.5);
             const name = boss.bossState?.windup?.attack.name;
             if (name) {
@@ -993,12 +1043,13 @@ describe("Ocellus, phase 2", () => {
         expect(radius * TURN).toBeLessThan(4);
     });
 
-    test("a second hand opposite from 58%", () => {
+    test("a second hand opposite from 68% into phase 2", () => {
         const sim = createSim();
         const boss = startFight(sim);
         toPhase(sim, boss, 2);
         expect(sim.hands).toHaveLength(1);
-        boss.hp = Math.round(boss.maxHp * 0.58);
+        // 68% of the way into phase 2
+        boss.hp = Math.round(boss.maxHp * (until(0) - 0.68 * (until(0) - until(1))));
         run(sim, 0.1);
         expect(sim.hands).toHaveLength(2);
         const [one, two] = sim.hands;
@@ -1157,6 +1208,10 @@ describe("Ocellus, phase 2", () => {
         expect(
             sim.effects.some((e) => e.spotAnim === lash.hitSpotAnim && e.enemyUid === boss.uid),
         ).toBe(true);
+        // bigger than it's made (it's small from the game's camera), and its line along the floor
+        // from it to him, for the view
+        expect(laid.every((e) => e.fitRadius === lash.fit)).toBe(true);
+        expect(sim.lashes).toMatchObject([{ x: stood.x, y: stood.y, toX: A.x + 10, toY: A.y }]);
         // Not brought to it, nor thrown: where he stood
         run(sim, 1);
         expect(boss.flung).toBeUndefined();
@@ -1291,7 +1346,7 @@ function takeArtefact(sim: Sim, id: string): void {
 // ---- The chase (the design's 16.3): through the Rift between phases 2 and 3 ----
 
 const RIFT = ARCHIVE_HEART.rift;
-const SHAKE = (hard: boolean) => (hard ? 1.4 : 2);
+const SHAKE = (hard: boolean) => (hard ? 1.6 : 2);
 // An arena tile's middle, in world tiles
 const riftAt = (t: { x: number; y: number }) => ({ x: O.x + t.x + 0.5, y: O.y + t.y + 0.5 });
 type Chase = NonNullable<Sim["chase"]>;
@@ -1688,9 +1743,11 @@ describe("the arrival in the Vault", () => {
         arrivalAt(sim, arrival, ARRIVAL.fall.at + ARRIVAL.fall.seconds + 0.02);
         expect(sim.propPoses.get("vault_guardian")!.pose).toBe("land");
         const events = sim.takeEvents();
+        // One toast: the crash's line, as the phase's (its name's on the bar)
         expect(events.filter((e) => e.type === "bossStage")).toMatchObject([
-            { phase: 3, enemyId: OCELLUS_ID },
+            { phase: 3, enemyId: OCELLUS_ID, message: ARRIVAL.crash.message },
         ]);
+        expect(events.some((e) => e.type === "notice")).toBe(false);
         expect(events.some((e) => e.type === "bossImpact" && e.shake > 0)).toBe(true);
         expect(sim.effects.some((e) => e.spotAnim === 4281)).toBe(true);
         // It blows apart, and is gone; the Blade stands in the wreck
@@ -1700,6 +1757,16 @@ describe("the arrival in the Vault", () => {
             expect(sim.effects.some((e) => e.spotAnim === spotAnim)).toBe(true);
         }
         expect(sim.takeEvents().some((e) => e.type === "bossImpact" && e.flash)).toBe(true);
+        // and bursts again as it goes, so the blast holds: wider, then smaller, past its going
+        const crashes = () => sim.effects.filter((e) => e.spotAnim === 4339).length;
+        const again = ARRIVAL.explode.again!;
+        expect(again.map((b) => b.at)).toEqual([...again.map((b) => b.at)].sort());
+        expect(again[again.length - 1].at).toBeGreaterThan(ARRIVAL.explode.goneAt);
+        expect(again[0].at).toBeLessThan(ARRIVAL.explode.goneAt);
+        arrivalAt(sim, arrival, again[0].at + 0.02);
+        expect(crashes()).toBeGreaterThanOrEqual(1);
+        expect(sim.effects.some((e) => e.spotAnim === 4339 && e.fitRadius === 4.6)).toBe(true);
+        expect(sim.takeEvents().some((e) => e.type === "bossImpact" && e.shake > 0)).toBe(true);
         arrivalAt(sim, arrival, ARRIVAL.explode.goneAt + 0.02);
         expect(sim.propPoses.get("vault_guardian")!.hidden).toBe(true);
         expect(sim.propPoses.get("vault_blade")!.hidden).toBeUndefined();
@@ -1833,7 +1900,7 @@ describe("the arrival in the Vault", () => {
             run(sim, (phase.pauseEnd! - sim.tick) / TICKS_PER_SECOND + 0.1);
             quiet(sim, boss);
             // His first Unleash, then his second
-            boss.hp = Math.round(boss.maxHp * 0.45);
+            boss.hp = Math.round(boss.maxHp * (until(1) - 0.05));
             use(sim, boss, "Unleash");
             const first = boss.bossState!.windup!;
             results.push((first.landTick - first.startTick) / TICKS_PER_SECOND);
@@ -2160,7 +2227,7 @@ describe("Ocellus, phase 3", () => {
             const bands = [0, 1, 2].map((band) => [...times(`straight_${s}_${band}`)]);
             expect(bands.map((b) => b.length)).toEqual([1, 1, 1]);
             expect(bands.map((b) => (b[0] - first) / TICKS_PER_SECOND)).toEqual(
-                [0, 0.3, 0.7].map((at) => Math.round((at + k * 0.4) * 100) / 100),
+                [0, 0.3, 0.7].map((at) => Math.round((at + k * 0.6) * 100) / 100),
             );
             // and shaken the seams' whole warning first, never less
             for (const i of groups.get(`straight_${s}`)!) {
@@ -2825,7 +2892,7 @@ describe("the Archive Guardian", () => {
         expect(actor.focus).toBeUndefined();
         expect(sim.hazards).toHaveLength(0);
         // Into phase 2: its threshold, the Blade falling onto it, nothing of its till he's up
-        boss.hp = Math.round(boss.maxHp * 0.75) + 1;
+        boss.hp = Math.round(boss.maxHp * until(0)) + 1;
         sim.damageEnemy(boss, 50, 0, boss.x, boss.y, 0);
         const pause = boss.bossState!.phase!.pauseEnd!;
         while (sim.tick < pause) {
@@ -2999,11 +3066,11 @@ describe("the Archive Guardian", () => {
                 }
                 const phase = boss.bossState?.phase?.index ?? 0;
                 if (i === 60 * TICKS_PER_SECOND && phase === 0) {
-                    boss.hp = Math.round(boss.maxHp * 0.75) + 1;
+                    boss.hp = Math.round(boss.maxHp * until(0)) + 1;
                     sim.damageEnemy(boss, 50, 0, boss.x, boss.y, 0);
                 }
                 if (phase === 1) {
-                    boss.hp = Math.max(boss.hp, Math.round(boss.maxHp * 0.6));
+                    boss.hp = Math.max(boss.hp, Math.round(boss.maxHp * (until(1) + 0.1)));
                     const stood = blade(sim);
                     if (stood && !charged && i > 80 * TICKS_PER_SECOND) {
                         charged = true;
@@ -3075,7 +3142,7 @@ describe("the Archive Guardian", () => {
         const sim = createSim();
         const boss = startFight(sim);
         const actor = sim.hazardActor!;
-        boss.hp = Math.round(boss.maxHp * 0.75) + 1;
+        boss.hp = Math.round(boss.maxHp * until(0)) + 1;
         sim.damageEnemy(boss, 50, 0, boss.x, boss.y, 0);
         sim.step(0, 0);
         const pin = ocellus().boss!.hazardActor!.pin!;

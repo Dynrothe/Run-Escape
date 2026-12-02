@@ -230,6 +230,19 @@ describe("the Archive's Heart", () => {
         for (const b of archive.braziers) {
             expect(charAt(b.x, b.y)).toBe(".");
         }
+        // Its braziers and the Rift's aren't the map's: they stand by the floor and fall with it
+        // (FloorDef.riders); only the Vault's islands' are laid
+        const inBox = (
+            r: { x0: number; y0: number; x1: number; y1: number },
+            x: number,
+            y: number,
+        ) => x >= base + r.x0 && x <= base + r.x1 && y >= base + r.y0 && y <= base + r.y1;
+        const braziers = grid.locs.filter((l) => l.id === 62894 || l.id === 62895);
+        expect(braziers).toHaveLength(8);
+        expect(
+            braziers.some((l) => inBox(archive.box, l.x, l.y) || inBox(rift.box, l.x, l.y)),
+        ).toBe(false);
+        expect(ARCHIVE_HEART_FLOOR.riders).toHaveLength(8);
     });
 
     it("walks the Archive from its start, all of it, and the Rift end to end, apart", () => {

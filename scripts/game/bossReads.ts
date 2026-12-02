@@ -1468,6 +1468,7 @@ function ocellusDanger(
     margin: number,
     hands = true,
     focusing = true,
+    firedBeam = true,
 ): boolean {
     const radius = sim.player.radius;
     if (!floorHolds(sim, x, y)) {
@@ -1505,7 +1506,7 @@ function ocellusDanger(
             return true;
         }
     }
-    const fired = actor?.beam;
+    const fired = firedBeam ? actor?.beam : undefined;
     if (actor && fired) {
         const beam = fired.attack.beam!;
         if (sim.beamStretch(beam, sim.tick - fired.firedTick)) {
@@ -2254,7 +2255,16 @@ export function anchorFightMove(sim: Sim, boss: Enemy, gates = true): Point | un
         sim.hazards.some((h) => h.strip && h.endTick !== -1 && h.landTick >= sim.tick);
     if (lined && ocellusDanger(sim, boss, player.x, player.y, FLOOR_CLEAR)) {
         const side = lineDodge(sim, boss);
-        if (side) {
+        // Clear of the line, it stays; but not where something else is coming (his earth thrown
+        // as the beam sweeps out was most of what hit the bot in phase 1): somewhere clear of both
+        const stays = side !== undefined && side.x === 0 && side.y === 0;
+        if (
+            side &&
+            !(
+                stays &&
+                ocellusDanger(sim, boss, player.x, player.y, FLOOR_CLEAR, true, false, false)
+            )
+        ) {
             return side;
         }
         const spot = clearSpot(sim, boss, near, far);
