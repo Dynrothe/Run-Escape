@@ -149,7 +149,7 @@ const RUIN_AT = { x: 5, y: 9 };
 // seams fall, the stones and the Heart's stairs are the only ways between quadrants. The islands
 // are stacks at heights of their own (the map's ground under them, ISLAND_RAISE).
 // docs/design/ocellus.md, 5.
-const LEVEL = { south: 0.55, plateau: 0.75, north: 0.95, heart: 1.5 };
+const LEVEL = { south: 0.55, plateau: 0.75, north: 0.95, heart: 0.95 };
 const ISLAND_RAISE: Record<ArchiveCorner, number> = { ne: 2.25, nw: 1.5, se: -0.5, sw: -1 };
 // Map height units a tile
 const HEIGHT_UNITS = 16;
@@ -402,7 +402,10 @@ function levelAt(
     }
     const stair = (plateau + heart) / 2;
     // The Heart's stairs, a step up on each side, and its corners a landing between them, so
-    // they're walked round as one
+    // they're walked round as one. The dais is a fifth of a tile up, a tenth a step, so nothing
+    // round it is a ledge: three quarters up (H5), each landing stood a ledge over the plateau on
+    // its two outer sides and each stair's side one over the landing, none of it drawn, and the
+    // floor round the Heart's corners blocked where it looked open (H6)
     if (Math.max(ax, ay) === STAIRS) {
         if (ax === ay) {
             return { height: stair };

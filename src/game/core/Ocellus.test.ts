@@ -223,6 +223,62 @@ describe("the map", () => {
             expect(sim.grid.isSolid(gate.island.mouth.x, gate.island.mouth.y)).toBe(false);
         }
     });
+
+    // Nothing round the Heart is a ledge (none's drawn): its four corners, a landing raised between
+    // the stairs, blocked the floor round it where it looked open (H6, design 16.13)
+    test("the floor drawn round the Heart is walked on: no ledges, every way out of every tile", () => {
+        const sim = createSim();
+        startFight(sim);
+        expect(sim.moveToPlace("vault")).toBe(true);
+        const floor = sim.floor!;
+        const cx = Math.floor(M.x);
+        const cy = Math.floor(M.y);
+        const ways = [
+            [1, 0],
+            [1, 1],
+            [0, 1],
+            [-1, 1],
+            [-1, 0],
+            [-1, -1],
+            [0, -1],
+            [1, -1],
+        ];
+        const shut: string[] = [];
+        for (let y = cy - 6; y <= cy + 6; y++) {
+            for (let x = cx - 6; x <= cx + 6; x++) {
+                const i = floor.index(x, y);
+                expect(floor.layout.mask[i], `${x - cx},${y - cy}`).toBeTruthy();
+                for (const [dx, dy] of ways.slice(0, 4)) {
+                    const j = floor.index(x + dx, y + dy);
+                    if (dx * dy === 0 && floor.ledgeBetween(i, j)) {
+                        shut.push(`ledge ${x - cx},${y - cy} to ${x + dx - cx},${y + dy - cy}`);
+                    }
+                }
+                // Walked from its middle a third of a second each way, it gets out (but into
+                // the map's own solid tiles, and the Heart's middle 3 by 3: the test's map is
+                // built without the cache, and something of it stands there that the game's
+                // doesn't; shots-build-h6/collision-02 has the game's)
+                const solid = (ax: number, ay: number) =>
+                    sim.grid.isSolid(ax, ay) || (Math.abs(ax - cx) <= 1 && Math.abs(ay - cy) <= 1);
+                if (solid(x, y)) {
+                    continue;
+                }
+                for (const [dx, dy] of ways) {
+                    if (solid(x + dx, y + dy) || solid(x + dx, y) || solid(x, y + dy)) {
+                        continue;
+                    }
+                    place(sim, x + 0.5, y + 0.5);
+                    const length = Math.hypot(dx, dy);
+                    run(sim, 0.3, dx / length, dy / length);
+                    const moved = Math.hypot(sim.player.x - x - 0.5, sim.player.y - y - 0.5);
+                    if (moved < 0.9) {
+                        shut.push(`${x - cx},${y - cy} going ${dx},${dy}: ${moved.toFixed(2)}`);
+                    }
+                }
+            }
+        }
+        expect(shut).toEqual([]);
+    });
 });
 
 describe("the Archivist", () => {
