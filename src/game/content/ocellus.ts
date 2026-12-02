@@ -100,6 +100,33 @@ export const OCELLUS_SEQS = {
     voidAugmenterIdle: 14903,
 };
 
+// Each form's skeleton (its models' bones; a skeletal seq is made for one), and the skeleton each
+// of his seqs above is made for, from the cache (scripts/cache/ocellus-skeletons.ts checks it): a
+// seq played on a form of another skeleton moves the wrong bones and disfigures him. The Keeper's
+// (and the Hooded Figure's, the same models) is 2742, the reaching form's 2743, the Blade in his
+// root arm's 2744. His reaching form has only its idle and its two reaches: the real fight's
+// phase 2 has him stand over the Blade, so nothing else of his plays on it
+export const OCELLUS_SKELETONS: Record<number, number> = {
+    [OCELLUS_NPCS.hoodedFigure]: 2742,
+    [OCELLUS_NPCS.keeper]: 2742,
+    [OCELLUS_NPCS.reaching]: 2743,
+    [OCELLUS_NPCS.unbound]: 2744,
+};
+const S = OCELLUS_SEQS;
+export const OCELLUS_SEQ_SKELETONS: Record<number, number> = Object.fromEntries(
+    (
+        [
+            [2742, [S.keeperIdle, S.keeperWalk, S.projectile, S.projectileEnd, S.charge, S.expend]],
+            [2742, [S.explode, S.teleportOut, S.teleportIn, S.transformation]],
+            [2743, [S.reachingTransform, S.reachingIdle, S.reachToUnbound]],
+            [2744, [S.unboundIdle, S.unboundIdleHigh, S.unboundWalk, S.unboundTransform, S.slash]],
+            [2744, [S.superiorSlash, S.unboundProjectile, S.soulStart, S.soulEnd, S.unleashIn]],
+            [2744, [S.unleashLoop, S.unleashOut, S.death]],
+            [2756, [S.bladeFall]],
+        ] as [number, number[]][]
+    ).flatMap(([skeleton, seqs]) => seqs.map((seq) => [seq, skeleton])),
+);
+
 // His spot animations (SpotanimID, VFX_OCELLUS_*): phase 1's orange attack (FIRE_ATTACK01, the
 // design's Earth) as he casts it, in flight and landing; the blue (WATER_ATTACK01, Water) the same;
 // the Rending Charge's gathering on him and the floor's cracks down a spoke (straight and

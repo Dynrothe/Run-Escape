@@ -1691,7 +1691,11 @@ export const OCELLUS_BLADE_ID = "ocellus_blade";
 const BLADE_FULL = 1500;
 const BLADE_BULLET = 105;
 
-// His forms (EnemyDef.looks): the Keeper, then reaching for the Blade, each with what it plays
+// His forms (EnemyDef.looks): the Keeper, then reaching for the Blade, each with what it plays,
+// every one made for that form's skeleton (OCELLUS_SKELETONS; a move of the Keeper's played on the
+// reaching form disfigured him, H6). A move a form hasn't got plays its idle (GameView): on the
+// reaching form, phase 2's Earth, Keeper's Step, the volleys, the lash's stun and the chase's
+// teleports, as the real fight's phase 2 has him stand
 const KEEPER_SEQS = [
     OCELLUS_SEQS.keeperIdle,
     OCELLUS_SEQS.keeperWalk,
@@ -1701,17 +1705,11 @@ const KEEPER_SEQS = [
     OCELLUS_SEQS.teleportOut,
     OCELLUS_SEQS.teleportIn,
     OCELLUS_SEQS.transformation,
-    OCELLUS_SEQS.death,
 ];
 const REACHING_SEQS = [
-    OCELLUS_SEQS.reachToUnbound,
     OCELLUS_SEQS.reachingIdle,
+    OCELLUS_SEQS.reachToUnbound,
     OCELLUS_SEQS.reachingTransform,
-    OCELLUS_SEQS.projectile,
-    OCELLUS_SEQS.teleportOut,
-    OCELLUS_SEQS.teleportIn,
-    OCELLUS_SEQS.expend,
-    OCELLUS_SEQS.death,
 ];
 const UNBOUND_SEQS = [
     OCELLUS_SEQS.unboundIdle,

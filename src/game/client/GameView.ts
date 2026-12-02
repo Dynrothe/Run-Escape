@@ -3169,7 +3169,8 @@ export class GameView {
         let sink = 0;
         if (enemy.dead) {
             const t = tick - enemy.deathTick;
-            if (deathSeq !== -1) {
+            // (a form without that death, on another skeleton, sinks as itself)
+            if (deathSeq !== -1 && (!enemy.def.lookSeqs || model.hasAnim(deathSeq))) {
                 anim = model.getAnim(deathSeq);
                 // A final boss whose fall the run waits for plays all of its
                 // death (BossDef.fallSeconds); the rest are cut short
@@ -3194,7 +3195,11 @@ export class GameView {
             anim = model.getAnim(def.jumpSeq);
             frame = anim.getFrame(tick - enemy.animStart, false);
         } else if (enemy.anim === "attack" && attackSeq !== -1) {
-            anim = model.getAnim(attackSeq);
+            // A form baked with its own moves (EnemyDef.lookSeqs) plays its idle for one it
+            // hasn't: another form's, made for another skeleton, would disfigure it
+            anim = enemy.def.lookSeqs
+                ? model.getAnimOr(attackSeq, idleSeq)
+                : model.getAnim(attackSeq);
             frame = anim.getFrame(tick - enemy.animStart, false);
         } else {
             const moving =
