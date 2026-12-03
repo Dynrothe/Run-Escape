@@ -349,6 +349,8 @@ export type EnemyDef = {
             height: number;
             fit?: number;
             hitSpotAnim?: number;
+            // Heard as it strikes
+            sound?: number;
         };
     };
     // With looks: the seqs baked on each look, by index (all of them on each when unset), for a
@@ -1932,6 +1934,8 @@ export type BossHazardActorDef = {
         spotAnims?: number[];
         shake?: number;
         message?: string;
+        // Heard as it lands
+        sound?: number;
     };
 };
 
@@ -2012,6 +2016,7 @@ export type BossArrivalDef = {
         shake?: number;
         // Said as it lands: the phase's own toast (its name's on the bar), not one more
         message?: string;
+        sound?: number;
     };
     explode: {
         at: number;
@@ -2030,6 +2035,7 @@ export type BossArrivalDef = {
             at: number;
             spotAnims: { spotAnim: number; yaw?: number; height?: number; fit?: number }[];
             shake?: number;
+            sound?: number;
         }[];
     };
     appear: {
@@ -2047,6 +2053,8 @@ export type BossArrivalDef = {
         seconds: number;
         seq: number;
         spotAnim?: number;
+        // Heard as it begins (what it's dragging out coming loose)
+        sound?: number;
         shout?: string;
         message?: string;
         bind: number;
@@ -2073,7 +2081,10 @@ export type BossChaseDef = {
         accel: number;
         top: number;
         shake: number;
-        hard: { speed: number; top: number };
+        // Most tiles along the way the front's ever behind the hero furthest on (pulled up to
+        // there each tick, H8): it can't be outrun, and stopping long is falling
+        behind?: number;
+        hard: { speed: number; top: number; behind?: number };
     };
     debris: {
         attack: string;
@@ -4255,8 +4266,10 @@ export type FloorDef = {
         // Rows a script's dropRows never takes: the last in front of the boss (a fight's own
         // dropRows can say otherwise, with keep)
         keepRows: number;
-        // As tiles fall, and as the player's hurt by one
+        // As tiles fall, and as the player's hurt by one; heard at most once every soundGap
+        // seconds (H8: the Rift's wave, a few tiles every tick, played it all the time)
         sound: number;
+        soundGap?: number;
         // A fragile tile's warning is this much of warn (default 0.5), and it falls by itself
         // after it's risen this many times (default 2)
         fragile?: { warn?: number; hits?: number };
@@ -4318,6 +4331,8 @@ export type FloorDef = {
     // The pieces' faces wholly more than this many tiles under the floor left out (the slices'
     // rock hangs 12 tiles down), for a phone
     piecesCut?: number;
+    // How many slabs deep a hole's edge is drawn (FloorView's EDGE_TINTS, all four when unset)
+    edgeLayers?: number;
     // Seconds a piece is still drawn falling after its last tile's gone (the Archive's fall on
     // down 12 tiles, out of sight, several thousand triangles each), and as long before it's
     // together again as it comes back; all of its animation without

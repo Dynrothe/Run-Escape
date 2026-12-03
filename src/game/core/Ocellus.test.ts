@@ -15,6 +15,7 @@ import {
     OCELLUS_HITPOINTS,
     OCELLUS_PHASE_HITPOINTS,
     OCELLUS_START_DISTANCE,
+    RUBBLE_GAP,
 } from "../content/archiveHeart";
 import { getCharacter } from "../content/characters";
 import { getEnemy } from "../content/enemies";
@@ -1115,8 +1116,8 @@ describe("Ocellus, phase 2", () => {
         const boss = startFight(sim);
         toPhase(sim, boss, 2);
         expect(sim.hands).toHaveLength(1);
-        // 68% of the way into phase 2
-        boss.hp = Math.round(boss.maxHp * (until(0) - 0.68 * (until(0) - until(1))));
+        // 68% of the way into phase 2 (and not a hitpoint over it, rounded)
+        boss.hp = Math.floor(boss.maxHp * (until(0) - 0.68 * (until(0) - until(1))));
         run(sim, 0.1);
         expect(sim.hands).toHaveLength(2);
         const [one, two] = sim.hands;
@@ -1637,6 +1638,49 @@ describe("the chase", () => {
         expect(sim.chaseFalls(chase, here)).toBe(floor.dropAt[here]);
     });
 
+    // H8 (Dynny: "after few seconds you don't even see the floor collapsing anymore"): pulled up
+    // behind you, the wave's front is never more than its 4 tiles along the way behind you, and
+    // stopping is falling
+    for (const hard of [false, true]) {
+        test(`the wave can't be outrun: never more than 4 tiles behind you; stopping, you fall${hard ? " (hard)" : ""}`, () => {
+            const sim = createSim(2, hard);
+            const boss = startFight(sim);
+            sim.weapons.length = 0;
+            const chase = toRift(sim, boss);
+            calm(chase);
+            const floor = sim.floor!;
+            const behind =
+                (hard ? chase.def.wave.hard.behind : undefined) ?? chase.def.wave.behind!;
+            expect(behind).toBe(4);
+            // How far on you are (the way just ahead of you, round a bend: Sim.chaseLead)
+            const along = () => {
+                const i = floor.index(Math.floor(sim.player.x), Math.floor(sim.player.y));
+                return i >= 0 && chase.way[i] > 0 ? sim.chaseLead(chase, i) : -1;
+            };
+            let move = { x: 0, y: 0 };
+            let most = 0;
+            for (let t = 0; t < 12 * TICKS_PER_SECOND; t++) {
+                if (t % 5 === 0) {
+                    move = chaseMove(sim) ?? { x: 0, y: 0 };
+                }
+                sim.player.invulnerable = 1e9;
+                sim.step(move.x, move.y);
+                expect(sim.runOver).toBe(false);
+                if (sim.tick > chase.waveTick && along() >= 0) {
+                    most = Math.max(most, along() - sim.chaseFront(chase, sim.tick));
+                }
+            }
+            // Run 12 s at your 4 tiles a second it'd be 10 or more behind at its own pace
+            expect(chase.pulled).toBeGreaterThan(3);
+            expect(most).toBeLessThanOrEqual(behind + 0.1);
+            expect(most).toBeGreaterThan(behind - 1);
+            // Stood still a second and a half: the floor under you's gone
+            run(sim, 1.5);
+            expect(sim.runOver).toBe(true);
+            expect(sim.endCause).toBe("rift");
+        });
+    }
+
     test("debris: its shadow 1 s, 8 where it lands, its tile gone 0.5 s after; 1 to 3, ahead", () => {
         const sim = createSim(3);
         const boss = startFight(sim);
@@ -2067,6 +2111,52 @@ describe("the arrival in the Vault", () => {
         expect(arrival.pullEnd - arrival.pullTick).toBe(Math.round(6 * TICKS_PER_SECOND));
     });
 
+    // H8 (Dynny: he faced the player, not the Blade, and the animation restarted over and over):
+    // the whole Pull he's turned to the Blade, wherever you are, and its seq plays once from its
+    // start (held at its end), hit or not, anchored or not
+    test("in the Pull he faces the Blade the whole time, and plays the pull once", () => {
+        for (const anchored of [false, true]) {
+            const sim = createSim();
+            const boss = startFight(sim);
+            const arrival = toPull(sim, boss);
+            // RS yaw (0 south, 512 west, 1024 north) from him to the wreck
+            const to =
+                Math.round(
+                    (Math.atan2(-(arrival.x - boss.x), -(arrival.y - boss.y)) / (2 * Math.PI)) *
+                        2048,
+                ) & 2047;
+            if (anchored) {
+                place(
+                    sim,
+                    boss.x + (sim.player.x - boss.x) * 0.1,
+                    boss.y + 3.5 * Math.sign(sim.player.y - boss.y),
+                );
+                sim.heroes[0].abilityReadyTick = 0;
+                expect(sim.useAbility()).toBe(true);
+                expect(arrival.anchored).toBe(true);
+            }
+            const yaws = new Set<number>();
+            const starts = new Set<number>();
+            for (let i = 0; sim.arrival?.stage === "pull"; i++) {
+                if (i % 7 === 0) {
+                    sim.damageEnemy(boss, 50, 0, boss.x, boss.y, 0);
+                }
+                // walking round him
+                run(sim, 1 / TICKS_PER_SECOND, Math.cos(i * 0.05), Math.sin(i * 0.05));
+                if (sim.arrival?.stage !== "pull") {
+                    break;
+                }
+                yaws.add(boss.yaw);
+                starts.add(boss.animStart);
+                expect(boss.anim).toBe("attack");
+                expect(boss.attackSeq).toBe(ARRIVAL.pull.seq);
+            }
+            // One way all through: at the Blade
+            expect([...yaws]).toEqual([to]);
+            expect([...starts]).toEqual([arrival.pullTick]);
+        }
+    });
+
     test("a run ended mid-way stops it there, a new run has none of it; Next phase (dev) skips it", () => {
         const sim = createSim();
         const boss = startFight(sim);
@@ -2276,7 +2366,50 @@ describe("the Guardian's wreckage", () => {
         }
     });
 
-    test("nothing's cut off by it: every tile walked on within 6 of the Heart reaches every other", () => {
+    // H8 (Dynny: "there should also be a gap between the 2 rubbles"): on each corner the far heap
+    // stands two tiles clear of the near one, and you walk through between them, across the
+    // diagonal either way
+    test("between each corner's two heaps, a way two tiles wide you walk through", () => {
+        const sim = createSim();
+        const boss = startFight(sim);
+        toLatePhase(sim, boss, 3);
+        const boxes = sim.rubbleBoxes();
+        expect(boxes).toHaveLength(8);
+        let crossed = 0;
+        for (const sx of [1, -1]) {
+            for (const sy of [1, -1]) {
+                const mine = boxes
+                    .filter(
+                        (b) =>
+                            Math.sign((b.x0 + b.x1) / 2 - M.x) === sx &&
+                            Math.sign((b.y0 + b.y1) / 2 - M.y) === sy,
+                    )
+                    .sort((a, b) => a.x1 - a.x0 - (b.x1 - b.x0));
+                expect(mine).toHaveLength(2);
+                const [far, near] = mine;
+                // Two tiles clear either way, x and y
+                const gapX = sx > 0 ? far.x0 - near.x1 : near.x0 - far.x1;
+                const gapY = sy > 0 ? far.y0 - near.y1 : near.y0 - far.y1;
+                expect([gapX, gapY]).toEqual([RUBBLE_GAP, RUBBLE_GAP]);
+                // Walked across the diagonal through the gap's middle, both ways
+                const mx = sx > 0 ? near.x1 + RUBBLE_GAP / 2 : near.x0 - RUBBLE_GAP / 2;
+                const my = sy > 0 ? near.y1 + RUBBLE_GAP / 2 : near.y0 - RUBBLE_GAP / 2;
+                for (const k of [1, -1]) {
+                    const dx = (k * sx) / Math.SQRT2;
+                    const dy = (-k * sy) / Math.SQRT2;
+                    place(sim, mx - dx * 2.5, my - dy * 2.5);
+                    quiet(sim, boss);
+                    run(sim, 1.4, dx, dy);
+                    const gone = (sim.player.x - mx) * dx + (sim.player.y - my) * dy;
+                    expect(gone, `${sx},${sy} way ${k}`).toBeGreaterThan(1.5);
+                    crossed++;
+                }
+            }
+        }
+        expect(crossed).toBe(8);
+    });
+
+    test("nothing's cut off by it: every tile walked on within 10 of the Heart reaches every other", () => {
         const sim = createSim();
         const boss = startFight(sim);
         toLatePhase(sim, boss, 3);
@@ -2288,7 +2421,7 @@ describe("the Guardian's wreckage", () => {
             const i = floor.index(x, y);
             return i >= 0 && !floor.isGone(i, sim.tick) && !sim.grid.isSolid(x, y);
         };
-        const near = (x: number, y: number) => Math.max(Math.abs(x - cx), Math.abs(y - cy)) <= 6;
+        const near = (x: number, y: number) => Math.max(Math.abs(x - cx), Math.abs(y - cy)) <= 10;
         const key = (x: number, y: number) => `${x},${y}`;
         const start = { x: cx + 2, y: cy + 2 };
         expect(open(start.x, start.y)).toBe(true);
@@ -2315,8 +2448,8 @@ describe("the Guardian's wreckage", () => {
         }
         const cut: string[] = [];
         let walked = 0;
-        for (let y = cy - 6; y <= cy + 6; y++) {
-            for (let x = cx - 6; x <= cx + 6; x++) {
+        for (let y = cy - 10; y <= cy + 10; y++) {
+            for (let x = cx - 10; x <= cx + 10; x++) {
                 if (near(x, y) && open(x, y)) {
                     walked++;
                     if (!seen.has(key(x, y))) {

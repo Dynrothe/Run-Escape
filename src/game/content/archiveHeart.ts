@@ -25,6 +25,7 @@ import {
     GUARDIAN_MUSHROOM,
     GUARDIAN_NPC,
     GUARDIAN_SEQS,
+    GUARDIAN_SOUNDS,
     GUARDIAN_SPOTS,
     OCELLUS_ID,
     OCELLUS_NPCS,
@@ -544,19 +545,24 @@ const ARCHIVE_PIECES: FloorPieceDef[] = ARCHIVE_HEART.pieces.map((piece) => {
 // The Guardian's wreckage (FloorDef.rubble, design 16.14): heaps of its green stone thrown out as
 // it blows apart on the Heart, landing on the Heart's four corners and lying there through phase
 // 3. On each corner a 3 by 3 heap over the purple landing between the stairs, the plateau's corner
-// and the slice's, and a 2 by 2 out past it along the diagonal, corner to corner, so each
-// quadrant's split in two halves near him: the way round a corner is over the Heart's edge, by
-// him, or out round the far heap's end, 8 tiles out. A quadrant's still reached by both its
+// and the slice's, and a 2 by 2 further out along the diagonal, two tiles clear of it (H8), so
+// each quadrant's split in two halves near him: the way round a corner is over the Heart's edge,
+// by him, through the gap between the heaps, or out round the far heap's end, 10 tiles out. A
+// quadrant's still reached by both its
 // stairs and its halves by the lanes either side of the heaps (no tile's cut off). They were the
 // raised landings' work till H6, unseen; now they're seen. Each blocks exactly its footprint; it
 // falls with the first of its tiles to go (an Unleash's quadrant, Obliteration's rim: each has a
 // tile past the disc) and is back with them. Bolts and his void pass over it.
 // Each corner's heaps, as the north-east's: its south-west tile (tiles east and north of the
 // Heart's middle one) and its size, mirrored onto the others
+// (H8, Dynny: the 2 by 2 was corner to corner with the 3 by 3, 6 to 7 out, and the two read as
+// one heap: now 8 to 9, two tiles clear of it either way, a gap you walk through)
 const RUBBLE_HEAPS: { x: number; y: number; w: number; h: number }[] = [
     { x: 3, y: 3, w: 3, h: 3 },
-    { x: 6, y: 6, w: 2, h: 2 },
+    { x: 8, y: 8, w: 2, h: 2 },
 ];
+// The way between a corner's two heaps, tiles (RUBBLE_HEAPS: 6 and 7 out)
+export const RUBBLE_GAP = 2;
 // Thrown from the Guardian's middle, over half a second, a little apart
 const RUBBLE_FROM_HEIGHT = 2;
 const RUBBLE_PEAK = 2.5;
@@ -624,6 +630,9 @@ export const ARCHIVE_HEART_FLOOR: FloorDef = (() => {
         pieces: ARCHIVE_PIECES,
         piecesCut: PIECES_CUT,
         piecesFall: PIECES_FALL,
+        // A hole's edge three slabs deep, not four: the last, near black, was lost against the
+        // void, and the Vault's a phone's heaviest (H8)
+        edgeLayers: 3,
         units: ARCHIVE_HEART.units,
         seed: 6120,
         glow: VOID_LIGHT,
@@ -671,7 +680,7 @@ export const ARCHIVE_HEART_FLOOR: FloorDef = (() => {
         rubble: ARCHIVE_HEART_RUBBLE,
         // A tile his earth cracks shakes 3 s before it goes (a cracked one, half that), and falls
         // back into place 10 s after
-        drop: { ...wardens.drop, warn: EARTH_FALL },
+        drop: { ...wardens.drop, warn: EARTH_FALL, sound: OCELLUS_SOUNDS.rockFall, soundGap: 0.5 },
         rebuild: { after: 10 },
         // It breaks up as the real Archive's does (docs/design/ocellus.md, 5; the pieces looked
         // at in the game: plans' collapse-findings.md): blocks of 5 by 5 from the Heart's corner,
@@ -766,10 +775,12 @@ export const ARCHIVE_HEART_LIGHTING: LightingDef = {
 // His hitpoints, phase by phase (the design's 9 and 16.12): set by the GOD=1 bot's whole fight,
 // the chase and the arrival in it, to 4:30 to 6:00. Phases 2 and 3 are where the deaths are, and
 // stay as step 11 set them (7,750 and 11,160); phases 1 and 4, where hardly anyone dies, are 30%
-// and 20% shorter (H5: the chase and the arrival made the fight 5:47). Each phase's end (its
-// until), and a turn within one (an attack's whileHp), as a share of them all: what's left once
-// the phase is done of the way through
-export const OCELLUS_PHASE_HITPOINTS = [5425, 7750, 11160, 3472];
+// and 20% shorter (H5: the chase and the arrival made the fight 5:47). Phase 3 a tenth longer
+// (12,276) from H8: the gap between the heaps (Dynny) took the careful bot from 27% to 41%; and
+// to keep the fight inside 6:00 with it, phase 1 a tenth shorter again (4,883) and phase 4 15%
+// (2,951). Each phase's end (its until), and a turn within one (an attack's whileHp), as a share
+// of them all: what's left once the phase is done of the way through
+export const OCELLUS_PHASE_HITPOINTS = [4883, 7750, 12276, 2951];
 function hpLeft(phase: number, done: number): number {
     const all = OCELLUS_PHASE_HITPOINTS.reduce((a, b) => a + b, 0);
     const gone = OCELLUS_PHASE_HITPOINTS.slice(0, phase).reduce((a, b) => a + b, 0);
@@ -797,6 +808,8 @@ const RIM = 9;
 // spot: 1.65 to be clear of it from its middle, 0.41 s at the Archivist's 4 tiles a second.
 const EARTH: BossAttackDef = {
     name: "Earth",
+    sound: OCELLUS_SOUNDS.exhume,
+    windupSound: OCELLUS_SOUNDS.magicLaunch,
     kind: "blast",
     damage: EARTH_DAMAGE,
     windup: 0.9,
@@ -820,6 +833,8 @@ const EARTH: BossAttackDef = {
 // pushed a tile and a half on, off a cracked tile or onto one.
 const WATER: BossAttackDef = {
     name: "Water",
+    sound: OCELLUS_SOUNDS.rangedProjectile,
+    windupSound: OCELLUS_SOUNDS.rangedLaunch,
     kind: "projectile",
     damage: WATER_DAMAGE,
     windup: 0.7,
@@ -844,6 +859,7 @@ const WATER: BossAttackDef = {
 // you. Nothing to dodge; somewhere to look.
 const KEEPERS_STEP: BossAttackDef = {
     name: "Keeper's Step",
+    sound: OCELLUS_SOUNDS.teleportIn,
     kind: "teleport",
     damage: 0,
     windup: 0.8,
@@ -893,6 +909,8 @@ const RENDING_CHARGE: BossAttackDef = {
 const RENDING_CHARGE_DIAGONAL: BossAttackDef = {
     ...RENDING_CHARGE,
     name: "Rending Charge (diagonal)",
+    sound: OCELLUS_SOUNDS.chargeLands,
+    windupSound: OCELLUS_SOUNDS.charge,
     message: undefined,
     // The straight crack, turned down each spoke (the cache's diagonal one, 4248, is the same
     // crack turned a further eighth, so it'd lie across them)
@@ -906,6 +924,8 @@ const RENDING_CHARGE_DIAGONAL: BossAttackDef = {
 const RENDING_CHARGES: BossAttackDef = {
     ...RENDING_CHARGE,
     name: "Rending Charges",
+    sound: OCELLUS_SOUNDS.chargeLands,
+    windupSound: OCELLUS_SOUNDS.charge,
     weight: 2,
     whileHp: { below: PAIR_FROM },
     message: "Two charges: straight, then diagonal!",
@@ -921,6 +941,7 @@ const RENDING_CHARGES: BossAttackDef = {
 // The seal: as his intro ends, the bridge in falls away behind you (his opener, the floor's alone)
 const SEAL: BossAttackDef = {
     name: "The seal",
+    sound: OCELLUS_SOUNDS.rockFall,
     kind: "ground",
     damage: 0,
     windup: 0.2,
@@ -963,6 +984,8 @@ const SECOND_HAND_FROM = hpLeft(1, 0.68);
 // only crossed by its notch, or left by a gate.
 const THE_HAND: BossAttackDef = {
     name: "The Hand",
+    hitSound: OCELLUS_SOUNDS.handSpin,
+    windupSound: OCELLUS_SOUNDS.handPrep,
     kind: "ground",
     damage: HAND_DAMAGE,
     windup: 0,
@@ -971,6 +994,8 @@ const THE_HAND: BossAttackDef = {
     weight: 0,
     phases: [],
     ground: { spots: [], radius: 0 },
+    // The Blade's void along it (H8, Dynny: its strip alone was a pink box), as wide as it hits
+    voids: { locId: VOID_POOL, every: 0.9, fit: 1.2 },
     hand: {
         from: HEART_EDGE,
         reach: HAND_REACH,
@@ -991,6 +1016,8 @@ const THE_HAND: BossAttackDef = {
 // behind his guard, for half as much again.
 const RIFT_VOLLEY: BossAttackDef = {
     name: "Rift Volley",
+    sound: OCELLUS_SOUNDS.magicProjectile,
+    windupSound: OCELLUS_SOUNDS.riftOpen,
     kind: "pattern",
     damage: RIFT_DAMAGE,
     windup: 1.2 / BLADE_TEMPO,
@@ -1034,6 +1061,8 @@ const RIFT_VOLLEY: BossAttackDef = {
 // it passes you by.
 const DISCHARGE: BossAttackDef = {
     name: "Discharge",
+    sound: OCELLUS_SOUNDS.bladePulse,
+    windupSound: OCELLUS_SOUNDS.bladeGather,
     kind: "ground",
     damage: DISCHARGE_DAMAGE,
     windup: 1,
@@ -1044,6 +1073,8 @@ const DISCHARGE: BossAttackDef = {
     spotAnim: OCELLUS_SPOTS.discharge,
     ground: { spots: [], radius: 0 },
     discharge: { from: 1.1, to: HAND_REACH + 0.5, speed: 6, width: 1, gaps: 4, gapWidth: 30 },
+    // Its ring the Blade's void going out (H8: a pink band till then), as wide as it hits
+    voids: { locId: VOID_POOL, every: 0.8, fit: 1 },
     message: "The Blade's ring: get into one of its gaps!",
     impact: { shake: 0.2 },
 };
@@ -1079,6 +1110,7 @@ const UNBOUND_TEMPO = 0.75;
 // 0.8. It leaves three void cracks across the wedge, 2 a half second to whoever stands in one, 4 s.
 const SHADOW_SLASH: BossAttackDef = {
     name: "Shadow Slash",
+    windupSound: OCELLUS_SOUNDS.slashPrep,
     kind: "swing",
     damage: SLASH_DAMAGE,
     windup: 0.8,
@@ -1111,6 +1143,7 @@ const SHADOW_SLASH: BossAttackDef = {
 // crosses (back 8 s later, STONES_BACK). Missed, his guard's down 2 s.
 const CLEAVE: BossAttackDef = {
     name: "Cleave",
+    windupSound: OCELLUS_SOUNDS.cleave,
     kind: "swing",
     damage: CLEAVE_DAMAGE,
     windup: 1,
@@ -1119,7 +1152,7 @@ const CLEAVE: BossAttackDef = {
     weight: 2.5,
     phases: [3],
     seq: OCELLUS_SEQS.superiorSlash,
-    sound: OCELLUS_SOUNDS.cleave,
+    sound: OCELLUS_SOUNDS.cleaveWhoosh,
     strikeAt: 0.5,
     line: { width: 2, length: 9 },
     voids: { locId: VOID_POOL, every: 1.5, fit: 2 },
@@ -1137,6 +1170,8 @@ const CLEAVE: BossAttackDef = {
 // 0.2 s, against 0.8.
 const VOID_BOLT: BossAttackDef = {
     name: "Void Bolt",
+    sound: OCELLUS_SOUNDS.voidBolt,
+    windupSound: OCELLUS_SOUNDS.orbSpawn,
     kind: "projectile",
     damage: VOID_BOLT_DAMAGE,
     windup: 0.8,
@@ -1197,10 +1232,14 @@ const UNLEASH: BossAttackDef = {
 // heals ten times what it held. It can't be dodged, and never takes the last hitpoint.
 const SOUL_SIPHON: BossAttackDef = {
     name: "Soul Siphon",
+    sound: OCELLUS_SOUNDS.soulTorn,
+    windupSound: OCELLUS_SOUNDS.soulSpawn,
     kind: "mark",
     damage: 0,
     windup: 1,
-    cooldown: 12,
+    // (12 till H8: it's what a careful player, the longer they last, has the most of to fetch back;
+    // with the heaps' gap phase 3 was easy again)
+    cooldown: 9,
     range: 999,
     weight: 1.5,
     phases: [3, 4],
@@ -1240,6 +1279,8 @@ const VOID_ENTITY = {
 const VOID_RIFT: BossAttackDef = {
     ...VOID_ENTITY,
     name: "Void Rift",
+    windupSound: OCELLUS_SOUNDS.flareSpawn,
+    sound: OCELLUS_SOUNDS.flareExplode,
     summon: {
         enemyId: "ocellus_void_rift",
         count: 1,
@@ -1250,6 +1291,8 @@ const VOID_RIFT: BossAttackDef = {
 const VOID_SIPHON: BossAttackDef = {
     ...VOID_ENTITY,
     name: "Void Siphon",
+    windupSound: OCELLUS_SOUNDS.flareSpawn2,
+    sound: OCELLUS_SOUNDS.selfHeal,
     summon: {
         enemyId: "ocellus_void_siphon",
         count: 1,
@@ -1263,6 +1306,8 @@ const VOID_SIPHON: BossAttackDef = {
 const VOID_AUGMENTER: BossAttackDef = {
     ...VOID_ENTITY,
     name: "Void Augmenter",
+    windupSound: OCELLUS_SOUNDS.voidBomb,
+    sound: OCELLUS_SOUNDS.flareSpawn,
     hard: true,
     summon: {
         enemyId: "ocellus_void_augmenter",
@@ -1288,6 +1333,7 @@ const BEAM_DAMAGE = 16;
 // its tile, and a cracked one falls.
 const VOID_CHAINS: BossAttackDef = {
     name: "Void Chains",
+    windupSound: OCELLUS_SOUNDS.chainWarn,
     kind: "ground",
     damage: CHAIN_DAMAGE,
     windup: 1.2,
@@ -1297,7 +1343,7 @@ const VOID_CHAINS: BossAttackDef = {
     phases: [4],
     seq: OCELLUS_SEQS.unboundIdleHigh,
     chain: { times: 5, windup: 1.2 },
-    sound: OCELLUS_SOUNDS.chainCrash,
+    sound: OCELLUS_SOUNDS.chain,
     // and the Beam straight after the last crash: two things to read at once
     follow: { attack: "The Beam", delay: 0.2 },
     impactSpotAnim: OCELLUS_SPOTS.chainCrash,
@@ -1314,6 +1360,7 @@ const VOID_CHAINS: BossAttackDef = {
 // you to the edge. 1.15 to be off it (0.29 s) against 1.2.
 const THE_BEAM: BossAttackDef = {
     name: "The Beam",
+    windupSound: OCELLUS_SOUNDS.swordGlow,
     kind: "swing",
     damage: BEAM_DAMAGE,
     windup: 1.2,
@@ -1365,6 +1412,8 @@ const GUARDIAN_KEEP_OFF = 5.5;
 const HYPER_BEAM_FIRE_FRAME = 291;
 const HYPER_BEAM: BossAttackDef = {
     name: "Hyper Beam",
+    sound: GUARDIAN_SOUNDS.beamFire,
+    windupSound: GUARDIAN_SOUNDS.beamCharge,
     kind: "ground",
     damage: HYPER_BEAM_DAMAGE,
     windup: 2,
@@ -1407,6 +1456,8 @@ const HYPER_BEAM: BossAttackDef = {
 // round each, one over where you stand, bursting 3 s later: 6, and your run slowed 2 s. Walk out.
 const MUSHROOMS: BossAttackDef = {
     name: "Mushrooms",
+    sound: GUARDIAN_SOUNDS.specialProjectiles,
+    windupSound: GUARDIAN_SOUNDS.specialPrep,
     kind: "ground",
     damage: MUSHROOM_DAMAGE,
     windup: 3,
@@ -1441,6 +1492,8 @@ const MUSHROOMS: BossAttackDef = {
 // 1.85 to be out of it, 0.46 s, under 1.2 less a reaction. Keep off the centre, or step out.
 const VINES: BossAttackDef = {
     name: "Vines",
+    sound: GUARDIAN_SOUNDS.vinesImpact,
+    windupSound: GUARDIAN_SOUNDS.vinesDig,
     kind: "ground",
     damage: VINES_DAMAGE,
     windup: 1.2,
@@ -1465,6 +1518,8 @@ const VINES: BossAttackDef = {
 // as the Discharge's); its way and gaps shown 1 s first. In a gap, or beyond 9, it passes you.
 const THRASH: BossAttackDef = {
     name: "Thrash",
+    sound: GUARDIAN_SOUNDS.slam,
+    windupSound: GUARDIAN_SOUNDS.meleePrep,
     kind: "ground",
     damage: THRASH_DAMAGE,
     windup: 1,
@@ -1474,6 +1529,8 @@ const THRASH: BossAttackDef = {
     phases: [],
     ground: { spots: [], radius: 0 },
     discharge: { from: GUARDIAN_EDGE, to: 9, speed: 5, width: 1, gaps: 4, gapWidth: 40 },
+    // The void heaved out of the Blade (H8, as the Discharge's)
+    voids: { locId: VOID_POOL, every: 0.8, fit: 1 },
     impact: { shake: 0.25 },
     message: "The Guardian thrashes: into a gap of its shockwave, or beyond it!",
 };
@@ -1513,6 +1570,7 @@ const ARCHIVE_GUARDIAN: BossHazardActorDef = {
         spotAnims: [OCELLUS_SPOTS.rootFire],
         shake: 0.6,
         message: "The Blade falls from the sky and pins the Guardian!",
+        sound: OCELLUS_SOUNDS.swordImpact,
     },
 };
 
@@ -1550,6 +1608,7 @@ const DEBRIS_DAMAGE = 8;
 // it, and the tile falls 0.5 s later. From its middle, 1 tile and a little to be out (0.25 s).
 const RIFT_DEBRIS: BossAttackDef = {
     name: "Rift Debris",
+    sound: OCELLUS_SOUNDS.rockFall,
     kind: "ground",
     damage: DEBRIS_DAMAGE,
     windup: 1,
@@ -1567,6 +1626,8 @@ const RIFT_DEBRIS: BossAttackDef = {
 const PARTING_DAMAGE = 4;
 const PARTING_VOLLEY: BossAttackDef = {
     name: "Parting Volley",
+    sound: OCELLUS_SOUNDS.magicProjectile,
+    windupSound: OCELLUS_SOUNDS.magicLaunch,
     kind: "pattern",
     damage: PARTING_DAMAGE,
     windup: 1,
@@ -1593,8 +1654,10 @@ const PARTING_VOLLEY: BossAttackDef = {
 // The Rift's wave (H6, Dynny: "the tiles should be falling immediately as a wave instead of one
 // full platform at a time"): from the start's back a second in, its front along the way as it's
 // walked at 3.1 tiles a second, quicker by 0.035 each second to 3.7 (the Archivist's 4; hard mode
-// 3.35 to 3.85), each tile shaking 0.6 s before it gets there. A short way's debris is twice as
-// often; an anchor holds the way 2.5 tiles round it 4 s
+// 3.35 to 3.85), each tile shaking 0.6 s before it gets there, and never more than 4 tiles along
+// the way behind you (H8, Dynny: at its own pace it fell out of sight behind you in a few seconds
+// and was no threat; pulled up behind you, it's always on screen, and a second stood still is a
+// fall). A short way's debris is twice as often; an anchor holds the way 2.5 tiles round it 4 s
 const OCELLUS_CHASE: BossChaseDef = {
     place: "rift",
     status: "Pursue",
@@ -1613,6 +1676,7 @@ const OCELLUS_CHASE: BossChaseDef = {
         accel: 0.035,
         top: 3.7,
         shake: 0.6,
+        behind: 4,
         hard: { speed: 3.35, top: 3.85 },
     },
     debris: {
@@ -1730,6 +1794,7 @@ const VAULT_ARRIVAL: BossArrivalDef = {
         debris: { spotAnim: OCELLUS_SPOTS.debrisIdle, count: 4, out: 3.6 },
         shake: 0.8,
         message: "The Guardian crashes into the Vault, the Blade still in it!",
+        sound: GUARDIAN_SOUNDS.deathLand,
     },
     explode: {
         at: 2.4,
@@ -1744,7 +1809,7 @@ const VAULT_ARRIVAL: BossArrivalDef = {
         shake: 1,
         flash: "#d8ffc4",
         goneAt: 3,
-        sound: OCELLUS_SOUNDS.chargeLands,
+        sound: OCELLUS_SOUNDS.explosion,
         // its wreckage thrown out onto the Heart's corners (ARCHIVE_HEART_RUBBLE)
         rubble: true,
         // and twice more as the wreck goes, wider then smaller, so the blast holds through its
@@ -1757,8 +1822,14 @@ const VAULT_ARRIVAL: BossArrivalDef = {
                     { spotAnim: OCELLUS_SPOTS.rootFire },
                 ],
                 shake: 0.6,
+                sound: OCELLUS_SOUNDS.explosion2,
             },
-            { at: 3.3, spotAnims: [{ spotAnim: OCELLUS_SPOTS.chainCrash, fit: 2.8 }], shake: 0.3 },
+            {
+                at: 3.3,
+                spotAnims: [{ spotAnim: OCELLUS_SPOTS.chainCrash, fit: 2.8 }],
+                shake: 0.3,
+                sound: OCELLUS_SOUNDS.explosion3,
+            },
         ],
     },
     appear: {
@@ -1777,6 +1848,7 @@ const VAULT_ARRIVAL: BossArrivalDef = {
         seconds: 6,
         seq: OCELLUS_SEQS.reachingTransform,
         spotAnim: OCELLUS_SPOTS.rootFire,
+        sound: OCELLUS_SOUNDS.pullSword,
         shout: "Come to me!",
         message: "He's dragging the Blade out of the wreck: his guard's down! Anchor him there.",
         bind: 4,
@@ -2111,6 +2183,7 @@ export const OCELLUS_ENEMIES: EnemyDef[] = [
                 height: 1.2,
                 fit: 1.1,
                 hitSpotAnim: OCELLUS_SPOTS.rootFire,
+                sound: OCELLUS_SOUNDS.crackle,
             },
             message: "He can't pull the Blade out of the Guardian! It lashes out at him.",
             seq: OCELLUS_SEQS.expend,
@@ -2134,9 +2207,15 @@ export const OCELLUS_ENEMIES: EnemyDef[] = [
         knockbackResist: 1,
         stationary: true,
         healthBar: true,
-        sounds: { attack: -1, hit: -1, death: -1 },
+        sounds: { attack: -1, hit: -1, death: OCELLUS_SOUNDS.soulGone },
         spawnSpotAnim: OCELLUS_SPOTS.voidImpact,
-        bursts: { shootable: true, fuse: 9, damage: RIFT_BURST_DAMAGE, radius: 3 },
+        bursts: {
+            shootable: true,
+            fuse: 9,
+            damage: RIFT_BURST_DAMAGE,
+            radius: 3,
+            sound: OCELLUS_SOUNDS.flareExplode,
+        },
     },
     {
         id: "ocellus_void_siphon",
@@ -2154,7 +2233,7 @@ export const OCELLUS_ENEMIES: EnemyDef[] = [
         knockbackResist: 1,
         stationary: true,
         healthBar: true,
-        sounds: { attack: -1, hit: -1, death: -1 },
+        sounds: { attack: -1, hit: -1, death: OCELLUS_SOUNDS.soulGone },
         spawnSpotAnim: OCELLUS_SPOTS.voidImpact,
         siphons: { heal: 20, width: 1.2, playerHeal: 1, spotAnim: OCELLUS_SPOTS.voidHeal },
         // Gone by itself 16 s after it lands (a burst of nothing)
@@ -2178,7 +2257,7 @@ export const OCELLUS_ENEMIES: EnemyDef[] = [
         knockbackResist: 1,
         stationary: true,
         healthBar: true,
-        sounds: { attack: -1, hit: -1, death: -1 },
+        sounds: { attack: -1, hit: -1, death: OCELLUS_SOUNDS.soulGone },
         spawnSpotAnim: OCELLUS_SPOTS.voidImpact,
         quickens: 0.85,
         bursts: { shootable: true, fuse: 17, damage: 0, radius: 0 },

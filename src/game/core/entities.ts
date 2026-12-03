@@ -174,6 +174,9 @@ export type BossChase = {
     held: number[];
     holds: { x: number; y: number; radius: number; until: number }[];
     waveTick: number;
+    // Tiles the front's been pulled on past its own pace, to keep it on the heroes' heels
+    // (BossChaseDef wave behind)
+    pulled: number;
     // Where it stands ahead of them, in turn (the carve's points)
     perches: { x: number; y: number }[];
     // The tiles debris has taken (kept from an anchor's hold), and is falling onto (landing
@@ -443,6 +446,9 @@ export type EnemyLeaving = {
 export type GroundHazard = {
     uid: number;
     enemyUid: number;
+    // Heard as it lands, for one that no windup of its boss's lands (a hazard actor's, the chase's
+    // debris): its attack's sound
+    landSound?: number;
     // Its boss's EnemyDef id, kept for once the boss is gone (what its hits are said to be from,
     // and its armour cap)
     enemyId: string;

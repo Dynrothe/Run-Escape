@@ -1135,6 +1135,7 @@ export class GameView {
         actors.unlitAtLeast = 1;
         this.fight.submitActors(actors, sim, alpha);
         actors.unlitAtLeast = 0;
+        this.floor.viewFrom = { x: camera.pos[0], y: camera.pos[2] };
         this.floor.submitActors(actors, sim, alpha);
         const focus = (sim.heroes[this.viewHero] ?? sim.heroes[sim.focus]).player;
         this.roots.submitActors(actors, sim, focus.x, focus.y);

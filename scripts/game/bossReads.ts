@@ -2400,10 +2400,17 @@ const CHASE_BRUSH = 0.1 * TICKS_PER_SECOND;
 // With no way on now, the waits (s) it tries before it'd go: debris to land, an island to come
 // back from an anchor's hold
 const CHASE_WAITS = [0.2, 0.4, 0.6, 0.8, 1, 1.3];
+// Tiles of its walk ahead it reckons the wave's reach for: past that, it's pulled along behind
+// it (BossChaseDef wave behind) and can't be told, so a far tile's only to be standing (H8: hard
+// mode's wave, 3.85 tiles a second, caught its reckoned 3.8 at the far end of a long way)
+const CHASE_HORIZON = 16;
 // A dash off an island about to go keeps only this much (s), at the last less; and it steps
 // across his bolts only with this long (s) to spare once it's off the island it's on, its way off
 const CHASE_DASH_SPARE = 0.25;
 const CHASE_LAST_SPARE = 0.05;
+// With no way on in time and nothing to wait for, on anyway over what's standing (H8: the wave's
+// on its heels now, and stood still it's sure to go; a person runs for it)
+const CHASE_ANYWAY = -Infinity;
 const CHASE_DODGE_LEFT = 0.8;
 // How much further a tile of the way with more debris on it counts, when it'd take the long way;
 // and how much nearer one of the way it was taking
@@ -2439,7 +2446,7 @@ function chaseSafe(
     if (i < 0 || i >= chase.way.length || chase.way[i] === 0 || floor.isGone(i, sim.tick)) {
         return false;
     }
-    if (chaseFalls(sim, chase, i) <= at + spare) {
+    if (spare !== CHASE_ANYWAY && chaseFalls(sim, chase, i) <= at + spare) {
         return false;
     }
     const windows = chaseDebrisWindows(sim, chase).get(i);
@@ -2597,14 +2604,16 @@ function chasePath(
                 }
                 const step = dx !== 0 && dy !== 0 ? Math.SQRT2 : 1;
                 const there = walk[i] + step;
-                if (!chaseSafe(sim, chase, n, at(there), keep)) {
+                // (past its horizon, a tile's only to be there: any time's as good)
+                const when = there > CHASE_HORIZON ? sim.tick : at(there);
+                if (!chaseSafe(sim, chase, n, when, keep)) {
                     continue;
                 }
                 // Never across a corner: both tiles beside the diagonal step there too
                 if (
                     step > 1 &&
-                    (!chaseSafe(sim, chase, i + dx, at(there), keep) ||
-                        !chaseSafe(sim, chase, i + dy * sizeX, at(there), keep))
+                    (!chaseSafe(sim, chase, i + dx, when, keep) ||
+                        !chaseSafe(sim, chase, i + dy * sizeX, when, keep))
                 ) {
                     continue;
                 }
@@ -2711,6 +2720,8 @@ export function chaseMove(sim: Sim): Point | undefined {
         chasePath(sim, chase, long, 0, CHASE_LAST_SPARE);
     const later = path ? undefined : CHASE_WAITS.find((w) => chasePath(sim, chase, long, w));
     chasing.stuck = path === undefined && later === undefined;
+    const anyway =
+        path || later !== undefined ? undefined : chasePath(sim, chase, long, 0, CHASE_ANYWAY);
     if (path) {
         chasing.path = new Set(path);
     }
@@ -2726,6 +2737,9 @@ export function chaseMove(sim: Sim): Point | undefined {
     }
     if (later !== undefined) {
         return { x: 0, y: 0 };
+    }
+    if (!path && anyway) {
+        return chaseWalkOn(sim, chase, anyway);
     }
     if (!path) {
         // No way on: where it'll last longest, near at hand, for the anchor to hold
@@ -2755,6 +2769,13 @@ export function chaseMove(sim: Sim): Point | undefined {
         const tile = floor.tileOf(best);
         return stepTo(sim, { x: tile.x + 0.5, y: tile.y + 0.5 });
     }
+    return chaseWalkOn(sim, chase, path);
+}
+
+// On along a way (chasePath's): to the farthest of its next few tiles that's a straight walk
+function chaseWalkOn(sim: Sim, chase: ChaseState, path: number[]): Point {
+    const player = sim.player;
+    const floor = sim.floor!;
     // The farthest of its next few tiles that's a straight walk over its own tiles
     const on = new Set<number>();
     let target = path[Math.min(1, path.length - 1)];
@@ -2793,7 +2814,7 @@ export function chaseMove(sim: Sim): Point | undefined {
     // Keeping on to where it was heading while that's still its way a few tiles on and not
     // reached: a person doesn't turn back and forth as a plan changes under them, and a late one
     // who did would only wobble on the spot (the wave closing on them)
-    const was = chasing.target;
+    const was = chasing!.target;
     if (was !== undefined && was !== target) {
         const k = path.indexOf(was);
         const t = floor.tileOf(was);
@@ -2806,7 +2827,7 @@ export function chaseMove(sim: Sim): Point | undefined {
             target = was;
         }
     }
-    chasing.target = target;
+    chasing!.target = target;
     const portal = chase.def.portal;
     if (path.length <= 1) {
         return stepTo(sim, portal);

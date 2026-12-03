@@ -244,6 +244,9 @@ export const ANCHOR_SEQ = 827;
 // plays a boss's attack sounds by id, never an animation's own. The charge's gathering and its
 // burst, a teleport, the reach into the Heart, the root arm, unleash going up and coming down, the
 // slash and the superior slash, his death; the Anchor's crash is his expend's
+// H8 (Dynny: "no sound effects on any of the attacks"): most of his attacks, the Guardian's and
+// the floor's had none; now each has its tell and its hit from the real fight's own sounds, by
+// their names (RuneLite's SoundEffectID, TFA_OCELLUS_*, TFA_AG_* and TFA_ARCHIVE_GUARDIAN_*)
 export const OCELLUS_SOUNDS = {
     charge: 12501,
     chargeLands: 12549,
@@ -258,6 +261,74 @@ export const OCELLUS_SOUNDS = {
     beam: 12631,
     death: 12580,
     anchor: 12505,
+    // P1_MAGIC_PROJECTILE_LAUNCH_01, _02: his cast and his bolt
+    magicLaunch: 12518,
+    magicProjectile: 12517,
+    // P1_RANGED_PROJECTILE_LAUNCH_01 and its projectile
+    rangedLaunch: 12520,
+    rangedProjectile: 12519,
+    // P1_EXHUME_GREEN_SQUARE_IMPACT_01: his earth landing
+    exhume: 12503,
+    // P1_TELE_IN_WHOOSH_01
+    teleportIn: 12522,
+    // P3_BLACK_HOLE_SPAWN_01: a rift opening
+    riftOpen: 12536,
+    // P2_SWIRLY_PINK_ORBS_01 and P3_UNLEASH_PULSE_01: the Blade gathering and its ring going out
+    bladeGather: 12531,
+    bladePulse: 12547,
+    // VOID_SPIN_PREP_01 and P3_VOID_SPIN_CIRCLE_01: the hand coming, and its touch
+    handPrep: 12639,
+    handSpin: 12573,
+    // PHASE3_MELEE_SLASH_PREP_01, the superior slash's whoosh
+    slashPrep: 12597,
+    cleaveWhoosh: 12599,
+    // P3_BLACK_ORB_SPAWN_01 and UNLEASH_PHASE3_BLACK_PROJECTILE_01: a void bolt
+    orbSpawn: 12537,
+    voidBolt: 12633,
+    // SOUL_FRAGMENT_SPAWN_01, _ENLARGE_P1_01, _DESPAWN_01
+    soulSpawn: 12624,
+    soulTorn: 12621,
+    soulGone: 12620,
+    // VOIDFLARE_SPAWN_01, _02, _DETONATE_EXPLODE_01; P3_SELF_HEAL_OCELLUS_01; P3_BLACK_VOID_BOMB_SPAWN_01
+    flareSpawn: 12643,
+    flareSpawn2: 12644,
+    flareExplode: 12642,
+    selfHeal: 12543,
+    voidBomb: 12538,
+    // VOID_CHAIN_WARN_01 and VOID_CHAIN_01
+    chainWarn: 12638,
+    chain: 12637,
+    // PHASE3_SWORD_GLOW_01: the Beam's glow as it winds up
+    swordGlow: 12610,
+    // ROCK_FALL_01: the floor going
+    rockFall: 12618,
+    // P3_SWORD_HITS_GROUND_IMPACT_01: the Blade landing on the Guardian
+    swordImpact: 12544,
+    // P3_VFX_MELEE_HYBRID_MAGIC_CRACKLE_01: the lash
+    crackle: 12552,
+    // PHASE3_SYNTH_EXPLOSION_01 and PHASE3_EXPLOSION_SWEETNER_01, _02: the Guardian blowing apart
+    // in the Vault, and its bursts after (PHASE3_EXPLOSION_01 on, 12827 to 12830, aren't in the
+    // game's cache)
+    explosion: 12612,
+    explosion2: 12588,
+    explosion3: 12589,
+    // P2_TO_P3_REMOVE_SWORD_FROM_GROUND_01: the Pull
+    pullSword: 12535,
+};
+
+// The Archive Guardian's (TFA_AG_*, TFA_ARCHIVE_GUARDIAN_*)
+export const GUARDIAN_SOUNDS = {
+    beamCharge: 12164,
+    beamFire: 12165,
+    specialPrep: 12205,
+    specialProjectiles: 12207,
+    mushroomDie: 12175,
+    vinesDig: 12177,
+    vinesImpact: 12178,
+    meleePrep: 12174,
+    slam: 12171,
+    scream: 12181,
+    deathLand: 12220,
 };
 
 // The hall's other artefacts, each on its own stand (TFA_ARTEFACT_*, 2 by 1): four are the

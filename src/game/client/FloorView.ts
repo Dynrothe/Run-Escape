@@ -427,6 +427,10 @@ export class FloorView {
     private drawing!: ArenaFloor;
     // Whether it's laid over the ground (FloorDef.onGround): no light under its tiles
     private onGround = false;
+    // Where the camera is this frame (world tiles, x and y), or undefined: a hole's edge on a
+    // tile's side facing away from it is never seen, so its thickness isn't drawn (H8, a phone's
+    // budget)
+    viewFrom?: { x: number; y: number };
     // How the cues look on the skin being drawn (FloorSkinDef.cue)
     private tileCue: NonNullable<FloorSkinDef["cue"]> = {};
     private goneMask?: Uint8Array;
@@ -695,7 +699,7 @@ export class FloorView {
                 }
                 continue;
             }
-            const edged = !onGround && this.besideHole(floor, col, row, w, h, tick);
+            const edged = !onGround && this.besideHole(floor, col, row, w, h, tick, this.viewFrom);
             // About to fall: trembling and sagging, darker as it sinks, and grit crumbling off it
             const dropWarnAt = floor.dropWarnAt[i];
             if (dropWarnAt !== -1 && tick >= dropWarnAt) {
@@ -2249,7 +2253,8 @@ export class FloorView {
         const anim = model.anims[0];
         const { tint, edge } = this.options;
         this.options.edge = 0;
-        EDGE_TINTS.forEach((edgeTint, k) => {
+        const layers = this.drawing.def.edgeLayers ?? EDGE_TINTS.length;
+        EDGE_TINTS.slice(0, layers).forEach((edgeTint, k) => {
             this.options.tint = mulTint(edgeTint, this.tile.tint);
             actors.draw(model, anim, 0, x, height + SLAB_THICKNESS * (k + 1), y, yaw, this.options);
         });
@@ -2257,7 +2262,9 @@ export class FloorView {
         this.options.edge = edge;
     }
 
-    // Whether a tile or slab's beside one that's fallen (and not back), or no floor, along a side
+    // Whether a tile or slab's beside one that's fallen (and not back), or no floor, along a side;
+    // but a side facing away from where the camera is (from: its edge there is behind it, never
+    // seen; H8: the north edges, looking north, were a quarter of phase 3's triangles on a phone)
     private besideHole(
         floor: ArenaFloor,
         col: number,
@@ -2265,11 +2272,23 @@ export class FloorView {
         w: number,
         h: number,
         tick: number,
+        from?: { x: number; y: number },
     ): boolean {
+        const x0 = floor.x0 + col;
+        const y0 = floor.y0 + row;
         for (let dy = -1; dy <= h; dy++) {
             for (let dx = -1; dx <= w; dx++) {
                 const side = (dx === -1 || dx === w) !== (dy === -1 || dy === h);
                 if (!side) {
+                    continue;
+                }
+                if (
+                    from &&
+                    ((dx === w && from.x <= x0 + w) ||
+                        (dx === -1 && from.x >= x0) ||
+                        (dy === h && from.y <= y0 + h) ||
+                        (dy === -1 && from.y >= y0))
+                ) {
                     continue;
                 }
                 const beside = floor.index(floor.x0 + col + dx, floor.y0 + row + dy);

@@ -1,6 +1,6 @@
 import { getEnemy } from "../content/enemies";
 import { OCELLUS_ID } from "../content/ocellus";
-import { windupVoidSpots } from "./BossFightView";
+import { handVoidSpots, ringVoidSpots, windupVoidSpots } from "./BossFightView";
 
 // Ocellus's Blade swings lay the real fight's void over what they hit (BossAttackDef.voids, H6):
 // what's drawn is what's hit, so every pool's middle is inside the swing's wedge or strip, and the
@@ -9,13 +9,80 @@ describe("the Blade's void", () => {
     const attacks = getEnemy(OCELLUS_ID).boss!.attacks;
     const named = (name: string) => attacks.find((a) => a.name === name)!;
 
-    test("is laid on Shadow Slash, Cleave and the Beam, and nothing else of his", () => {
+    test("is laid on the Hand, the Discharge, Shadow Slash, Cleave, the Beam and the Guardian's Thrash, and nothing else of his", () => {
         expect(attacks.filter((a) => a.voids).map((a) => a.name)).toEqual([
+            "The Hand",
+            "Discharge",
             "Shadow Slash",
             "Cleave",
             "The Beam",
+            "Thrash",
         ]);
     });
+
+    // H8 (Dynny: phase 2's hand and ring were colourful boxes): what's drawn is what's hit
+    test("along the Hand: every pool on its line, end to end, as wide as it hits", () => {
+        const hand = named("The Hand");
+        const def = hand.hand!;
+        const voids = hand.voids!;
+        // as wide as the strip, and no wider than it hits a hero (Archivist's 0.4) at its edge
+        expect(voids.fit).toBeGreaterThanOrEqual(def.width);
+        expect(voids.fit).toBeLessThanOrEqual(def.width + 0.4);
+        for (const [from, to] of [
+            [def.from, def.reach],
+            [def.from, 7.3],
+            [9.1, def.reach],
+        ]) {
+            const spots = handVoidSpots(from, to, voids.every);
+            expect(spots[0] - from).toBeLessThanOrEqual(voids.every);
+            expect(to - spots[spots.length - 1]).toBeLessThanOrEqual(voids.every);
+            for (const at of spots) {
+                expect(at).toBeGreaterThan(from);
+                expect(at).toBeLessThan(to);
+            }
+            for (let k = 1; k < spots.length; k++) {
+                expect(spots[k] - spots[k - 1]).toBeLessThanOrEqual(voids.every * 1.25);
+            }
+        }
+        expect(handVoidSpots(5, 5.02, voids.every)).toEqual([]);
+    });
+
+    for (const name of ["Discharge", "Thrash"]) {
+        test(`round ${name}'s ring: none in its gaps, the rest of it covered`, () => {
+            const attack = named(name);
+            const def = attack.discharge!;
+            const voids = attack.voids!;
+            expect(voids.fit).toBeGreaterThanOrEqual(def.width);
+            expect(voids.fit).toBeLessThanOrEqual(def.width + 0.4);
+            const gaps = [0.3, 0.3 + Math.PI / 2, 0.3 + Math.PI, 0.3 + (3 * Math.PI) / 2];
+            const half = (def.gapWidth * Math.PI) / 360;
+            for (const radius of [def.from + 0.5, 6, def.to]) {
+                const angles = ringVoidSpots(radius, gaps, def.gapWidth, voids.every);
+                expect(angles.length).toBeGreaterThan(0);
+                for (const a of angles) {
+                    for (const gap of gaps) {
+                        const off = Math.abs(Math.atan2(Math.sin(a - gap), Math.cos(a - gap)));
+                        expect(off).toBeGreaterThan(half);
+                    }
+                }
+                // no stretch of ring between two pools longer than one and a quarter of its step,
+                // but across a gap
+                const sorted = [...angles].sort((x, y) => x - y);
+                for (let k = 1; k < sorted.length; k++) {
+                    const step = (sorted[k] - sorted[k - 1]) * radius;
+                    const across = gaps.some(
+                        (g) =>
+                            Math.atan2(Math.sin(g - sorted[k - 1]), Math.cos(g - sorted[k - 1])) >
+                                0 &&
+                            Math.atan2(Math.sin(sorted[k] - g), Math.cos(sorted[k] - g)) > 0,
+                    );
+                    if (!across) {
+                        expect(step).toBeLessThanOrEqual(voids.every * 1.25);
+                    }
+                }
+            }
+        });
+    }
 
     for (const angle of [0, 0.7, 2.4, -1.9]) {
         const dirX = Math.cos(angle);

@@ -56,9 +56,17 @@ const LASH_KINK = 0.35;
 const LASH_STEP = 0.9;
 const LASH_FLICKER = 3;
 const PORTAL_TINT = 0.6;
+// (with its void, BossAttackDef.voids, H8: only a faint edge, the void's the strip)
 const HAND_FILL = "rgba(255, 40, 120, 0.32)";
 const HAND_EDGE = "rgba(255, 170, 210, 0.75)";
+const VOID_FILL = "rgba(60, 10, 90, 0.12)";
+const VOID_EDGE = "rgba(200, 130, 255, 0.45)";
 const DISCHARGE_FILL = "rgba(255, 70, 140, 0.6)";
+// A discharge's void pools are drawn this many tiles either way of the hero, no further; and the
+// hand's and the ring's pools a whisker over the floor (tiles), so they're never under its top
+// (out over the Archive's raised rim, past the floor, the rim still hides the hand's last tile)
+const DISCHARGE_VOID_VIEW = 14;
+const VOID_RISE = 0.08;
 const RING_STEP = 0.8;
 const MAX_TOTEM_BEAMS = 32;
 // Tiles either way from the player that flowers and lines are drawn: enough to
@@ -136,6 +144,48 @@ export function windupVoidSpots(
     }
     return spots;
 }
+// Where a hand's void pools go (BossAttackDef.voids on a hand, H8): along its line from from to
+// to, tiles out, evenly, each pool's middle on it; the notch's left out by the caller
+export function handVoidSpots(from: number, to: number, every: number): number[] {
+    const length = to - from;
+    if (length <= 0.05) {
+        return [];
+    }
+    const count = Math.max(1, Math.round(length / every));
+    return Array.from({ length: count }, (_, n) => from + (length * (n + 0.5)) / count);
+}
+
+// Where a ring's void pools go (a discharge's, BossAttackDef.voids, H8): round it at radius, about
+// every so many tiles, none in its gaps (gapWidth degrees round each); angles in radians
+export function ringVoidSpots(
+    radius: number,
+    gaps: number[],
+    gapWidth: number,
+    every: number,
+): number[] {
+    const half = (gapWidth * Math.PI) / 360;
+    const sorted = [...gaps].sort((a, b) => a - b);
+    const arcs: [number, number][] =
+        sorted.length === 0
+            ? [[0, Math.PI * 2]]
+            : sorted.map((gap, i) => {
+                  const next = i + 1 < sorted.length ? sorted[i + 1] : sorted[0] + Math.PI * 2;
+                  return [gap + half, next - half];
+              });
+    const angles: number[] = [];
+    for (const [from, to] of arcs) {
+        const length = (to - from) * radius;
+        if (length <= 0) {
+            continue;
+        }
+        const count = Math.max(1, Math.round(length / every));
+        for (let n = 0; n < count; n++) {
+            angles.push(from + ((to - from) * (n + 0.5)) / count);
+        }
+    }
+    return angles;
+}
+
 // The curse's pink pulses this many times a second, quicker on its last
 // attack, and flashes this long from this alpha as it lifts
 const CURSE_PULSE = 3;
@@ -373,6 +423,8 @@ export class BossFightView {
         this.drawAnchors(actors, sim, alpha);
         this.drawPortals(actors, sim, alpha);
         this.drawWindupVoids(actors, sim, alpha);
+        this.drawHandVoids(actors, sim, alpha);
+        this.drawDischargeVoids(actors, sim, alpha);
         this.drawFloorVoids(actors, sim);
         if (sim.artefacts.length > 0) {
             this.drawArtefacts(actors, sim, alpha);
@@ -432,6 +484,86 @@ export class BossFightView {
                 const x = laid.x + spot.x;
                 const y = laid.y + spot.y;
                 actors.draw(model, anim, frame, x, this.ground(sim, x, y), y, spot.yaw, options);
+            }
+        }
+    }
+
+    // A hand's void (BossAttackDef.voids, H8: its strip alone was a pink box): pools of it laid
+    // along its line as wide as it hits, its notch left out, turning with it every frame
+    private drawHandVoids(actors: ActorRenderer, sim: Sim, alpha: number): void {
+        for (const hand of sim.hands) {
+            const voids = hand.attack.voids;
+            const def = hand.attack.hand!;
+            if (!voids || sim.tick < hand.startTick) {
+                continue;
+            }
+            const model = this.assets.get("loc:" + voids.locId);
+            if (!model) {
+                continue;
+            }
+            const anim = model.anims[0];
+            const angle =
+                sim.handAngle(hand) + (alpha * def.turn * Math.PI) / 180 / TICKS_PER_SECOND;
+            const dirX = Math.cos(angle);
+            const dirY = Math.sin(angle);
+            const notch = sim.handNotch(hand);
+            const half = def.notch.width / 2;
+            const reach = sim.handReach(hand, angle);
+            const scale = (voids.fit * 128) / Math.max(1, model.radius);
+            const frame = anim.getFrame(sim.tick - hand.startTick);
+            const pieces: [number, number][] = [
+                [def.from, Math.min(reach, Math.max(def.from, notch - half))],
+                [Math.min(reach, notch + half), reach],
+            ];
+            let k = 0;
+            for (const [from, to] of pieces) {
+                for (const at of handVoidSpots(from, to, voids.every)) {
+                    const x = hand.x + dirX * at;
+                    const y = hand.y + dirY * at;
+                    k++;
+                    const height = this.ground(sim, x, y) - VOID_RISE;
+                    actors.draw(model, anim, frame, x, height, y, (k * 733) % 2048, { scale });
+                }
+            }
+        }
+    }
+
+    // A discharge's ring of void going out (BossAttackDef.voids, H8: it was a pink band): pools
+    // round it as wide as it hits, none in its gaps; only those near the hero (the rest are off
+    // the screen, and a whole ring at the rim is a hundred of them)
+    private drawDischargeVoids(actors: ActorRenderer, sim: Sim, alpha: number): void {
+        const player = sim.player;
+        for (const ring of sim.discharges) {
+            const def = ring.attack.discharge!;
+            const voids = ring.attack.voids;
+            if (!voids || sim.tick < ring.startTick) {
+                continue;
+            }
+            const model = this.assets.get("loc:" + voids.locId);
+            if (!model) {
+                continue;
+            }
+            const anim = model.anims[0];
+            const radius =
+                def.from + (def.speed * (sim.tick + alpha - ring.startTick)) / TICKS_PER_SECOND;
+            if (radius > def.to) {
+                continue;
+            }
+            const scale = (voids.fit * 128) / Math.max(1, model.radius);
+            const frame = anim.getFrame(sim.tick - ring.startTick);
+            let k = 0;
+            for (const angle of ringVoidSpots(radius, ring.gaps, def.gapWidth, voids.every)) {
+                const x = ring.x + Math.cos(angle) * radius;
+                const y = ring.y + Math.sin(angle) * radius;
+                k++;
+                if (
+                    Math.abs(x - player.x) > DISCHARGE_VOID_VIEW ||
+                    Math.abs(y - player.y) > DISCHARGE_VOID_VIEW
+                ) {
+                    continue;
+                }
+                const height = this.ground(sim, x, y) - VOID_RISE;
+                actors.draw(model, anim, frame, x, height, y, (k * 733) % 2048, { scale });
             }
         }
     }
@@ -740,9 +872,9 @@ export class BossFightView {
                     { x: bx - sideX, y: by - sideY },
                     { x: ax - sideX, y: ay - sideY },
                 ]);
-                ctx.fillStyle = HAND_FILL;
+                ctx.fillStyle = hand.attack.voids ? VOID_FILL : HAND_FILL;
                 ctx.fill();
-                ctx.strokeStyle = HAND_EDGE;
+                ctx.strokeStyle = hand.attack.voids ? VOID_EDGE : HAND_EDGE;
                 ctx.lineWidth = 1.5;
                 ctx.stroke();
             }
@@ -810,7 +942,7 @@ export class BossFightView {
             }
             const radius =
                 def.from + (def.speed * (sim.tick + alpha - ring.startTick)) / TICKS_PER_SECOND;
-            ctx.fillStyle = DISCHARGE_FILL;
+            ctx.fillStyle = ring.attack.voids ? VOID_FILL : DISCHARGE_FILL;
             this.fillRing(
                 overlay,
                 sim,

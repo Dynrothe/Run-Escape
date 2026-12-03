@@ -510,6 +510,8 @@ const CHASE_FLASH_SECONDS = 0.35;
 const CHASE_DEBRIS_FIRST = 2;
 // A tile of a chase's short way (the Rift's tags, RIFT_TAGS): more debris falls on it
 const CHASE_SHORT = 3;
+// Tiles either way of a hero the way just ahead of them is looked for (Sim.chaseLead)
+const CHASE_LEAD_NEAR = 3;
 // The walk (tiles a second) a chase's way on is reckoned at, ahead of its wave (chaseWayOn)
 const CHASE_WAY_PACE = 3.6;
 const CHASE_DEBRIS_NEAREST = 1.8;
@@ -2102,6 +2104,11 @@ export class Sim {
     // (BossAttackDef.discharge)
     hands: BossHand[] = [];
     discharges: BossDischarge[] = [];
+    // When each floor's fall sound may next be heard (FloorDef.drop soundGap)
+    private readonly floorSoundNext = new Map<number, number>();
+    // The fight's sounds heard this tick (attackSound), so one's never doubled up in a tick
+    private attackSoundsTick = -1;
+    private readonly attackSoundsHeard = new Set<number>();
     // A charged enemy's lashes out to its boss (EnemyDef.charge lash), from and to, as they struck:
     // drawn only, kept a few seconds (BossFightView's line along the floor)
     lashes: { x: number; y: number; toX: number; toY: number; tick: number }[] = [];
@@ -5702,7 +5709,13 @@ export class Sim {
                 moveY += apart.y * 0.25;
 
                 const lane = bossState?.windup?.lane ?? bossState?.surge?.lane;
-                if (fleeing || lapping) {
+                const pulling = this.pulling(enemy);
+                if (pulling) {
+                    // At what it's dragging out (the Blade in the wreck), the whole Pull, never
+                    // round at the player
+                    const to = this.aimFrom(enemy, pulling);
+                    enemy.yaw = yawFromVector(to.dirX, to.dirY);
+                } else if (fleeing || lapping) {
                     // Looking where it's running, not back at the player
                     enemy.yaw = yawFromVector(dirX, dirY);
                 } else if (lane) {
@@ -5758,10 +5771,12 @@ export class Sim {
                 this.stepBoss(enemy, distance);
             }
 
-            // Back to walking once an attack has played
+            // Back to walking once an attack has played (not the Pull's: it plays once and holds,
+            // not over again every 30 ticks)
             if (
                 enemy.anim === "attack" &&
                 this.tick - enemy.animStart > 30 &&
+                !this.pulling(enemy) &&
                 !enemy.bossState?.windup &&
                 !enemy.bossState?.surge &&
                 !enemy.bossState?.dash &&
@@ -6918,6 +6933,7 @@ export class Sim {
             held: [],
             holds: [],
             waveTick: 0,
+            pulled: 0,
             perches: [],
             debrisTiles: [],
             debrisFalling: [],
@@ -7100,6 +7116,7 @@ export class Sim {
         chase.stage = "run";
         chase.runTick = tick;
         chase.waveTick = tick + secondsToTicks(def.wave.delay);
+        chase.pulled = 0;
         chase.debrisNext = tick + secondsToTicks(CHASE_DEBRIS_FIRST);
         chase.volleyNext = tick + secondsToTicks(def.volley.first);
         chase.perch = 0;
@@ -7203,8 +7220,15 @@ export class Sim {
     }
 
     // The wave's front (BossChaseDef wave): how far along the way (tiles from the start's back)
-    // it's reached by a tick, quicker as it goes to its top speed; hard mode's quicker
+    // it's reached by a tick, quicker as it goes to its top speed; hard mode's quicker. Pulled on
+    // to keep on the heroes' heels (chasePull) as things stand: what it's been pulled so far is
+    // in its every later tick too
     chaseFront(chase: BossChase, tick: number): number {
+        return this.chasePace(chase, tick) + chase.pulled;
+    }
+
+    // The front at its own pace alone
+    private chasePace(chase: BossChase, tick: number): number {
         const wave = chase.def.wave;
         const t = (tick - chase.waveTick) / TICKS_PER_SECOND;
         if (t <= 0) {
@@ -7219,8 +7243,10 @@ export class Sim {
         return speed * rising + (wave.accel * rising * rising) / 2 + top * (t - rising);
     }
 
-    // The tick the wave's front reaches so far along the way (chaseFront's inverse)
-    chaseFrontTick(chase: BossChase, along: number): number {
+    // The tick the wave's front reaches so far along the way (chaseFront's inverse, as it's been
+    // pulled so far)
+    chaseFrontTick(chase: BossChase, at: number): number {
+        const along = at - chase.pulled;
         const wave = chase.def.wave;
         const speed = this.hardBosses ? wave.hard.speed : wave.speed;
         const top = this.hardBosses ? wave.hard.top : wave.top;
@@ -7294,6 +7320,7 @@ export class Sim {
             }
             chase.held = still;
         }
+        this.chasePull(chase);
         const reach = this.chaseFront(chase, tick + shake);
         while (chase.waved < chase.order.length) {
             const i = chase.order[chase.waved];
@@ -7307,6 +7334,64 @@ export class Sim {
                 doom(i, this.chaseFrontTick(chase, chase.from[i]));
             }
         }
+    }
+
+    // The front pulled on to no further behind than wave.behind tiles along the way from the hero
+    // furthest on it (H8: at its own pace it fell out of sight behind the hero after a few
+    // seconds): it's never off the screen, and stopping a second or so is falling. From when it
+    // sets off; a hero off the way (a perch, the portal) doesn't pull it
+    private chasePull(chase: BossChase): void {
+        const wave = chase.def.wave;
+        const behind = this.hardBosses ? (wave.hard.behind ?? wave.behind) : wave.behind;
+        if (behind === undefined || this.tick < chase.waveTick) {
+            return;
+        }
+        const floor = this.floor!;
+        let lead = -1;
+        for (const hero of this.heroes) {
+            const player = hero.player;
+            if (this.heroes.length > 1 && !this.isUp(hero)) {
+                continue;
+            }
+            const i = floor.index(Math.floor(player.x), Math.floor(player.y));
+            if (i >= 0 && chase.way[i] > 0 && chase.from[i] >= 0) {
+                lead = Math.max(lead, this.chaseLead(chase, i));
+            }
+        }
+        if (lead < 0) {
+            return;
+        }
+        const short = lead - behind - this.chaseFront(chase, this.tick);
+        if (short > 0) {
+            chase.pulled += short;
+        }
+    }
+
+    // How far on the way a hero on a tile is, for the wave's pull: the tile's own measure, or less
+    // where a tile of the way just ahead of it (nearer the portal, within CHASE_LEAD_NEAR) measures
+    // less from the start's back (round a bend, across an island's width, from's 8-way measure
+    // isn't the walk on), so the pull never takes the way just ahead of them
+    chaseLead(chase: BossChase, i: number): number {
+        const floor = this.floor!;
+        const { x, y } = floor.tileOf(i);
+        let lead = chase.from[i];
+        const near = CHASE_LEAD_NEAR;
+        for (let dy = -near; dy <= near; dy++) {
+            for (let dx = -near; dx <= near; dx++) {
+                const j = floor.index(x + dx, y + dy);
+                if (
+                    j >= 0 &&
+                    chase.way[j] > 0 &&
+                    chase.from[j] >= 0 &&
+                    chase.toPortal[j] >= 0 &&
+                    chase.toPortal[j] < chase.toPortal[i] &&
+                    !floor.isGone(j, this.tick)
+                ) {
+                    lead = Math.min(lead, chase.from[j]);
+                }
+            }
+        }
+        return lead;
     }
 
     // An anchor thrown during a chase (BossChaseDef hold): the way round it held so long against
@@ -7454,6 +7539,7 @@ export class Sim {
             this.hazards.push({
                 uid: this.nextUid++,
                 enemyUid: boss.uid,
+                ...(attack.sound !== undefined && { landSound: attack.sound }),
                 enemyId: boss.def.id,
                 attack,
                 x,
@@ -7810,6 +7896,7 @@ export class Sim {
             for (const burst of def.explode.again ?? []) {
                 if (since === at(burst.at)) {
                     this.arrivalBurst(arrival, burst.spotAnims, burst.shake);
+                    this.attackSound(burst.sound, arrival.x, arrival.y);
                 }
             }
             if (since === at(def.explode.goneAt)) {
@@ -7866,6 +7953,7 @@ export class Sim {
         if (crash.shake !== undefined) {
             this.emit({ type: "bossImpact", x, y, shake: crash.shake });
         }
+        this.attackSound(crash.sound, x, y);
         // One toast: the crash's line as the phase's own (its name's on the bar)
         const next = boss.def.boss!.phases!.phases[phase.index];
         this.pushStage(boss, phase, crash.message ?? next.message ?? next.status ?? "");
@@ -7885,9 +7973,7 @@ export class Sim {
             shake: explode.shake ?? 0,
             ...(explode.flash !== undefined && { flash: explode.flash, strength: 0.6 }),
         });
-        if (explode.sound !== undefined) {
-            this.emit({ type: "bossAttack", enemyId: "", sound: explode.sound, x, y });
-        }
+        this.attackSound(explode.sound, x, y);
         if (explode.rubble) {
             this.throwRubble(false);
         }
@@ -7998,6 +8084,7 @@ export class Sim {
         if (pull.spotAnim !== undefined) {
             this.addEffect(pull.spotAnim, arrival.x, arrival.y, 0, secondsToTicks(pull.seconds));
         }
+        this.attackSound(pull.sound, arrival.x, arrival.y);
         if (pull.shout) {
             this.emit({ type: "bossShout", enemyUid: boss.uid, text: pull.shout });
         }
@@ -8060,6 +8147,29 @@ export class Sim {
         );
         phase.quickUnleash = arrival.anchored ? undefined : arrival.def.pull.quick;
         this.beginPhase(boss, phase);
+    }
+
+    // A fight's sound at a place (BossAttackDef's and the like), as a boss attack's is heard: the
+    // same one only once a tick, however many things make it at once (a ring of marks landing)
+    private attackSound(sound: number | undefined, x: number, y: number): void {
+        if (sound === undefined || sound < 0) {
+            return;
+        }
+        if (this.attackSoundsTick !== this.tick) {
+            this.attackSoundsTick = this.tick;
+            this.attackSoundsHeard.clear();
+        }
+        if (this.attackSoundsHeard.has(sound)) {
+            return;
+        }
+        this.attackSoundsHeard.add(sound);
+        this.emit({ type: "bossAttack", enemyId: "", sound, x, y });
+    }
+
+    // The arrival a boss is in the pull of (what it's dragging out is at its x, y), or undefined
+    private pulling(boss: Enemy): BossArrival | undefined {
+        const arrival = this.arrival;
+        return arrival?.stage === "pull" && arrival.bossUid === boss.uid ? arrival : undefined;
     }
 
     // Whether the boss is in an arrival's cut-scene or pull, doing nothing of its own
@@ -8424,6 +8534,7 @@ export class Sim {
         if (def.shake !== undefined) {
             this.emit({ type: "bossImpact", x: actor.x, y: actor.y, shake: def.shake });
         }
+        this.attackSound(def.sound, actor.x, actor.y);
         if (def.message) {
             this.emit({ type: "notice", message: def.message });
         }
@@ -16370,6 +16481,7 @@ export class Sim {
             this.hazards.push({
                 uid: this.nextUid++,
                 enemyUid: enemy.uid,
+                ...(from !== enemy && attack.sound !== undefined && { landSound: attack.sound }),
                 enemyId: enemy.def.id,
                 attack,
                 x,
@@ -17647,6 +17759,14 @@ export class Sim {
                 }
             }
             for (const [sound, group] of groups) {
+                // Not over and over (FloorDef.drop soundGap)
+                const gap = kind === "fall" ? (def.drop.soundGap ?? 0) : 0;
+                if (gap > 0) {
+                    if (this.tick < (this.floorSoundNext.get(sound) ?? -1)) {
+                        continue;
+                    }
+                    this.floorSoundNext.set(sound, this.tick + secondsToTicks(gap));
+                }
                 let x = 0;
                 let y = 0;
                 for (let i = 0; i < group.length; i += 2) {
@@ -18495,6 +18615,9 @@ export class Sim {
     ): void {
         const { attack, x, y, radius } = hazard;
         const grab = attack.ground?.grab;
+        if (show) {
+            this.attackSound(hazard.landSound, x, y);
+        }
         // What stays where it fell (BossAttackDef.debris): cover the boss's projectiles break on
         if (show && attack.debris) {
             this.leaveDebris(attack.debris, x, y);
@@ -21839,6 +21962,7 @@ export class Sim {
         const dy = boss.y - enemy.y;
         const length = fm.hypot(dx, dy);
         const reach = length - boss.radius * 0.5;
+        this.attackSound(lash.sound, boss.x, boss.y);
         if (length > 0.01) {
             const yaw = yawFromVector(dx / length, dy / length);
             for (let at = enemy.radius + lash.gap / 2; at < reach; at += lash.gap) {
@@ -21996,6 +22120,9 @@ export class Sim {
             if (this.tick < hand.startTick) {
                 continue;
             }
+            if (this.tick === hand.startTick) {
+                this.attackSound(hand.attack.windupSound, hand.x, hand.y);
+            }
             const boss = this.enemies.find((e) => e.uid === hand.enemyUid);
             if (!boss || boss.dead || boss.bossState?.phase?.pauseEnd !== undefined) {
                 continue;
@@ -22076,6 +22203,9 @@ export class Sim {
                 continue;
             }
             const def = discharge.attack.discharge!;
+            if (this.tick === discharge.startTick && discharge.warnTick !== undefined) {
+                this.attackSound(discharge.attack.sound, discharge.x, discharge.y);
+            }
             const radius = this.dischargeRadius(discharge);
             this.forEachHeroInReach(() => {
                 const player = this.player;

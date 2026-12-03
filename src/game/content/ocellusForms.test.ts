@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { promisify } from "node:util";
 
 import { GAME_CACHE_NAME } from "../cache";
+import { getGameSoundIds } from "../client/GameSounds";
 import { getEnemy } from "./enemies";
 import { OCELLUS_ID, OCELLUS_SEQ_SKELETONS, OCELLUS_SKELETONS } from "./ocellus";
 
@@ -57,4 +58,50 @@ describe.skipIf(!existsSync(`caches/${GAME_CACHE_NAME}`))("Ocellus's rubble", ()
         );
         expect(stdout).toContain("Ocellus's rubble is up to date");
     }, 70000);
+});
+
+// H8 (Dynny: "no sound effects on any of the attacks"): every attack of his and the Guardian's
+// has its tell or its hit (or both), and every sound of the fight's is loaded, which the arrival's
+// and the chase's weren't
+describe("Ocellus's sounds", () => {
+    const ocellus = getEnemy(OCELLUS_ID);
+    const loaded = new Set(getGameSoundIds());
+
+    it("every attack in the fight has a sound, and each is loaded", () => {
+        const silent: string[] = [];
+        for (const attack of ocellus.boss!.attacks) {
+            const sounds = [attack.windupSound, attack.sound, attack.hitSound].filter(
+                (id): id is number => id !== undefined,
+            );
+            if (sounds.length === 0) {
+                silent.push(attack.name);
+            }
+            for (const id of sounds) {
+                expect(loaded.has(id), `${attack.name}'s ${id}`).toBe(true);
+            }
+        }
+        expect(silent).toEqual([]);
+    });
+
+    it("the arrival, the Pull, the chase, the Guardian's pin, the lash and the floor are heard", () => {
+        const phases = ocellus.boss!.phases!.phases;
+        const arrival = phases.find((p) => p.arrival)!.arrival!;
+        const chase = phases.find((p) => p.chase)!.chase!;
+        const lash = getEnemy("ocellus_blade").charge!.lash!;
+        const ids = [
+            arrival.crash.sound,
+            arrival.explode.sound,
+            ...(arrival.explode.again ?? []).map((burst) => burst.sound),
+            arrival.appear.sound,
+            arrival.pull.sound,
+            chase.teleport.sound,
+            ocellus.boss!.hazardActor!.pin!.sound,
+            lash.sound,
+            getEnemy("ocellus_void_rift").bursts!.sound,
+        ];
+        for (const [k, id] of ids.entries()) {
+            expect(id, `sound ${k}`).toBeDefined();
+            expect(loaded.has(id!), `sound ${k}: ${id}`).toBe(true);
+        }
+    });
 });

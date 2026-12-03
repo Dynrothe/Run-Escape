@@ -52,6 +52,19 @@ export function getGameSoundIds(): number[] {
             ids.push(phase.threshold?.sound ?? -1);
         }
         ids.push(boss?.guard?.stunSound ?? -1, boss?.guard?.exposeSound ?? -1);
+        // A phase's arrival (the crash, explosion and bursts, the portal, the pull) and chase
+        // (its teleports) (Ocellus's: none of them were loaded till H8, so none was heard)
+        for (const phase of boss?.phases?.phases ?? []) {
+            const arrival = phase.arrival;
+            if (arrival) {
+                ids.push(arrival.crash.sound ?? -1, arrival.explode.sound ?? -1);
+                ids.push(...(arrival.explode.again ?? []).map((burst) => burst.sound ?? -1));
+                ids.push(arrival.appear.sound ?? -1, arrival.pull.sound ?? -1);
+            }
+            ids.push(phase.chase?.teleport.sound ?? -1);
+        }
+        ids.push(boss?.hazardActor?.pin?.sound ?? -1);
+        ids.push(enemy.bursts?.sound ?? -1, enemy.charge?.lash?.sound ?? -1);
         ids.push(enemy.shot?.sound ?? -1, enemy.shot?.hitSound ?? -1);
     }
     for (const weapon of WEAPONS) {

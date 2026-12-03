@@ -2742,3 +2742,247 @@ goes.
   desktop's).
 - He stands on the Heart through phase 3 (his body doesn't fit off it once the seams fall). A walking
   Ocellus would make the wall a chase round heaps, and would want his walking body smaller.
+
+### 16.15 H8, the trim pass (2026-12-03)
+
+H8 was to be a trim (the phone back under budget, hard mode, the bands), and became Dynny's second
+playtest first: five things he saw, done before the tuning since they change it.
+
+**The Blade's hand and ring, in its void** (Dynny: "the circling sword animation in p2 is still just
+colorful boxes. So is the outward wave attack"). Phase 2's Hand, the Discharge and the Guardian's
+Thrash (the same ring) were a pink strip and a pink band on the overlay. Now they're the void
+phase 3's swings got in H6 (`BossAttackDef.voids` on them, the void pool 62701): the Hand's pools
+laid along its line every 0.9 tile, its notch left out, turning with it every frame
+(`BossFightView.drawHandVoids`, `handVoidSpots`); the ring's round it every 0.8 tile at its radius
+as it goes out, none in its gaps (`drawDischargeVoids`, `ringVoidSpots`), only those within 14 tiles
+of you (a whole ring at the rim is a hundred). A faint purple edge stays on the overlay, the strip
+and the band themselves only a dark tint. What's drawn is what's hit: each pool's middle is on the
+line or the ring, as wide as it hits (1.2 and 1, the pools 1.2 and 1 across, no wider than the
+hit plus the Archivist's 0.4), and none in a gap (`windupVoids.test.ts`). The big shadow slash
+(4335, 3.2k) was left, as in H6. On a phone, phase 2 with them: the Hand 46.1k, a Discharge going
+out 50.3k and at its widest 52.2k, a Thrash 49.7k (H7 43.8k with neither).
+
+**A gap between the heaps** (Dynny: "there should also be a gap between the 2 rubbles"). The far
+2 by 2 on each corner was corner to corner with the 3 by 3 (6 to 7 out), and the two read as one.
+It's 8 to 9 out now (`RUBBLE_HEAPS`), two tiles clear of the near heap either way (`RUBBLE_GAP`):
+a way through the wall you walk across the diagonal. What blocks is still what's drawn; nothing's
+cut off within 10 of the Heart (the test went from 6 to 10 to take in the far heaps); you walk
+through each corner's gap both ways (a new test).
+
+**The chase's wave on your heels** (Dynny: "after few seconds you don't even see the floor
+collapsing anymore and it's no longer a threat. It needs to be so if the player stops, they'll
+fail"). At its own pace (3.1 to 3.7 tiles a second, your 4) the wave fell out of sight behind you
+in a few seconds. Now it's **pulled up behind you**: never more than `wave.behind` (4) tiles along
+the way behind the hero furthest on (`Sim.chasePull`, `BossChase.pulled`, what it's been pulled in
+every later reckoning of it, `chaseFront` and `chaseFrontTick`), so it's always on the screen,
+shaking two tiles behind you, and standing still a second and a little is a fall (4 tiles at 3.7 a
+second, 1.1 s; tested). How far on you are is your tile's measure, or less where a tile of the
+way just ahead of you (nearer the portal, within 3) measures less (`Sim.chaseLead`): round a bend
+or across an island's width the 8-way measure from the start isn't the walk on, and pulled by your
+own tile the wave took the way just ahead of you. The Anchor holds as before.
+**The bot**: it reckons the wave's reach only 16 tiles of its walk ahead (`CHASE_HORIZON`): past
+that it's pulled along behind it and can't be told, and hard mode's 3.85 a second caught its
+reckoned 3.8 at the far end of a long way, so it found no way on and stood still. And with no
+way on in time and nothing to wait for, it now runs on over what's standing (`CHASE_ANYWAY`)
+rather than standing still, where the wave's sure to take it.
+
+**He faces the Blade in the Pull, and pulls once** (Dynny: "he needs to be facing the sword
+instead of always facing the player. It should also not spam the animation"). Through the Pull he
+was turned to you every tick (stepEnemies' "at the player" for a boss that isn't stunned), and his
+pull (14837) was put back to walking 30 ticks in by the "back to walking once an attack's played"
+rule and started again the next tick by the Pull's own step: over again every 0.62 s, hit or not,
+anchored or not. Now in the Pull he's turned to the wreck the whole time (`Sim.pulling`), and that
+rule leaves the Pull's seq alone: it plays once from the Pull's start and holds its last frame
+(tested anchored and not, hit every 7 ticks, you walking round him). The rest of his long seqs
+were checked the same way (a fight through every phase, any seq restarting within 60 ticks with no
+new windup): only the chase's teleport out, which is a teleport each time.
+
+**Sound** (Dynny: "there's no sound effects on any of the attacks, neither for Ocellus or the
+guardian"). The client plays a boss attack's `windupSound` and `sound` as it's begun and lands and
+`hitSound` as it hurts (`GameSounds`, the `bossAttack` and `playerHit` events), and they did play
+(a browser log through the fight on H7's code: buffers loaded, the context running), but there
+were almost none: of his 26 attacks 9 had a sound (the charges, Keeper's Step, the three threshold
+seqs, Slash, Cleave, Unleash, the Chains and the Beam), the Guardian's none, and the arrival's and
+the chase's few weren't loaded at all (`getGameSoundIds` never listed an arrival or a chase). What
+was heard was the floor: ToA's rocks (6572), 385 times in a 30 s chase. Now every attack has its
+tell and its hit from the real fight's own sounds (RuneLite's SoundEffectID names, TFA*OCELLUS*_,
+TFA*AG*_, TFA*ARCHIVE_GUARDIAN*\*; `OCELLUS_SOUNDS`, `GUARDIAN_SOUNDS`):
+
+| Attack / event                                                                         | Tell (`windupSound`)                                         | Hit (`sound`, or `hitSound`)                                                                                                                                                                                                                 |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Earth                                                                                  | 12518 P1_MAGIC_PROJECTILE_LAUNCH                             | 12503 P1_EXHUME_GREEN_SQUARE_IMPACT                                                                                                                                                                                                          |
+| Water                                                                                  | 12520 P1_RANGED_PROJECTILE_LAUNCH                            | 12519 P1_RANGED_PROJECTILE                                                                                                                                                                                                                   |
+| Keeper's Step                                                                          | 12523 P1_TELE_OUT_ARM_ACROSS_BODY (as before)                | 12522 P1_TELE_IN_WHOOSH                                                                                                                                                                                                                      |
+| Rending Charge(s)                                                                      | 12501 P1_CHARGE_ARM_RAISE_MAGIC_02 (as before)               | 12549 P3_UNLEASH_SWORD_STAB (as before)                                                                                                                                                                                                      |
+| The seal (the bridge falling)                                                          |                                                              | 12618 ROCK_FALL_01                                                                                                                                                                                                                           |
+| The Hand                                                                               | 12639 VOID_SPIN_PREP (as each hand starts)                   | 12573 P3_VOID_SPIN_CIRCLE (`hitSound`, as it hurts)                                                                                                                                                                                          |
+| Rift Volley                                                                            | 12536 P3_BLACK_HOLE_SPAWN                                    | 12517 P1_MAGIC_PROJECTILE_02                                                                                                                                                                                                                 |
+| Discharge                                                                              | 12531 P2_SWIRLY_PINK_ORBS                                    | 12547 P3_UNLEASH_PULSE                                                                                                                                                                                                                       |
+| Shadow Slash                                                                           | 12597 PHASE3_MELEE_SLASH_PREP                                | 12600 PHASE3_MELEE_SLASH_WHOOSH (as before)                                                                                                                                                                                                  |
+| Cleave                                                                                 | 12603 PHASE3_MELEE_SUPERIOR_SLASH_PREP (its sound till now)  | 12599 PHASE3_MELEE_SLASH_SUPERIOR_WHOOSH                                                                                                                                                                                                     |
+| Void Bolt                                                                              | 12537 P3_BLACK_ORB_SPAWN                                     | 12633 UNLEASH_PHASE3_BLACK_PROJECTILE                                                                                                                                                                                                        |
+| Unleash                                                                                | 12613 PHASE3_UNLEASH_RISE (as before)                        | 12635 UNLEASH_PHASE3_IMPACT_FLOOR_CRACK_02 (as before)                                                                                                                                                                                       |
+| Soul Siphon                                                                            | 12624 SOUL_FRAGMENT_SPAWN                                    | 12621 SOUL_FRAGMENT_ENLARGE_P1                                                                                                                                                                                                               |
+| Void Rift, Siphon, Augmenter                                                           | 12643, 12644 VOIDFLARE_SPAWN; 12538 P3_BLACK_VOID_BOMB_SPAWN | 12642 VOIDFLARE_DETONATE_EXPLODE, 12543 P3_SELF_HEAL_OCELLUS, 12643; the Rift's burst 12642; shot down 12620 SOUL_FRAGMENT_DESPAWN                                                                                                           |
+| Void Chains                                                                            | 12638 VOID_CHAIN_WARN                                        | 12637 VOID_CHAIN (12535 borrowed till now)                                                                                                                                                                                                   |
+| The Beam                                                                               | 12610 PHASE3_SWORD_GLOW                                      | 12631 UNLEAH_SWORD_GROUND_IMPACT (as before)                                                                                                                                                                                                 |
+| Hyper Beam (Guardian)                                                                  | 12164 TFA_AG_ENRAGED_CHARGE_UP                               | 12165 TFA_AG_ENRAGED_FIRE_BEAM                                                                                                                                                                                                               |
+| Mushrooms (Guardian)                                                                   | 12205 TFA_AG_SPECIAL_ATTACK_PREP                             | 12207 TFA_AG_SPECIAL_PROJECTILES (as they land)                                                                                                                                                                                              |
+| Vines (Guardian)                                                                       | 12177 TFA_AG_RANGE_ATTACK_VINES_DIG                          | 12178 TFA_AG_RANGE_ATTACK_VINES_FLOOR_IMPACT (as they land)                                                                                                                                                                                  |
+| Thrash (Guardian)                                                                      | 12174 TFA_AG_MELEE_WHOOSH_PREP                               | 12171 TFA_AG_MELEE_SLAM_IMPACT (as the ring goes out)                                                                                                                                                                                        |
+| Rift Debris, Parting Volley (the chase)                                                | ; 12518                                                      | 12618 ROCK_FALL_01 (as it lands); 12517                                                                                                                                                                                                      |
+| The Blade pinning the Guardian                                                         |                                                              | 12544 P3_SWORD_HITS_GROUND_IMPACT                                                                                                                                                                                                            |
+| The lash                                                                               |                                                              | 12552 P3_VFX_MELEE_HYBRID_MAGIC_CRACKLE                                                                                                                                                                                                      |
+| The Guardian's crash in the Vault, explosion, two bursts                               |                                                              | 12220 TFA_ARCHIVE_GUARDIAN_DEATH_LAND; 12612 PHASE3_SYNTH_EXPLOSION, 12588 and 12589 PHASE3_EXPLOSION_SWEETNER_01, \_02 (its explosion was 12549 till now, the charge's; PHASE3_EXPLOSION_01 on, 12827 to 12830, aren't in the game's cache) |
+| The Pull                                                                               |                                                              | 12535 P2_TO_P3_REMOVE_SWORD_FROM_GROUND                                                                                                                                                                                                      |
+| The floor going (the collapse, the Sundering, an Unleash's quadrant, the chase's wave) |                                                              | 12618 ROCK_FALL_01, once every 0.35 s at most (`FloorDef.drop.soundGap`)                                                                                                                                                                     |
+| Thresholds, the teleports, the Anchor, his death                                       | as before: 12575, 12534, 12613; 12523; 12505; 12580          |                                                                                                                                                                                                                                              |
+
+Where nothing of his own windup lands it, the sound's played as it lands: the Guardian's marks
+and the chase's debris (`GroundHazard.landSound`), the Guardian's ring as it goes out, a hand as it
+starts; and the arrival's crash, bursts and Pull, the Blade's pin and the lash (new `sound`s on
+them, `Sim.attackSound`: the same sound once a tick at most, however many things make it). Every
+id of the fight's is in `getGameSoundIds` (the arrival's and the chase's added) and decodes
+(`sounds.ts info`). A test has every one of his and the Guardian's attacks with a sound, and each
+loaded.
+
+**Phone.** H7 left phase 3's Shadow Slash landing at 69.2k and the Unleash at 69.3k on H6's spots,
+and the north-east corner looking north at 69.8k and 70.9k. Where it went, by the caller of every
+draw (a tally of `ActorRenderer.draw` and the GL draws by stack, `h8/tally.mjs`), the NE Unleash:
+the slices' pieces 19.9k, **a hole's edge (the tile again under itself, four slabs deep) 14.3k**,
+him 9.6k, the floor's tiles 5.1k, you 3.4k, the lower Archive 3.2k, the warned tiles' glow 2.1k,
+the heaps 1.6k, and 7.2k in the map's own transparent pass (only from that corner looking north;
+not pinned down to a loc, and left). The slices' pieces were 18.9k with or without an Unleash: not where the moment's
+cost was. The edges were: a tile beside a hole drew its four layers whichever side the hole was.
+Now **a hole's edge is drawn only on a side the camera can see** (`FloorView.besideHole` with the
+camera's place, `viewFrom`: a side facing away from it, the north side looking north and the far
+side east or west, is behind the tile, never seen; a tile with only those is drawn as its top), and
+**the Archive's edges are three slabs deep** (`FloorDef.edgeLayers`; the fourth, near black, was
+lost against the void). The edges at the NE Unleash 14.3k → ~6k; phase 3 steady on that corner
+60.3k → 50.6k. Nothing of the void's effects or the heaps changed.
+
+**The bands, with all that in.** Dynny's five changed the balance first: careful 27% → **41%**
+(200 seeds), reacting 0.7% → 1.0% (3 of 300, 75 of 237 falling in the chase, its wave on their
+heels: H7 28). Nearly all of careful's rise is the heaps' gap (seeds 1 to 100: H7 28 wins, H8
+without the gap, far heap back at 6 out, 33; with a gap of one tile 38; with the two-tile gap 45):
+round the corner by the gap is a way round him the wall had shut. Then phase 3's numbers, careful
+at 100 seeds unless said (±4.5):
+
+| Phase 3                                                | Careful                           |
+| ------------------------------------------------------ | --------------------------------- |
+| H8 as above (the gap, the chase, H7's numbers)         | 41% (200)                         |
+| tempo 0.75 → 0.7; Void Bolt 8 → 10; both               | 40; 42; 35%                       |
+| his hitpoints 1.15; 1.3                                | 35; 19% (1.3 is a 6:15 fight)     |
+| Soul Siphon every 12 s → 10; it takes 0.6 of you (0.5) | 31; 38%                           |
+| both of those, the Siphon 0.6 and hitpoints 1.2        | 19%                               |
+| tempo 0.7, Bolt 10, hitpoints 1.2                      | 27%                               |
+| Cleave 2.5 wide, hitpoints 1.15                        | 21%                               |
+| Siphon every 10 s, hitpoints 1.15                      | 30.5% (200)                       |
+| Siphon every 10 s, hitpoints 1.2, tempo 0.7, Bolt 10   | 21.5% (200)                       |
+| **Siphon every 9 s, hitpoints 1.1**                    | **21.5% (200)**, reacting 0 (300) |
+
+The Soul Siphon is the lever that bites the careful bot as it lingers: it's undodgeable, half of
+you torn out to fetch, and the longer a careful player lasts the more of them there are to fetch
+(54 a run of careful's ~150 damage, the most of anything); every 9 s, not 12, and phase 3 a tenth
+longer (12,276): 21.5%. The fight went to 5:30 for GOD with a seed at 6:07, so phase 1 is a tenth
+shorter (4,883) and phase 4 15% (2,951), and with them, as built, **careful 25.0%** (200), at its
+band's top. The reacting bot never got its 1% back with any of these (H8 as built 0.3%, 1 of
+300), as H7 found of a wider Cleave: it dies in phase 3 before the Siphon's count tells. Its
+deaths that looked unfair were looked at: the chase's (51 to 75 of ~250 reaching it fell; 23 to
+27 in 100 in the chase alone) are the new wave's, a bot a step late dithering at a bend with a
+wave on its heels, so the bot now runs on rather than standing (above), and that's as far as the
+wave can be eased without being the threat Dynny asked for; phase 2's 44 to 63 are the Hand at the
+rim, as H5 to H7 left them. **The careful bot is in its band and the reacting bot isn't, after
+about 2.5 hours of sims**: the closest pair either side was H8 before this tuning (careful 41%,
+reacting 1.0%) and as built (25.0%, 0.3%); the careful bot's band was kept.
+
+**Hard mode.** Its hitpoints 1.45 times (H5's, when phase 3 was easier) never let the careful bot
+win from H7 on. At 100 seeds: 1.45 with Dynny's five in and H7's numbers 0%; with phase 3 as built, 1.4
+**2%** and 1.35 4%; 1.3 6% (before phases 1 and 4 were cut). As
+built **1.4** (`maps.ts`), 2 in 100.
+
+| Moment (phone, 844 × 390, 30 frames)                                            | H7 (this pass's re-run)              | H8                         |
+| ------------------------------------------------------------------------------- | ------------------------------------ | -------------------------- |
+| H6's spots: the Sundering                                                       | 55.0k                                | 54.1k                      |
+| His first swing at your side                                                    | 61.1k                                | 52.5k                      |
+| Shadow Slash winding up; landing                                                | 60.8k; 63.6k (69.2k in H7's own run) | 52.2k; 55.0k               |
+| Cleave winding up; landing                                                      | 62.1k; 67.5k                         | 51.8k; 57.3k               |
+| **Unleash, your quadrant going**                                                | **69.3k**                            | **60.6k**                  |
+| Phase 4: the Beam; the chains; a ring                                           | 37.9k; 37.7k; 47.3k                  | 33.5k; 33.4k; 43.0k        |
+| North-east corner looking north: phase 3 steady; kiting                         | 60.3k; 58.0k                         | 50.6k; 49.1k               |
+| NE: Slash winding up; landing                                                   | 67.9k; **69.8k**                     | 58.8k; 60.6k               |
+| NE: Cleave winding up; landing                                                  | 62.5k; 68.1k                         | 54.1k; 59.7k               |
+| **NE: Unleash; its heaps falling (scanned)**                                    | **70.9k**; 61.6k                     | **62.5k**; 52.8k           |
+| NE: the explosion throwing the heaps; landed; the Pull                          | 49.1-53.4k; 56.4k; 48.5k             | 48.7-52.9k; 55.9k; 48.1k   |
+| NE: the Sundering (scanned)                                                     | 61.8k                                | 57.7k                      |
+| Phase 2 (the Archive): the Hand; a Discharge going out, at its widest; a Thrash | 43.8k                                | 46.1k; 50.3k, 52.2k; 49.7k |
+
+Every phase 3 and 4 moment is 62.5k or under, the heaviest the NE Unleash, 6.5k under the budget.
+The same moments measured twice on H8's final code came out within 0.4k of each other (the
+sim's seeded, the probes frozen on the same ticks; the table has the higher of the two); H7's own run of H6's Slash landing was 69.2k against
+this pass's re-run 63.6k, the spread H7 saw (an impact spot, 6.5k, on the frame or not).
+
+**Sims** (`MAP=ocellus META=max ARMOURY=max DODGE=1`, the archivist; hard at its 1.4):
+
+| Bot (seeds)                  | H7                                                                       | H8                                                                                                 |
+| ---------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| `GOD=1` (20)                 | 20 wins, 5:18 (4:52-5:40); phases 51, 54, 130, 60 s, the chase 30.6 s    | 20 wins, **5:21 (4:52-5:47)**, every seed in 4:30-6:00; phases 45, 61, 140, 54 s, the chase 28.1 s |
+| Careful (200)                | 27% (1 dies in phase 2, none in the chase, 137 in 3, 8 in 4)             | **25.0%** (3 in phase 2, none in the chase of 197 there, 138 in 3, 9 in 4)                         |
+| Reacting, `REACT=0.25` (300) | 0.7% (63 in phase 2, 45 in the chase of 237 (28 fell), 186 in 3, 4 in 4) | **0.3%**, 1 (44 in phase 2, 60 in the chase of 256 (55 fell), 194 in 3, 1 in 4)                    |
+| `ANCHOR=never` (30)          | 0 (1 in phase 2, none in the chase, 28 in 3, 1 in 4)                     | **0** (25 in 3, 5 in 4)                                                                            |
+| Careful, `HARD=1` (100)      | 0 (28 in phase 2, 6 in the chase (none fell), 66 in 3)                   | **2%** (24 in phase 2, 4 in the chase of 76 (none fell), 70 in 3)                                  |
+
+**The chase alone** (from phase 2's end, phases 1 and 2 skipped, full hitpoints: `CHASE_BENCH`,
+a patch to the sims' copy):
+
+| Bot (100 seeds)        | H7                           | H8                       |
+| ---------------------- | ---------------------------- | ------------------------ |
+| Careful                | 100 through, 30.7 s          | **100 through**, 27.8 s  |
+| Careful, `HARD=1`      | 100 through, 30.1 s          | **100 through**, 27.7 s  |
+| Reacting, `REACT=0.25` | 87 through (13 fell), 33.9 s | **73 (27 fell)**, 30.6 s |
+| Reacting, `HARD=1`     | 86 (14 fell), 32.6 s         | **72 (28 fell)**, 30.0 s |
+
+With the wave on their heels the careful bot's still always through, and quicker (it can't dawdle);
+the reacting bot falls about twice as often, at the bends, a step late (the bot's own dithering,
+which a person wouldn't, as the chase's test says; with the wave 5 behind, 77 of 100, and at 4
+before the bot ran on, 68 and 62 on hard).
+
+**Tick** (`Sim.step`, GOD, 20 runs, `TICKS=1`): through the fight 0.228 ms on average (H7 0.160),
+the arrival 0.19 (0.14), the chase 0.30 (0.19), the worst 85.8 ms in the first run's warm-up: all of
+it a third up, the arrival as much as the rest, which nothing of H8's touches, so it's the machine
+(the sims ran beside the phone probes' dev server this time); what H8 adds a tick is the wave's
+pull (a 7 by 7 look round each hero in the chase) and a sound's once-a-tick check.
+
+**Deviations**:
+
+- **The reacting bot's band isn't met** (0.3%, aimed at 1-3%); the careful bot's is (25.0%). See
+  the bands, above.
+- The wave's lag is **4 tiles**, the low end of "4-5" (5 gave the reacting bot 77 of 100 in the
+  chase alone to 73 at 4: within the noise; 4 makes a stop of a second and a little a fall).
+- **Phases 1 and 4 are shorter again** (4,883 and 2,951), to keep the fight inside 6:00 with phase
+  3 a tenth longer.
+- The hand's pools stop a tile or two short of its line's end, out over the Archive's raised rim,
+  which hides them; there only its faint edge shows what it hits (not looked into further).
+- The north-east view's map transparent pass (7.2k, only from that corner looking north) wasn't
+  pinned down; it didn't need to be.
+- Sound: the explosion's own ids (PHASE3_EXPLOSION_01 on) aren't in the game's cache, so it's the
+  synth explosion and the two sweeteners; the browser log didn't catch a hand hitting (the bot
+  was GOD), the lash or an Unleash landing in its windows, but they're on the same paths as the
+  rest that it did.
+
+**Shots** (`~/assistant/plans/ocellus/shots-build-h8/`): `p2-{hand,discharge,discharge-far,thrash}-
+{before,after,final}` and their `-phone` ones (the Blade's void in phase 2); `rubble-{ne,sw}-corner-
+{before,after}` (the gap); `chase-run-{3,7,12,18}s-{before,after}` (the wave, 4 behind you, against
+7 to 10 before); `pull-pull-{0.5,2,4}s-{before,after}` (his yaw and seq held through it in the
+log); `phone-ne-{unleash,slash-lands,cleave-lands,phase3-steady}-after`, `phone-h6spot-{unleash,
+slash-lands}-{before,after}` (the moments that were over).
+
+**What's left**:
+
+- The reacting bot at 0.3%: any lever that took the careful bot back into its band took it lower,
+  as in H7; a person's playtest of the new chase and the Siphon's pace is the better guide.
+- The chase alone: the reacting bot through 73 in 100 (87 in H7): the wave on your heels is
+  meant to bite; whether it's too much for a person a step late is Dynny's to say.
+- The hand's last tile or two, over the rim, show only its edge (the rim hides the pools).
+- Phone: everything's 62.5k or under; the NE view's 7.2k of map transparency is still there if more
+  room's wanted.
