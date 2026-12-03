@@ -68,6 +68,16 @@ const DISCHARGE_FILL = "rgba(255, 70, 140, 0.6)";
 const DISCHARGE_VOID_VIEW = 14;
 const VOID_RISE = 0.08;
 const RING_STEP = 0.8;
+// A boss up in the air (BossPhasesDef lift, H9: Ocellus drifts round the disc): its shadow on the
+// floor under it, discs one inside another out to this many tiles, and the drag-down's reach
+// round that point, a faint violet ring, brighter while the anchor's ready and you're in it
+const LIFT_SHADOW = 1.4;
+const LIFT_SHADOW_RINGS = 4;
+const LIFT_SHADOW_ALPHA = 0.16;
+const LIFT_SHADOW_RIM = "rgba(255, 228, 170, 0.4)";
+const LIFT_REACH_DIM = "rgba(200, 140, 255, 0.28)";
+const LIFT_REACH_READY = "rgba(200, 140, 255, 0.6)";
+const LIFT_REACH_IN = "rgba(156, 240, 138, 0.75)";
 const MAX_TOTEM_BEAMS = 32;
 // Tiles either way from the player that flowers and lines are drawn: enough to
 // fill the screen at the widest zoom, and no more
@@ -1640,6 +1650,7 @@ export class BossFightView {
         }
         this.fadeGaze(overlay, sim, now);
         this.drawReach(overlay, sim, alpha, scale);
+        this.drawLifted(overlay, sim, alpha, scale);
         this.flashQuarters(overlay, sim, alpha);
         this.drawHandStrips(overlay, sim, alpha);
         this.drawDischarges(overlay, sim, alpha);
@@ -2113,6 +2124,45 @@ export class BossFightView {
         ctx.lineWidth = Math.max(1, 2 * scale);
         ctx.strokeStyle = REACH_COLOUR;
         ctx.stroke();
+    }
+
+    // A boss up in the air (BossPhasesDef lift): its shadow under it, as dark as it's low, and,
+    // while it's up, the reach an anchor drags it down from round the point under it (the
+    // Anchor's green once you're in it with the Anchor ready, so it's the moment to throw it)
+    private drawLifted(overlay: Overlay, sim: Sim, alpha: number, scale: number): void {
+        const ctx = overlay.ctx;
+        for (const boss of sim.enemies) {
+            const lift = boss.bossState?.lift;
+            const phase = boss.bossState?.phase;
+            const def = phase ? boss.def.boss?.phases?.phases[phase.index]?.lift : undefined;
+            if (!lift || !def || boss.dead) {
+                continue;
+            }
+            const x = lerp(boss.prevX, boss.x, alpha);
+            const y = lerp(boss.prevY, boss.y, alpha);
+            const high = clamp01(sim.liftHeight(boss, sim.tick - 1 + alpha) / def.height);
+            for (let k = 0; k < LIFT_SHADOW_RINGS; k++) {
+                const share = 1 - k / LIFT_SHADOW_RINGS;
+                this.traceCircle(overlay, sim, x, y, LIFT_SHADOW * share * (0.7 + 0.3 * high), 24);
+                ctx.fillStyle = `rgba(6, 4, 14, ${(LIFT_SHADOW_ALPHA * (0.6 + 0.4 * high)).toFixed(3)})`;
+                ctx.fill();
+            }
+            // A pale rim, as a falling thing's shadow has: black alone is lost on the dark floor
+            this.traceCircle(overlay, sim, x, y, LIFT_SHADOW * (0.7 + 0.3 * high) * 0.75, 24);
+            ctx.lineWidth = Math.max(1, 1.5 * scale);
+            ctx.strokeStyle = LIFT_SHADOW_RIM;
+            ctx.stroke();
+            if (!sim.isLifted(boss) || sim.intro || phase?.pauseEnd !== undefined) {
+                continue;
+            }
+            const player = sim.player;
+            const ready = sim.ability?.anchor !== undefined && sim.abilitySecondsLeft() === 0;
+            const inside = Math.hypot(player.x - boss.x, player.y - boss.y) <= def.reach;
+            this.traceCircle(overlay, sim, x, y, def.reach, 48);
+            ctx.lineWidth = Math.max(1, (ready ? 2.5 : 1.5) * scale);
+            ctx.strokeStyle = ready ? (inside ? LIFT_REACH_IN : LIFT_REACH_READY) : LIFT_REACH_DIM;
+            ctx.stroke();
+        }
     }
 
     // A fight in a set square (MapDef.bossArena) can't be walked out of, and on

@@ -314,6 +314,10 @@ export const OCELLUS_SOUNDS = {
     explosion3: 12589,
     // P2_TO_P3_REMOVE_SWORD_FROM_GROUND_01: the Pull
     pullSword: 12535,
+    // PHASE3_DEFLECT_FALL_01 and PHASE3_DEFLECT_FALL_SWORD_STAB_01: dragged down out of the air,
+    // and the Blade driven into the floor as he lands, its shockwave going out (H9)
+    deflectFall: 12584,
+    fallStab: 12587,
 };
 
 // The Archive Guardian's (TFA_AG_*, TFA_ARCHIVE_GUARDIAN_*)

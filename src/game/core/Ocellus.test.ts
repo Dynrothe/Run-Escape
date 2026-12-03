@@ -3075,7 +3075,10 @@ describe("Ocellus, phase 4", () => {
             }
         }
         expect(outside).toBeGreaterThan(500);
-        expect(Math.hypot(boss.x - M.x, boss.y - M.y)).toBeLessThan(0.01);
+        // Up over the Heart's middle at its threshold's end, drifting from it since (H9) at its
+        // pace, never walking
+        const drift = ocellus().boss!.phases!.phases[3].lift!.drift!;
+        expect(Math.hypot(boss.x - M.x, boss.y - M.y)).toBeLessThan(drift.speed * 1.6 + 0.05);
         expect(sim.isLifted(boss)).toBe(true);
         expect(boss.speed).toBe(0);
     });
@@ -3128,7 +3131,8 @@ describe("Ocellus, phase 4", () => {
         const sim = createSim();
         const boss = startFight(sim);
         toLatePhase(sim, boss, 4);
-        place(sim, M.x, M.y - 4);
+        // (4 from the point under him, wherever he's drifted, H9)
+        place(sim, boss.x, boss.y - 4);
         const hp = boss.hp;
         sim.damageEnemy(boss, 400, 0, boss.x, boss.y, 0);
         const lifted = hp - boss.hp;
@@ -3171,7 +3175,8 @@ describe("Ocellus, phase 4", () => {
         run(sim, def.warn + 0.2);
         expect(goneFor(sim, ring1)).toBe(true);
         expect(sim.ringsTaken).toBe(1);
-        // Drag him down: it's back
+        // Drag him down, from under him wherever he's drifted (H9): it's back
+        place(sim, boss.x + 0.3, boss.y - 2.4);
         sim.useAbility();
         run(sim, 1);
         expect(noneGone(sim, ring1)).toBe(true);
@@ -3250,6 +3255,257 @@ describe("Ocellus, phase 4", () => {
             let got = hitBy(sim, stood);
             got = hitBy(sim, beam.windup + 0.1 - Math.min(stood, beam.windup + 0.1), 1, 0) || got;
             expect([react, got]).toEqual([react, hit]);
+        }
+    });
+
+    // ---- H9 (a playtest: "keep running in circles and activating anchor on cooldown") ----
+
+    // A run round the Heart 3 out, the same way round all along, as the playtest's; the way
+    // round (1 or -1), and the step that keeps it on its circle
+    const loop = (sim: Sim, way: number): [number, number] => {
+        const dx = sim.player.x - M.x;
+        const dy = sim.player.y - M.y;
+        const d = Math.hypot(dx, dy);
+        const back = (3 - d) * 0.8;
+        const mx = (-dy / d) * way + (dx / d) * back;
+        const my = (dx / d) * way + (dy / d) * back;
+        const length = Math.hypot(mx, my);
+        return [mx / length, my / length];
+    };
+    // Void Chains begun as a fight begins them: its chain's links to come first
+    const chainsNow = (sim: Sim, boss: Enemy) => {
+        const chains = attackNamed("Void Chains");
+        boss.bossState!.chain = { attack: chains, left: chains.chain!.times };
+        use(sim, boss, "Void Chains");
+    };
+    // Through a chain of Void Chains, moving as told each tick: each mark, where the hero's tile
+    // was as it was laid, and whether it caught them as it landed
+    const throughChains = (sim: Sim, boss: Enemy, move: (mark?: number) => [number, number]) => {
+        const chains = attackNamed("Void Chains");
+        const marks: {
+            x: number;
+            y: number;
+            startTick: number;
+            landTick: number;
+            fromX: number;
+            fromY: number;
+            standing: boolean;
+            caught?: boolean;
+        }[] = [];
+        const seen = new Set<number>();
+        chainsNow(sim, boss);
+        for (let t = 0; t < 9 * TICKS_PER_SECOND && !sim.runOver; t++) {
+            for (const h of sim.hazards) {
+                if (h.attack === chains && !seen.has(h.uid)) {
+                    seen.add(h.uid);
+                    const i = sim.floor!.index(Math.floor(h.x), Math.floor(h.y));
+                    marks.push({
+                        x: h.x,
+                        y: h.y,
+                        startTick: h.startTick,
+                        landTick: h.landTick,
+                        fromX: Math.floor(sim.player.x) + 0.5,
+                        fromY: Math.floor(sim.player.y) + 0.5,
+                        standing: sim.floor!.isStanding(i) && sim.floor!.dropWarnAt[i] === -1,
+                    });
+                }
+            }
+            for (const mark of marks) {
+                if (mark.caught === undefined && sim.tick === mark.landTick - 1) {
+                    const d = Math.hypot(sim.player.x - mark.x, sim.player.y - mark.y);
+                    mark.caught = d < chains.ground!.radius + sim.player.radius;
+                }
+            }
+            const led = marks.findIndex((m, k) => k % 2 === 1 && m.landTick > sim.tick);
+            const [mx, my] = move(led < 0 ? undefined : led);
+            sim.step(mx, my);
+            boss.attackCooldown = Math.max(boss.attackCooldown, 1);
+            if (boss.bossState!.windup?.attack.name === "The Beam") {
+                boss.bossState!.windup = undefined;
+            }
+        }
+        return marks;
+    };
+
+    test("Void Chains, led: running, every other crash is on where your way takes you as it lands, on floor, its full warning", () => {
+        const chains = attackNamed("Void Chains");
+        const spots = chains.ground!.spots[0];
+        const lead = spots.shape === "tile" ? spots.lead! : undefined;
+        expect(lead).toBeDefined();
+        const sim = createSim();
+        const boss = startFight(sim);
+        toLatePhase(sim, boss, 4);
+        place(sim, M.x, M.y - 3);
+        run(sim, 0.6, ...loop(sim, 1));
+        const marks = throughChains(sim, boss, () => loop(sim, 1));
+        expect(marks).toHaveLength(chains.chain!.times + 1);
+        for (const [k, mark] of marks.entries()) {
+            // Every one its full warning, on floor that's there and staying
+            expect((mark.landTick - mark.startTick) / TICKS_PER_SECOND).toBeCloseTo(
+                chains.windup,
+                5,
+            );
+            expect(mark.standing).toBe(true);
+            const off = Math.hypot(mark.x - mark.fromX, mark.y - mark.fromY);
+            if (k % lead!.every === lead!.every - 1) {
+                // Ahead of you, as far as your way takes you in its warning, no further than most
+                expect(off).toBeGreaterThanOrEqual(1);
+                expect(off).toBeLessThanOrEqual(lead!.most + Math.SQRT1_2);
+            } else {
+                expect(off).toBe(0);
+            }
+        }
+        // The loop runs into the led ones, and never into one on the tile it left
+        const led = marks.filter((_, k) => k % 2 === 1);
+        expect(led.filter((m) => m.caught).length).toBeGreaterThanOrEqual(2);
+        expect(marks.filter((m, k) => k % 2 === 0 && m.caught)).toHaveLength(0);
+    });
+
+    test("Void Chains, led: a reaction and a turn back as each led one's shown clears them all", () => {
+        const sim = createSim();
+        const boss = startFight(sim);
+        toLatePhase(sim, boss, 4);
+        place(sim, M.x, M.y - 3);
+        run(sim, 0.6, ...loop(sim, 1));
+        let way = 1;
+        let turnedFor = -1;
+        const marks = throughChains(sim, boss, (led) => {
+            // A quarter of a second after it's shown, the other way round
+            const mark = led === undefined ? undefined : led;
+            if (mark !== undefined && mark !== turnedFor) {
+                const shown = sim.hazards.filter((h) => h.attack.name === "Void Chains");
+                const newest = shown[shown.length - 1];
+                if (newest && sim.tick - newest.startTick >= REACT * TICKS_PER_SECOND) {
+                    way = -way;
+                    turnedFor = mark;
+                }
+            }
+            return loop(sim, way);
+        });
+        expect(marks.length).toBe(6);
+        expect(marks.filter((m) => m.caught)).toHaveLength(0);
+    });
+
+    test("up, he drifts: away from you round the disc, over floor that holds round him all along as the rings go", () => {
+        const drift = ocellus().boss!.phases!.phases[3].lift!.drift!;
+        const sim = createSim();
+        const boss = startFight(sim);
+        toLatePhase(sim, boss, 4);
+        quiet(sim, boss);
+        place(sim, M.x, M.y - 2.5);
+        const floor = sim.floor!;
+        let farthest = 0;
+        let apart = 0;
+        let ticks = 0;
+        let shaking = 0;
+        // Through the rings, down to the Heart and his ascension (the player near its middle)
+        for (let t = 0; t < 40 * TICKS_PER_SECOND && !sim.runOver; t++) {
+            const before = { x: boss.x, y: boss.y };
+            sim.step(0, 0);
+            quiet(sim, boss);
+            const moved = Math.hypot(boss.x - before.x, boss.y - before.y);
+            expect(moved).toBeLessThanOrEqual((drift.speed / TICKS_PER_SECOND) * 1.01);
+            const i = floor.index(Math.floor(boss.x), Math.floor(boss.y));
+            // Never over the void: over floor that's there and, but as the last ring's going
+            // under him on his way back to the Heart, staying
+            if (sim.runOver) {
+                // (the Heart gone, he's ascended)
+                break;
+            }
+            expect(floor.layout.mask[i] === 1 && !floor.isGone(i, sim.tick)).toBe(true);
+            if (floor.dropWarnAt[i] !== -1) {
+                shaking++;
+                expect(floor.dropAt[i] - sim.tick).toBeGreaterThan(0);
+            }
+            farthest = Math.max(farthest, Math.hypot(boss.x - M.x, boss.y - M.y));
+            apart += Math.hypot(boss.x - sim.player.x, boss.y - sim.player.y);
+            ticks++;
+        }
+        // Over floor shaking under him only as the last of it goes (the Heart, his ascension)
+        expect(shaking / TICKS_PER_SECOND).toBeLessThanOrEqual(rings().warn + 0.05);
+        // Off the middle, to the far side from you
+        expect(farthest).toBeGreaterThan(drift.radius - 0.3);
+        expect(apart / ticks).toBeGreaterThan(4);
+        // With only the Heart's middle left round him, he's back over it
+        expect(sim.endCause).toBe("ascension");
+        expect(Math.hypot(boss.x - M.x, boss.y - M.y)).toBeLessThan(0.5);
+    });
+
+    test("the drag-down's from the point under him, wherever he's drifted: in its reach of that", () => {
+        const lift = ocellus().boss!.phases!.phases[3].lift!;
+        const sim = createSim();
+        const boss = startFight(sim);
+        toLatePhase(sim, boss, 4);
+        quiet(sim, boss);
+        place(sim, M.x, M.y - 3);
+        run(sim, 3);
+        expect(Math.hypot(boss.x - M.x, boss.y - M.y)).toBeGreaterThan(2);
+        // Out past its reach of him, though within it of the Heart's middle: nothing
+        const ux = (boss.x - M.x) / Math.hypot(boss.x - M.x, boss.y - M.y);
+        const uy = (boss.y - M.y) / Math.hypot(boss.x - M.x, boss.y - M.y);
+        place(sim, boss.x - ux * (lift.reach + 0.4), boss.y - uy * (lift.reach + 0.4));
+        expect(Math.hypot(sim.player.x - M.x, sim.player.y - M.y)).toBeLessThan(lift.reach);
+        sim.useAbility();
+        expect(sim.isLifted(boss)).toBe(true);
+        // Within it of him: dragged down where he is, and grounded there
+        sim.heroes[0].abilityReadyTick = 0;
+        sim.anchors = [];
+        place(sim, boss.x - ux * (lift.reach - 0.4), boss.y - uy * (lift.reach - 0.4));
+        const at = { x: boss.x, y: boss.y };
+        sim.useAbility();
+        expect(sim.isLifted(boss)).toBe(false);
+        run(sim, lift.seconds - 0.5);
+        expect(Math.hypot(boss.x - at.x, boss.y - at.y)).toBeLessThan(1e-6);
+    });
+
+    test("dragged down, he strikes back: a ring out from where he lands, shown 1 s, gaps evenly round with you halfway between two", () => {
+        const shock = attackNamed(ocellus().boss!.phases!.phases[3].lift!.land!);
+        const ring = shock.discharge!;
+        // At 3 tiles out, from halfway between two gaps to inside one (its half less the body's),
+        // after a reaction, before the ring's out to you
+        const into =
+            2 *
+            3 *
+            Math.sin(
+                (Math.PI / ring.gaps - (ring.gapWidth * Math.PI) / 360 + Math.asin(0.35 / 3)) / 2,
+            );
+        expect(REACT + into / 4).toBeLessThan(shock.windup + (3 - ring.from - 0.85) / ring.speed);
+        for (const dodge of [false, true]) {
+            const sim = createSim();
+            const boss = startFight(sim);
+            toLatePhase(sim, boss, 4);
+            quiet(sim, boss);
+            place(sim, M.x, M.y - 3);
+            run(sim, 2);
+            place(sim, boss.x, boss.y - 3);
+            sim.useAbility();
+            const wave = sim.discharges.find((d) => d.attack === shock)!;
+            expect(wave).toBeDefined();
+            expect(sim.landShocks).toBe(1);
+            expect([wave.x, wave.y]).toEqual([boss.x, boss.y]);
+            expect((wave.startTick - wave.warnTick!) / TICKS_PER_SECOND).toBeCloseTo(
+                shock.windup,
+                5,
+            );
+            expect(wave.gaps).toHaveLength(ring.gaps);
+            // You halfway between two of them: out of every gap where you stand
+            const yours = Math.atan2(sim.player.y - wave.y, sim.player.x - wave.x);
+            const offs = wave.gaps.map((g) =>
+                Math.abs(Math.atan2(Math.sin(yours - g), Math.cos(yours - g))),
+            );
+            expect(Math.min(...offs)).toBeCloseTo(Math.PI / ring.gaps, 5);
+            const p = sim.player;
+            expect(sim.inDischargeGap(shock, wave.gaps, wave, p.x, p.y, p.radius)).toBe(false);
+            const hp = p.hp;
+            if (dodge) {
+                run(sim, REACT);
+                const gap = wave.gaps[offs.indexOf(Math.min(...offs))];
+                const d = Math.hypot(p.x - wave.x, p.y - wave.y);
+                walkTo(sim, { x: wave.x + Math.cos(gap) * d, y: wave.y + Math.sin(gap) * d });
+                expect(sim.inDischargeGap(shock, wave.gaps, wave, p.x, p.y, p.radius)).toBe(true);
+            }
+            run(sim, shock.windup + (ring.to - ring.from) / ring.speed + 0.2);
+            expect([dodge, p.hp < hp]).toEqual([dodge, !dodge]);
         }
     });
 

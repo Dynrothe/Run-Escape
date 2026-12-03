@@ -9,13 +9,14 @@ describe("the Blade's void", () => {
     const attacks = getEnemy(OCELLUS_ID).boss!.attacks;
     const named = (name: string) => attacks.find((a) => a.name === name)!;
 
-    test("is laid on the Hand, the Discharge, Shadow Slash, Cleave, the Beam and the Guardian's Thrash, and nothing else of his", () => {
+    test("is laid on the Hand, the Discharge, Shadow Slash, Cleave, the Beam, his Void Shockwave and the Guardian's Thrash, and nothing else of his", () => {
         expect(attacks.filter((a) => a.voids).map((a) => a.name)).toEqual([
             "The Hand",
             "Discharge",
             "Shadow Slash",
             "Cleave",
             "The Beam",
+            "Void Shockwave",
             "Thrash",
         ]);
     });
@@ -47,7 +48,7 @@ describe("the Blade's void", () => {
         expect(handVoidSpots(5, 5.02, voids.every)).toEqual([]);
     });
 
-    for (const name of ["Discharge", "Thrash"]) {
+    for (const name of ["Discharge", "Thrash", "Void Shockwave"]) {
         test(`round ${name}'s ring: none in its gaps, the rest of it covered`, () => {
             const attack = named(name);
             const def = attack.discharge!;

@@ -717,6 +717,9 @@ back. When the Heart's last tile goes, he's ascended: the void takes you, and th
 | **The Beam**    | He points the Blade down at you (14850, 4294)                               | A strip 1.6 wide from under him through you to the edge | Step off it                                |                            | 12     | 1.2 s   |
 | **Soul Siphon** | As in phase 3                                                               |                                                         | The fragment's on the far edge of the disc |                            |        |         |
 
+H9 (section 16.16): up, he drifts round the disc away from you; every other chain crash is led
+to where you're running; dragged down, he strikes back with a shockwave out from where he lands.
+
 With nothing done, the disc goes in about 50 s, and he can't be killed in time at
 a quarter of the damage. With every anchor dragging him down (every 10 s for 4 s, at double) the
 floor holds and he dies in about 45 s. The Anchor is the phase.
@@ -2986,3 +2989,155 @@ slash-lands}-{before,after}` (the moments that were over).
 - The hand's last tile or two, over the rim, show only its edge (the rim hides the pools).
 - Phone: everything's 62.5k or under; the NE view's 7.2k of map transparency is still there if more
   room's wanted.
+
+### 16.16 H9, Ascension made to bite (2026-12-03)
+
+A playtest of phase 4: "the final phase is really easy. All you have to do is keep running in
+circles and activating anchor on cooldown to win." The sims agreed: of H8's careful runs that got
+to phase 4, 85% won it (50 of 59), and it killed 9 of 200. He hung still over the Heart's middle,
+the Void Chains crashed on the tile you were on (so a run round the disc was never there when one
+landed), the Beam was a sidestep, and the Anchor thrown from anywhere on the disc was within 5 of
+the point under him: a drag-down cost nothing. Three changes, each with its tell and its hit:
+
+**1. The chains lead your way** (`GroundPatternDef` spots `"tile"` `lead`, `Sim.leadTile`). Every
+other crash of a chain (the second, fourth and sixth) is led: while you're running (1.5 tiles a
+second or more), its mark goes on the tile your way takes you to as it lands, read off your trail
+(your pace over the last quarter second, and how fast you're turning against the quarter before:
+round the disc, it's on the loop, not off the edge of it), no more than 4.5 tiles from you, on
+floor that's standing and not shaking (the farthest such tile back along your way), at least a
+tile on from your own. Stood still, or with nowhere to put it, it's your tile as before. Same
+mark (4340 circling there), same 1.2 s, same crash (4339) and sounds (VOID_CHAIN_WARN, VOID_CHAIN).
+A loop at a run walks into it; stopping, turning back or cutting across is the answer. 1-2 tiles
+ahead, as first asked, would be behind a runner when it landed (4 tiles a second, 1.2 s): it's
+where you'd be, which is what makes a fixed loop meet it. Tests: a run round the Heart 3 out gets
+six marks, the unled on its tile, the led 1 to 4.5 + a half tile ahead, all on standing floor
+with the full 1.2 s, and is caught by at least two of the three led and none of the rest; the
+same run turning back a reaction after each led one's shown is caught by none.
+
+**2. He drifts while he's up** (`lift.drift`, `Sim.stepLift`, `driftTo`, `driftHolds`). From his
+threshold's end he floats 1 tile a second round the disc, away from you: towards the point 3 out
+from the Heart's middle (or 2.25, or 1.5) of twelve round it that's farthest from you (a little
+for being further out), chosen again every 3 s, going round the middle along the arc (straight
+across, he'd pass over the middle, in reach from anywhere on the disc), never over floor that
+isn't standing and staying 2 tiles every way round him (so never over the void, and never over a
+ring that's shaking; as the rings take the disc in he's kept nearer the Heart, and with only the
+Heart's middle left, back over it). Not while he winds up the Beam (it's from under him). The
+Anchor drags him down from within 5 of the point under him, as before, which is now somewhere
+across the disc from your loop: you have to go and get under him. Where he's dragged down is where
+he's grounded; he drifts on from there once he's back up. Up, he's over your head: he no longer
+shoves you off the floor under him (`keepOffPlayer`). The point under him is drawn: his shadow
+(dark discs with a faint pale rim, `BossFightView.drawLifted`) and, while he's up, the drag-down's
+5-tile reach round it, a faint violet ring, brighter violet with the Anchor ready, the Anchor's
+green with it ready and you in it. The ring the void last took still comes back on a drag-down;
+his Soul Siphon's fragment still goes to the far side of the disc from you and drifts to him
+wherever he is. Tests: drifting, he's never more than his pace a tick, never over floor that's
+gone, over shaking floor only as the last of the Heart goes (his ascension), off the middle to the
+far side (3 out, on average more than 4 from you), back over the Heart at the end; the Anchor 5.4
+from him (but within 5 of the Heart's middle) does nothing, 4.6 from him drags him down where he is.
+
+**3. Dragged down, he hits back** (`lift.land`, `Sim.landShock`, the attack "Void Shockwave"). As
+he lands he drives the Blade into the floor (his unleash's end, 14861, the Blade's discharge on
+him, 4305) and a shockwave goes out from where he is: shown on the floor 1 s (its way and its gaps,
+as phase 2's Discharge, `drawDischarges`), then a ring 1 thick at 6 tiles a second to 9 out (the
+disc's edge from anywhere he can be), its void pools (62701) every 0.8 tile round it and none in
+its three gaps, 35 degrees each, you halfway between two (`windupVoids.test.ts`: what's drawn is
+what's hit), the void's burst under him (4300) as it goes. 10 damage. Tell PHASE3_DEFLECT_FALL
+(12584, him falling), hit PHASE3_DEFLECT_FALL_SWORD_STAB (12587, the Blade into the floor). 3 tiles
+out, a reaction and 2.5 tiles round into a gap is 0.87 s, against 1 s and the ring's tenth of a
+second more out to you (tested). The bot reads it from where it goes out (`bossReads`
+`dischargeDanger`, which took every ring from the arena's middle). Tests: one ring, from where he
+landed, shown 1 s, three gaps, you halfway between; stood still it hits, a reaction and a walk
+into the nearest gap and it passes.
+
+Every new blow has its tell and hit from the real fight's sounds (`ocellusForms.test.ts`, each
+loaded).
+
+**The numbers.** Phase 4 is 3,400 hitpoints (H8 2,951; 3,920 before H8): some of H8's cut
+given back, as far as the GOD bot's 6:00 allows. The shockwave's 12, its gaps 35 degrees, a chain
+led every other crash, his drift 1 tile a second. What was tried, careful bot (phase 3 as H8 left
+it; "reached" is reached phase 4, and won it):
+
+| Careful (seeds)                                                                   | Wins       | Reached phase 4, won       |
+| --------------------------------------------------------------------------------- | ---------- | -------------------------- |
+| H8 as shipped (200)                                                               | 25.0%      | 59, 50 (85%)               |
+| H9's first cut: drift straight across the disc, ring 10 with 40-degree gaps (100) | 31%        | 33, 31 (94%)               |
+| that, phase 4 3,920 (100)                                                         | 25%        | 30, 25 (83%)               |
+| that, every crash led (100)                                                       | 27%        | 30, 27 (90%)               |
+| that, drift 1.5 a second, ring 12 (100)                                           | 23%        | 30, 23 (77%)               |
+| drift round the arc, as built, H8's 2,951 (100; then 200)                         | 26%; 23.5% | 33, 26 (79%); 59, 47 (80%) |
+| arc, 3,920, every crash led, drift 1.5, ring 12 (100)                             | 26%        | 30, 26 (87%)               |
+| arc, 3,920, drift 1.2, ring 12 (100)                                              | 27%        | 30, 27 (90%)               |
+| arc, 3,400 (200)                                                                  | 25.0%      | 59, 50 (85%)               |
+| arc, 3,400, ring 14 (200)                                                         | 24.5%      | 59, 49 (83%)               |
+| arc, 3,400, ring 12, gaps 30 degrees (200)                                        | 17.5%      | 59, 35 (59%)               |
+| **as built: arc, 3,400, ring 12, gaps 35 degrees (200)**                          | **23.0%**  | **59, 46 (78%)**           |
+
+The careful bot reacts on the tick, so a telegraph alone hardly ever catches it: what moved it was
+how he drifts (straight across, he passed over the middle and was in reach from anywhere: 94%;
+round the arc, 80%) and how hard the shockwave's gaps are to get into. Its hitpoints, the ring's
+damage and leading every crash were within the noise. A gap of 30 degrees is still
+fair for a person (from halfway between two at 3 tiles, 0.66 s of walk and a reaction, against
+1.1 s), but the bot keeps 0.45 of a tile clear of anything as it goes, and in a 30-degree gap at 3
+tiles out there's no room for that: part of that 59% is the bot's caution, so 35.
+
+**Phone** (844 x 390, 30 frames, budget 69k):
+
+| Moment (phone, 844 x 390, 30 frames)                           | H8 (its doc; this pass's re-run of H8) | H9    |
+| -------------------------------------------------------------- | -------------------------------------- | ----- |
+| Phase 4's opening, 3 s in (H9: drifting off the middle)        | (32.4k)                                | 32.2k |
+| Drifted to the disc's far side, his reach ring round the point |                                        | 32.6k |
+| A led chain ahead of you, running round the Heart              |                                        | 50.5k |
+| The shockwave shown                                            |                                        | 50.5k |
+| The shockwave going out                                        |                                        | 41.6k |
+| The Beam                                                       | 33.5k (33.8k)                          | 34.8k |
+| The chains                                                     | 33.4k (33.4k)                          | 45.0k |
+| A ring shaking                                                 | 43.0k (45.6k)                          | 41.2k |
+
+The heaviest is 50.5k, 18.5k under the budget (H9's two runs, the higher of each; the led chain
+45.6k in the second, run round 2.2 out, not 3). What's new costs little: the shadow and the reach
+ring are the overlay's, no triangles; the shockwave's pools are phase 2's ring's (a hundred and
+eighty triangles each, only those within 14 of you); his burst (4300) and the Blade's discharge on
+him (4305) are a few hundred. The chains and the led chain are up on H8's because the probes come
+later in the phase now (after the drift's and the shockwave's), with a ring shaking: its falling
+debris (14935, 4346's) is 10 to 12k of them (`h9/break-after.log`), as in H8's own ring moment.
+On a phone, with him on the far side of the disc from you and lifted 2.5, his model can be under
+the boss bar at the top of the screen; his shadow and reach ring are what show where he is then.
+
+**Sims** (`MAP=ocellus META=max ARMOURY=max DODGE=1`, the archivist; hard at its 1.4):
+
+| Bot (seeds)                  | H8                                                                                        | H9                                                                                                 |
+| ---------------------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `GOD=1` (20)                 | 20 wins, 5:21 (4:52-5:47); phase 4 54 s                                                   | 20 wins, **5:23 (4:51-5:49)**, every seed in 4:30-6:00; phases 45, 58, 140, 59 s, the chase 28.1 s |
+| Careful (200)                | 25.0% (3 die in phase 2, none in the chase, 138 in 3, 9 in 4); phase 4 won 50 of 59 (85%) | **23.0%** (4 in phase 2, none in the chase, 137 in 3, 13 in 4); **phase 4 won 46 of 59 (78%)**     |
+| Reacting, `REACT=0.25` (300) | 0.3%, 1 (44 in phase 2, 60 in the chase (55 fell), 194 in 3, 1 in 4)                      | **0%** (50 in phase 2, 56 in the chase (48 fell), 193 in 3, 1 in 4)                                |
+| `ANCHOR=never` (30)          | 0 (25 in 3, 5 in 4)                                                                       | **0** (26 in 3, 4 in 4)                                                                            |
+| Careful, `HARD=1` (100)      | 2% (24 in phase 2, 4 in the chase, 70 in 3)                                               | **1%** (22 in phase 2, 3 in the chase, 74 in 3; the one that got to phase 4 won it)                |
+
+Phases 1 to 3 are as H8 left them, so the careful bot's deaths before phase 4 are the same within
+a run or two (phase 4's hitpoints move the others' shares a little). Phase 4 now kills: 13 of the
+59 that get there (22%) against 9 (15%), the band's 60-80% won. The reacting bot gets to phase 4
+twice in 300, in H8 and H9 alike (H8's one winner was one of those two; H9's two died, one in phase
+4): phase 4 can't move it, and its 1-3% isn't met, as in H8 (0.3%), where phase 3 and the chase
+are what kill it. Hard mode's 1 in 100 is H8's 2 within the noise; its bot reaches phase 4 once.
+The sims took about 2.5 hours, much of it beside the shots and the checks.
+
+**Shots** (`~/assistant/plans/ocellus/shots-build-h9/`): `p4-opening-{before,after}` (H8's phase 4 three
+seconds in, him over the Heart; H9's, him drifting north, his shadow's pale rim and the reach ring
+round the point under him) and `-far` ones at the H8 shots' zoom, `p4-drift-off-centre` (him at
+the disc's north-west, you at its south, the reach ring not reaching you), `p4-led-chain` (running
+round the Heart, the led chain's mark a quarter of the way round ahead of you, the last unled one
+behind), `p4-shockwave-shown` (its way and its three gaps on the floor, you halfway between two),
+`p4-shockwave-out` (its void ring going out with its gaps), `p4-beam`, `p4-chains`, `p4-ring`, and
+`phone-` ones of the opening, the drift, the led chain and the shockwave.
+
+**What's left**:
+
+- The careful bot's phase 4 is at the top of its band (78%), and it got there through the
+  shockwave's gaps (35 degrees) more than anything; a person a step late will find the led chains
+  and the drift harder than the bot does (it never runs a loop), which the playtest should say.
+- The reacting bot: 0 of 300 (H8 1); phase 4 touches 2 of its 300 runs.
+- On a phone, with him across the disc from you, his model can be off the top of the screen under
+  the boss bar; the shadow and reach ring show where he is. A camera that leans towards him in
+  phase 4 would fix it, if wanted.
+- A led chain's mark is the chains' own (4340), small as it starts; at the far zoom it's easy to
+  miss ahead of you. Its warning is the same 1.2 s.

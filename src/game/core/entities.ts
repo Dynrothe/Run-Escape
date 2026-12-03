@@ -325,7 +325,14 @@ export type BossState = {
     ordealHeld?: boolean;
     // Up in the air (BossPhasesDef lift): from its threshold, dragged down till downEnd (an
     // anchor's), and when it last left or reached the ground, for how high it's drawn
-    lift?: { downEnd: number; changeTick: number; up: boolean };
+    // Where it's drifting to while it's up (BossPhasesDef lift drift), and when it's chosen again
+    lift?: {
+        downEnd: number;
+        changeTick: number;
+        up: boolean;
+        to?: { x: number; y: number };
+        retarget?: number;
+    };
     // When each group of its spaced attacks can next be used (BossAttackDef.spaced)
     spacedUntil?: Record<string, number>;
     // The floor's rings (BossPhasesDef rings): the next to fall, when, and the tiles each one

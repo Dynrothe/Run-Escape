@@ -16,6 +16,8 @@ the version in the corner).
   Guardian falls out of the sky with the Blade still in it and blows apart, and he has to drag the
   Blade out of the wreck: his guard's down while he does, and an Anchor then binds him longer. Its
   wreckage lies on the Heart's corners for the rest of the fight, heaps you have to go round.
+  In his last phase he floats round the disc away from you, his chains crash where you're
+  running to, and dragged down by the Anchor he strikes back with a shockwave.
 - The Archive's islands hold four artefacts, each a boon for the rest of the fight: the Lantern,
   the Mask, the Fresnel casing and the Chainlinks. He devours an island you stay on.
 - Beating Ocellus brings the Ascension crossbows into your runs, and finds Orion, his pet, 1 in

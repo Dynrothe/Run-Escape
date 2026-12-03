@@ -104,4 +104,22 @@ describe("Ocellus's sounds", () => {
             expect(loaded.has(id!), `sound ${k}: ${id}`).toBe(true);
         }
     });
+
+    // H9: phase 4's new blows, each with its tell and its hit, from the real fight's own: the
+    // shockwave as he's dragged down (PHASE3_DEFLECT_FALL, _SWORD_STAB), and the led chains the
+    // chains' own (VOID_CHAIN_WARN, VOID_CHAIN)
+    it("phase 4's shockwave and led chains have a tell and a hit, each loaded", () => {
+        const lift = ocellus.boss!.phases!.phases[3].lift!;
+        const named = (name: string) => ocellus.boss!.attacks.find((a) => a.name === name)!;
+        const shock = named(lift.land!);
+        const chains = named("Void Chains");
+        expect(chains.ground!.spots[0]).toMatchObject({ shape: "tile", lead: {} });
+        for (const attack of [shock, chains]) {
+            for (const id of [attack.windupSound, attack.sound ?? attack.hitSound]) {
+                expect(id, attack.name).toBeDefined();
+                expect(loaded.has(id!), `${attack.name}'s ${id}`).toBe(true);
+            }
+        }
+        expect([shock.windupSound, shock.sound]).toEqual([12584, 12587]);
+    });
 });

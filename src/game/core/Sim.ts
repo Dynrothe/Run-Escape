@@ -492,6 +492,10 @@ const STOOD_SPOT_TICKS = 90;
 // before it falls: short, so only a band of the floor's shaking at once (each shaking tile's drawn
 // whole, sides and all, and the whole floor at once was over a phone's budget)
 const OBLITERATE_SHAKE = 0.5;
+// A led mark (GroundPatternDef spots "tile" lead) reads the hero's way over this long of their
+// trail, twice (for their turning), and follows it on in steps of this long
+const LEAD_LOOK = 0.25;
+const LEAD_STEP = 0.05;
 // A lifted boss (BossPhasesDef lift) rises and sinks over these seconds
 const LIFT_SECONDS = 0.6;
 // A charge's boss (EnemyDef.charge) thrown off it, over these seconds
@@ -2146,6 +2150,8 @@ export class Sim {
     ringsTaken = 0;
     ringsBack = 0;
     dragDowns = 0;
+    // Its rings out as it is dragged down (BossPhasesDef lift land)
+    landShocks = 0;
     ascended = -1;
     private dragSaid = false;
     // The ring the void's about to take, shaking (BossPhasesDef rings)
@@ -5846,8 +5852,9 @@ export class Sim {
     // Crowd round the player rather than standing inside them (and the player can't walk into
     // what doesn't move, or what's solid). grid: what the enemy moves on.
     private keepOffPlayer(enemy: Enemy, player: Player, grid: ArenaGrid | FlightGrid): void {
-        // What isn't there yet (Enemy.dropIn, unseen) is in nobody's way
-        if (enemy.dropIn && this.tick < enemy.dropIn.startTick) {
+        // What isn't there yet (Enemy.dropIn, unseen) is in nobody's way, nor a boss up in the air
+        // over their heads (BossPhasesDef lift, H9: it drifts over them)
+        if ((enemy.dropIn && this.tick < enemy.dropIn.startTick) || this.isLifted(enemy)) {
             return;
         }
         const ox = enemy.x - player.x;
@@ -16444,6 +16451,96 @@ export class Sim {
         );
     }
 
+    // Where a led mark goes (GroundPatternDef spots "tile" lead, H9's Void Chains): on its chain's
+    // led links, the middle of the tile the current hero's way takes them to as it lands, kept at
+    // their pace and turning as they are (over the last LEAD_LOOK seconds of their trail), no more
+    // than most tiles off, on floor that's standing and staying (the nearest such back along the
+    // way); undefined for one that isn't led, or while they're still or there's no such tile
+    private leadTile(
+        enemy: Enemy,
+        attack: BossAttackDef,
+        lead: { every: number; most: number; least: number },
+        landTick: number,
+    ): { x: number; y: number } | undefined {
+        // Which link of its chain this is: the first's begun with all its links still to come, the
+        // last with none (BossState chain)
+        const chain = enemy.bossState?.chain;
+        const times = attack.chain?.times ?? 0;
+        const link = chain?.attack.name === attack.name ? times - chain.left : times;
+        if (link % lead.every !== lead.every - 1) {
+            return undefined;
+        }
+        const player = this.player;
+        const look = Math.round(LEAD_LOOK * TICKS_PER_SECOND);
+        const at = (ago: number) => {
+            const tick = this.tick - ago;
+            const slot = (((tick % TRAIL_TICKS) + TRAIL_TICKS) % TRAIL_TICKS) * 3;
+            const trail = this.hero.trail;
+            return tick >= 0 && trail[slot + 2] === tick
+                ? { x: trail[slot], y: trail[slot + 1] }
+                : undefined;
+        };
+        const now = at(0) ?? player;
+        const mid = at(look);
+        const far = at(2 * look);
+        if (!mid || !far) {
+            return undefined;
+        }
+        const vx = (now.x - mid.x) / LEAD_LOOK;
+        const vy = (now.y - mid.y) / LEAD_LOOK;
+        const speed = fm.hypot(vx, vy);
+        if (speed < lead.least) {
+            return undefined;
+        }
+        // How fast they're turning (radians a second): their way now against a moment before
+        const wx = mid.x - far.x;
+        const wy = mid.y - far.y;
+        const turn =
+            fm.hypot(wx, wy) > 0.01
+                ? fm.atan2(wx * vy - wy * vx, wx * vx + wy * vy) / LEAD_LOOK
+                : 0;
+        const floor = this.floor;
+        const seconds = (landTick - this.tick) / TICKS_PER_SECOND;
+        const steps = Math.max(1, Math.round(seconds / LEAD_STEP));
+        const path: { x: number; y: number }[] = [];
+        let x = player.x;
+        let y = player.y;
+        let heading = fm.atan2(vy, vx);
+        for (let k = 0; k < steps; k++) {
+            const dt = seconds / steps;
+            heading += turn * dt;
+            x += fm.cos(heading) * speed * dt;
+            y += fm.sin(heading) * speed * dt;
+            if (fm.hypot(x - player.x, y - player.y) > lead.most) {
+                break;
+            }
+            path.push({ x, y });
+        }
+        // The farthest of it that's floor to stand on, at least a tile from their own
+        const own = { x: Math.floor(player.x), y: Math.floor(player.y) };
+        for (let k = path.length - 1; k >= 0; k--) {
+            const tx = Math.floor(path[k].x);
+            const ty = Math.floor(path[k].y);
+            if (tx === own.x && ty === own.y) {
+                break;
+            }
+            const i = floor ? floor.index(tx, ty) : -1;
+            if (
+                this.grid.isSolid(tx, ty) ||
+                (floor &&
+                    (i < 0 ||
+                        !floor.isStanding(i) ||
+                        floor.lost[i] ||
+                        floor.dropWarnAt[i] !== -1 ||
+                        this.rubbleOver(i)))
+            ) {
+                continue;
+            }
+            return { x: tx + 0.5, y: ty + 0.5 };
+        }
+        return undefined;
+    }
+
     // The marks of a ground attack, there from now until they land
     // from: where the boss will stand as it lands, when it isn't there yet (toMiddle), for its spokes
     private markGround(
@@ -16513,9 +16610,14 @@ export class Sim {
                 case "player":
                     add(player.x, player.y);
                     break;
-                case "tile":
-                    add(Math.floor(player.x) + 0.5, Math.floor(player.y) + 0.5);
+                case "tile": {
+                    const led = spots.lead && this.leadTile(enemy, attack, spots.lead, landTick);
+                    add(
+                        led ? led.x : Math.floor(player.x) + 0.5,
+                        led ? led.y : Math.floor(player.y) + 0.5,
+                    );
                     break;
+                }
                 case "middle": {
                     const square =
                         spots.square !== undefined
@@ -22205,6 +22307,11 @@ export class Sim {
             const def = discharge.attack.discharge!;
             if (this.tick === discharge.startTick && discharge.warnTick !== undefined) {
                 this.attackSound(discharge.attack.sound, discharge.x, discharge.y);
+                // Where it goes out from (BossPhasesDef lift land's: the void's burst under him)
+                const burst = discharge.attack.impactSpotAnim;
+                if (burst !== undefined) {
+                    this.addEffect(burst, discharge.x, discharge.y, 0, 60);
+                }
             }
             const radius = this.dischargeRadius(discharge);
             this.forEachHeroInReach(() => {
@@ -23143,13 +23250,193 @@ export class Sim {
         state.lift = { downEnd: 0, changeTick: this.tick, up: true };
     }
 
-    // Back up once its drag-down's over
+    // Back up once its drag-down's over; up, drifting round the floor (BossPhasesDef lift drift)
     private stepLift(boss: Enemy): void {
         const lift = boss.bossState?.lift;
         if (lift && !lift.up && this.tick >= lift.downEnd) {
             lift.up = true;
             lift.changeTick = this.tick;
+            lift.retarget = this.tick;
         }
+        const drift = this.liftDef(boss)?.drift;
+        const state = boss.bossState!;
+        if (
+            !lift?.up ||
+            !drift ||
+            state.phase?.pauseEnd !== undefined ||
+            state.windup?.attack.kind === "swing" ||
+            this.isStunned(boss)
+        ) {
+            return;
+        }
+        if (!lift.to || this.tick >= (lift.retarget ?? 0)) {
+            lift.to = this.driftTo(boss, drift);
+            lift.retarget = this.tick + secondsToTicks(drift.every);
+        }
+        // Round the arena's middle to it (over the disc's floor, not across the middle, where
+        // he'd be in reach from anywhere), and in or out to its radius, at its pace
+        const middle = this.arenaMiddle;
+        const step = drift.speed / TICKS_PER_SECOND;
+        const r = fm.hypot(boss.x - middle.x, boss.y - middle.y);
+        const tr = fm.hypot(lift.to.x - middle.x, lift.to.y - middle.y);
+        const at = fm.atan2(boss.y - middle.y, boss.x - middle.x);
+        const turn = fm.atan2(lift.to.y - middle.y, lift.to.x - middle.x) - at;
+        const short = fm.atan2(fm.sin(turn), fm.cos(turn));
+        const tries: { x: number; y: number }[] = [];
+        if (r > 0.5 && tr > 0.5) {
+            for (const way of [short, short - Math.sign(short) * Math.PI * 2]) {
+                const along = way * Math.max(r, 1);
+                const dr = tr - r;
+                const length = fm.hypot(along, dr);
+                if (length < 0.01) {
+                    return;
+                }
+                const f = Math.min(1, step / length);
+                const nr = r + dr * f;
+                const na = at + (along * f) / Math.max(r, 1);
+                tries.push({ x: middle.x + fm.cos(na) * nr, y: middle.y + fm.sin(na) * nr });
+            }
+        }
+        // Straight to it from (or to) the middle, or when neither way round will do
+        const dx = lift.to.x - boss.x;
+        const dy = lift.to.y - boss.y;
+        const away = fm.hypot(dx, dy);
+        if (away < 0.01) {
+            return;
+        }
+        const f = Math.min(1, step / away);
+        tries.push({ x: boss.x + dx * f, y: boss.y + dy * f });
+        const next = tries.find((t) => this.driftHolds(t.x, t.y, drift.margin));
+        if (next) {
+            boss.x = next.x;
+            boss.y = next.y;
+            return;
+        }
+        // Over floor that's going (a ring shaking under the way): a new point, and if where he is
+        // won't do either, on to it anyway (the last of the Heart)
+        lift.retarget = this.tick;
+        if (!this.driftHolds(boss.x, boss.y, drift.margin)) {
+            const last = tries[tries.length - 1];
+            boss.x = last.x;
+            boss.y = last.y;
+        }
+    }
+
+    // Whether a lifted boss may be over a point (BossPhasesDef lift drift): floor that's standing
+    // and staying under it, and margin out from it every way
+    private driftHolds(x: number, y: number, margin: number): boolean {
+        const floor = this.floor;
+        if (!floor) {
+            return true;
+        }
+        const holds = (px: number, py: number) => {
+            const i = floor.index(Math.floor(px), Math.floor(py));
+            return (
+                i >= 0 &&
+                floor.isStanding(i) &&
+                !floor.lost[i] &&
+                floor.dropWarnAt[i] === -1 &&
+                !this.rubbleOver(i)
+            );
+        };
+        if (!holds(x, y)) {
+            return false;
+        }
+        for (let k = 0; k < 8; k++) {
+            const angle = (k * Math.PI) / 4;
+            if (!holds(x + fm.cos(angle) * margin, y + fm.sin(angle) * margin)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Where a lifted boss drifts to next: of the points radius (and half that) out from the
+    // arena's middle, evenly round, the one farthest from the nearest hero up that it may be over
+    // (driftHolds); the middle if there's none (the Heart, the floor's last)
+    private driftTo(
+        boss: Enemy,
+        drift: NonNullable<NonNullable<BossPhasesDef["phases"][number]["lift"]>["drift"]>,
+    ): { x: number; y: number } {
+        const middle = this.arenaMiddle;
+        let best: { x: number; y: number } | undefined;
+        let bestAway = -1;
+        for (const radius of [drift.radius, drift.radius * 0.75, drift.radius / 2]) {
+            for (let k = 0; k < drift.turns; k++) {
+                const angle = (k * Math.PI * 2) / drift.turns;
+                const x = middle.x + fm.cos(angle) * radius;
+                const y = middle.y + fm.sin(angle) * radius;
+                if (!this.driftHolds(x, y, drift.margin)) {
+                    continue;
+                }
+                const near = this.nearestHero(x, y).player;
+                // (a little for being out on the disc: it's kept to its edge where it can be)
+                const away = fm.hypot(near.x - x, near.y - y) + radius * 0.25;
+                if (away > bestAway) {
+                    bestAway = away;
+                    best = { x, y };
+                }
+            }
+        }
+        return best ?? { x: middle.x, y: middle.y };
+    }
+
+    // Dragged down, it hits back (BossPhasesDef lift land): a ring out from where it's landed,
+    // shown on the floor its windup first, its gaps evenly round with the nearest hero halfway
+    // between two
+    private landShock(boss: Enemy, name: string): void {
+        const attack = boss.def.boss?.attacks.find((a) => a.name === name);
+        const discharge = attack?.discharge;
+        if (!attack || !discharge) {
+            return;
+        }
+        const target = this.nearestHero(boss.x, boss.y).player;
+        const base =
+            fm.atan2(target.y - boss.y, target.x - boss.x) + Math.PI / Math.max(1, discharge.gaps);
+        const gaps: number[] = [];
+        for (let i = 0; i < discharge.gaps; i++) {
+            gaps.push(base + (i * Math.PI * 2) / discharge.gaps);
+        }
+        const startTick = this.tick + secondsToTicks(attack.windup);
+        this.discharges.push({
+            enemyUid: boss.uid,
+            attack,
+            x: boss.x,
+            y: boss.y,
+            gaps,
+            warnTick: this.tick,
+            startTick,
+            endTick:
+                startTick +
+                Math.ceil(((discharge.to - discharge.from) / discharge.speed) * TICKS_PER_SECOND),
+            hit: [],
+        });
+        if (attack.seq !== undefined) {
+            boss.anim = "attack";
+            boss.attackSeq = attack.seq;
+            boss.animStart = this.tick;
+        }
+        if (attack.windupSpotAnim !== undefined) {
+            this.addEffect(
+                attack.windupSpotAnim,
+                boss.x,
+                boss.y,
+                0,
+                secondsToTicks(attack.windup),
+                boss.uid,
+            );
+        }
+        if (attack.message) {
+            this.emit({ type: "notice", message: attack.message });
+        }
+        this.emit({
+            type: "bossAttack",
+            enemyId: boss.def.id,
+            sound: attack.windupSound ?? -1,
+            x: boss.x,
+            y: boss.y,
+        });
+        this.landShocks++;
     }
 
     // Whether a boss is up in the air now (BossPhasesDef lift), not dragged down
@@ -23203,6 +23490,9 @@ export class Sim {
             this.dropGuard(boss, def.seconds, false, "dragged down");
             this.ringBack(boss);
             this.dragDowns++;
+            if (wasUp && def.land) {
+                this.landShock(boss, def.land);
+            }
             anchor.bound ??= { uid: boss.uid, until: lift.downEnd };
             if (def.spotAnim !== undefined) {
                 this.addEffect(def.spotAnim, boss.x, boss.y, 0, 60);

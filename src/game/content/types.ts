@@ -662,8 +662,13 @@ export type GroundPatternDef = {
         // landing then seconds after the attack's windup (with the rest, unset). Shown from the
         // start. Ocellus's Rending Charge, down the rose's spokes.
         | { shape: "spokes"; count: number; offset: number; length: number; then?: number }
-        // tile: on the middle of the tile the player's on (Ocellus's void chains)
-        | { shape: "tile" }
+        // tile: on the middle of the tile the player's on (Ocellus's void chains). With lead, every
+        // every-th mark of a chain (its links counted from 0, every - 1 the first) is led: while the
+        // player's moving at least least tiles a second, it's on the tile their way takes them to as
+        // it lands (their pace and their turning kept up over its windup), no more than most tiles
+        // from them, on floor that's standing and staying, or the nearest such tile back along it;
+        // on their own tile if there's none, or they're still (H9: a fixed loop walks into them)
+        | { shape: "tile"; lead?: { every: number; most: number; least: number } }
         // middle: count to most marks round the place's middle (the arena's), near to far tiles
         // out, each on a tile's middle and on floor that's standing, clear of each other; one
         // beside the nearest player when they're that close (the pinned Guardian's vines). With
@@ -1799,6 +1804,17 @@ export type BossPhasesDef = {
             message?: string;
             shout?: string;
             spotAnim?: number;
+            // H9: up, it drifts round the floor at speed tiles a second, not still over the arena's
+            // middle: towards a point radius (or half that) from the middle, of turns evenly
+            // round, the one farthest from the nearest hero that's over floor standing and staying,
+            // and the floor margin out from it every way too (so it's never over the void, nor
+            // drags anyone off the floor as it's brought down); chosen afresh every every seconds.
+            // Not while it winds up a swing (the Beam's from under it).
+            drift?: { speed: number; radius: number; every: number; margin: number; turns: number };
+            // H9: dragged down, it hits back: this attack of its (by name, a discharge: a ring out
+            // from where it's landed, its gaps evenly round, the nearest hero halfway between two),
+            // shown on the floor its windup first
+            land?: string;
         };
         // Fought in another of its map's places from this phase's threshold (ArenaFeatures.places,
         // by id): everyone's moved there as it begins (Sim.moveToPlace)

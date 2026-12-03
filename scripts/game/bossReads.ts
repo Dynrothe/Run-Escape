@@ -1069,29 +1069,40 @@ function handDanger(sim: Sim, x: number, y: number, margin: number, ahead = 0): 
 // A discharge coming or going out (BossAttackDef.discharge): its gaps, middle and how far out its
 // ring is (its start, while it winds up)
 function discharges(sim: Sim, boss: Enemy) {
-    const found: { gaps: number[]; radius: number; attack: NonNullable<BossWindup["attack"]> }[] =
-        [];
+    const found: {
+        gaps: number[];
+        radius: number;
+        attack: NonNullable<BossWindup["attack"]>;
+        middle: Point;
+    }[] = [];
     const windup = boss.bossState?.windup;
     if (windup?.attack.discharge) {
         found.push({
             gaps: windup.gaps ?? [],
             radius: windup.attack.discharge.from,
             attack: windup.attack,
+            middle: sim.arenaMiddle,
         });
     }
+    // (each from where it's shown: the arena's middle, or where he's landed, H9's Void Shockwave)
     for (const ring of sim.discharges) {
-        found.push({ gaps: ring.gaps, radius: sim.dischargeRadius(ring), attack: ring.attack });
+        found.push({
+            gaps: ring.gaps,
+            radius: sim.dischargeRadius(ring),
+            attack: ring.attack,
+            middle: ring,
+        });
     }
     return found;
 }
 
 // Whether a spot's where a discharge's ring is still to pass, out of its gaps
 function dischargeDanger(sim: Sim, boss: Enemy, x: number, y: number, margin: number): boolean {
-    const middle = sim.arenaMiddle;
     const radius = sim.player.radius + margin;
-    const away = Math.hypot(x - middle.x, y - middle.y);
     for (const ring of discharges(sim, boss)) {
         const def = ring.attack.discharge!;
+        const middle = ring.middle;
+        const away = Math.hypot(x - middle.x, y - middle.y);
         if (away + radius < ring.radius - def.width / 2 || away - radius > def.to) {
             continue;
         }

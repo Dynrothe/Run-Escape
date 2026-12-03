@@ -778,9 +778,10 @@ export const ARCHIVE_HEART_LIGHTING: LightingDef = {
 // and 20% shorter (H5: the chase and the arrival made the fight 5:47). Phase 3 a tenth longer
 // (12,276) from H8: the gap between the heaps (Dynny) took the careful bot from 27% to 41%; and
 // to keep the fight inside 6:00 with it, phase 1 a tenth shorter again (4,883) and phase 4 15%
-// (2,951). Each phase's end (its until), and a turn within one (an attack's whileHp), as a share
+// (2,951); phase 4 given some back in H9 (3,400), as he drifts, strikes back and the chains lead
+// you. Each phase's end (its until), and a turn within one (an attack's whileHp), as a share
 // of them all: what's left once the phase is done of the way through
-export const OCELLUS_PHASE_HITPOINTS = [4883, 7750, 12276, 2951];
+export const OCELLUS_PHASE_HITPOINTS = [4883, 7750, 12276, 3400];
 function hpLeft(phase: number, done: number): number {
     const all = OCELLUS_PHASE_HITPOINTS.reduce((a, b) => a + b, 0);
     const gone = OCELLUS_PHASE_HITPOINTS.slice(0, phase).reduce((a, b) => a + b, 0);
@@ -1327,6 +1328,9 @@ const VOID_AUGMENTER: BossAttackDef = {
 
 const CHAIN_DAMAGE = 8;
 const BEAM_DAMAGE = 16;
+// H9: every this many of a chain's crashes is led (the second, fourth, sixth)
+const CHAIN_LEAD_EVERY = 2;
+const SHOCKWAVE_DAMAGE = 12;
 
 // Void Chains: a chain circles over your tile and crashes, six times, 1.2 s apart, 0.7 round the
 // tile's middle. A step of a tile (1.05 from its middle, 0.26 s) against 1.2. Each crash cracks
@@ -1348,12 +1352,14 @@ const VOID_CHAINS: BossAttackDef = {
     follow: { attack: "The Beam", delay: 0.2 },
     impactSpotAnim: OCELLUS_SPOTS.chainCrash,
     ground: {
-        spots: [{ shape: "tile" }],
+        // H9 (a playtest: "keep running in circles"): every other crash is led, on where your way
+        // takes you as it lands, so a fixed loop runs into it; stop, turn or go back
+        spots: [{ shape: "tile", lead: { every: CHAIN_LEAD_EVERY, most: 4.5, least: 1.5 } }],
         radius: 0.8,
         spotAnim: OCELLUS_SPOTS.chainMark,
         rends: true,
     },
-    message: "His chains crash on your tile: a step each time!",
+    message: "His chains crash on your tile, and on where you're going: watch for them!",
 };
 
 // The Beam: he points the Blade down at you, and a strip 1.6 wide runs from under him through
@@ -1378,6 +1384,32 @@ const THE_BEAM: BossAttackDef = {
         shake: 0.3,
     },
     message: "Off the Blade's beam!",
+};
+
+// Void Shockwave (H9): dragged down, he drives the Blade into the floor where he lands (his
+// unleash's end, 14861) and its void goes out round him, as phase 2's Discharge: shown on the
+// floor 1 s (the Blade's discharge on him, 4305), then a ring 1 thick, 6 tiles a second, to the
+// disc's edge from wherever he's drifted (9 out), with three gaps 35 degrees wide, you halfway
+// between two of them. The Anchor's cost: into a gap (at 3 tiles, 2.5 round, 0.62 s, against 1 s
+// and the ring's way out to you).
+const VOID_SHOCKWAVE: BossAttackDef = {
+    name: "Void Shockwave",
+    windupSound: OCELLUS_SOUNDS.deflectFall,
+    sound: OCELLUS_SOUNDS.fallStab,
+    kind: "ground",
+    damage: SHOCKWAVE_DAMAGE,
+    windup: 1,
+    cooldown: 0,
+    range: 999,
+    weight: 0,
+    phases: [],
+    seq: OCELLUS_SEQS.unleashOut,
+    windupSpotAnim: OCELLUS_SPOTS.discharge,
+    impactSpotAnim: OCELLUS_SPOTS.voidImpact,
+    ground: { spots: [], radius: 0 },
+    discharge: { from: 1.5, to: 9, speed: 6, width: 1, gaps: 3, gapWidth: 35 },
+    voids: { locId: VOID_POOL, every: 0.8, fit: 1 },
+    message: "Dragged down, he strikes back: into a gap of his shockwave!",
 };
 
 // ---- The Archive Guardian's havoc (the design's 16.2) ----
@@ -1733,6 +1765,7 @@ const ATTACKS: BossAttackDef[] = [
     VOID_AUGMENTER,
     VOID_CHAINS,
     THE_BEAM,
+    VOID_SHOCKWAVE,
     HYPER_BEAM,
     MUSHROOMS,
     VINES,
@@ -1908,6 +1941,10 @@ const UNBOUND_SEQS = [
 // then a ring a tile wide at a time, every 12 s, and last the Heart. Nothing done, it's gone in
 // 48 s.
 const RING_RADII = [5.5, 4.5, 3.5, 0];
+// H9: up, he drifts 1 tile a second towards the far side of the disc from you, 3 out from the
+// Heart's middle (or 1.5), over floor that holds 2 tiles round him (as the rings go, nearer the
+// Heart), a point chosen afresh every 3 s
+const LIFT_DRIFT = { speed: 1, radius: 3, every: 3, margin: 2, turns: 12 };
 
 // The Sundering: the seams shake from 1.6 s into his change and fall as he takes his form (4.6
 // s), for good: our tiles of them, and each straight cracking through it and collapsing from the
@@ -2129,6 +2166,11 @@ export const OCELLUS_ENEMIES: EnemyDef[] = [
                             message: "Dragged down! The void gives back a ring.",
                             shout: "No!",
                             spotAnim: OCELLUS_SPOTS.entangle,
+                            // H9: he floats round the disc, away from you, not still over the
+                            // Heart: get under him to drag him down (LIFT_DRIFT); and landing,
+                            // he strikes back
+                            drift: LIFT_DRIFT,
+                            land: VOID_SHOCKWAVE.name,
                         },
                     },
                 ],
