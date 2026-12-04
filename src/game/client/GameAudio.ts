@@ -16,6 +16,8 @@ const MAX_VOICES = 24;
 const HEARING_DISTANCE = 22;
 // Music plays this much quieter than the sound effects, under the fighting
 const MUSIC_VOLUME = 0.7;
+// How often a crossfade's volumes are set (ms)
+const FADE_STEP_MS = 50;
 
 export type PlayOptions = {
     // 0-1 before the master volume
@@ -81,6 +83,10 @@ export class GameAudio {
     private voices = 0;
     // The recording looping now, streamed rather than decoded up front
     private music?: { url: string; element: HTMLAudioElement };
+    // A track crossfaded from (playMusic's fade): going quiet over the fade, then let go; and
+    // the fade's share done, 0 to 1, for both
+    private fading?: { element: HTMLAudioElement; timer: ReturnType<typeof setInterval> };
+    private fadeIn = 1;
     private recording?: SoundRecording;
 
     constructor() {
@@ -146,16 +152,39 @@ export class GameAudio {
             this.master.gain.value = this.settings.muted ? 0 : this.settings.volume;
         }
         if (this.music) {
-            this.music.element.volume = this.settings.music * MUSIC_VOLUME;
+            this.music.element.volume = this.settings.music * MUSIC_VOLUME * this.fadeIn;
             this.music.element.muted = this.settings.muted;
+        }
+        if (this.fading) {
+            this.fading.element.volume = this.settings.music * MUSIC_VOLUME * (1 - this.fadeIn);
+            this.fading.element.muted = this.settings.muted;
         }
     }
 
     // Loops a recording quietly until it's stopped (a run's map music). Runs
-    // start with a click, so the browser lets it play.
-    playMusic(url: string): void {
+    // start with a click, so the browser lets it play. fade: seconds the track that's playing
+    // takes to go quiet as this one comes up (a boss's next phase, BossPhasesDef music); at once
+    // without
+    playMusic(url: string, fade = 0): void {
         if (this.music?.url !== url) {
-            this.stopMusic();
+            const from = this.music;
+            if (fade > 0 && from && !from.element.paused && !this.recording) {
+                // Kept playing, going quiet, while the new one comes up
+                this.music = undefined;
+                this.stopFade();
+                this.fadeIn = 0;
+                const started = performance.now();
+                const timer = setInterval(() => {
+                    this.fadeIn = Math.min(1, (performance.now() - started) / (fade * 1000));
+                    this.applyVolume();
+                    if (this.fadeIn >= 1) {
+                        this.stopFade();
+                    }
+                }, FADE_STEP_MS);
+                this.fading = { element: from.element, timer };
+            } else {
+                this.stopMusic();
+            }
             const element = new Audio(url);
             element.loop = true;
             this.music = { url, element };
@@ -168,7 +197,22 @@ export class GameAudio {
         this.music.element.play().catch((e) => console.warn("No music", e));
     }
 
+    // The track faded from let go, and the one faded to at its full volume
+    private stopFade(): void {
+        const fading = this.fading;
+        this.fading = undefined;
+        this.fadeIn = 1;
+        if (fading) {
+            clearInterval(fading.timer);
+            fading.element.pause();
+            fading.element.removeAttribute("src");
+            fading.element.load();
+        }
+        this.applyVolume();
+    }
+
     stopMusic(): void {
+        this.stopFade();
         if (this.recording) {
             this.recordMusic(this.recording, undefined);
         }

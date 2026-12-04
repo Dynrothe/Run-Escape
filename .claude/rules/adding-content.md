@@ -84,6 +84,9 @@ levels or secondary attacks as well. Keep the originating weapon's damage source
   their side (`roll: 512`) to spin flat.
 - Check the player's animation (`playerSeq`) in the browser. A seq id existing doesn't mean it
   suits the weapon.
+- `alternateSeq` is a second animation the attacks take turns with, `playerSeq` first (the
+  Ascension crossbows, left hand then right). It shares `runPose`'s frame, and is baked and slimmed
+  with the weapon's other seqs.
 - `runPose` is a frame of `playerSeq`, the aim, that the upper body holds for a moment after each
   shot while running, as the Armadyl crossbow's does. It's for a weapon players hold and kite with,
   and costs a few frames per player: pick the frame in the browser, running.
@@ -168,7 +171,7 @@ existing ones won't do, and a case in `Sim.meetVisitor` (`startRandomEvent` for 
 - Events roll on the sim's `eventRng`, not `rng`, so adding one doesn't send every seeded run down a
   new path. Keep what they decide on it too.
 - `state === "event"` pauses the run for an offer. The sim's bot answers those in `eventChoice` in
-  `simulate-run.ts`, so it needs to know a new kind of offer.
+  `src/game/dev/autoPick.ts`, so it needs to know a new kind of offer.
 
 ## Wardrobe piece
 
@@ -287,6 +290,13 @@ lists it apart, and its page opens once a map it's on is beaten rather than when
   The bot needs to know a new one: both bots read a boss's shapes from
   `scripts/game/bossReads.ts` (`shelter`, `exposedBoss`, strips, wedges, walls and the rest), so
   a new shape's reader goes there.
+- A ground attack's `spokes` spots are strips out from the boss down set angles (Ocellus's
+  Rending Charge), one cast whose guard drops only if all miss, and `rends` cracks the floor's
+  tiles along them and drops cracked ones (`ArenaFloor.rend`); a blast's `floorAt: "landing"`
+  does its floor action where it lands. `FightAbilityDef.anchor` is a button thrown down that
+  holds the floor round it (`ArenaFloor.hold`) and binds the boss in reach. The bot reads them
+  in `anchorFightMove` (`bossReads.ts`). A floor laid in pieces (islands) is only kept from more
+  pieces (`ArenaFloor.splits`). Boss fights as data in `docs/DEVELOPMENT.md` has the rest.
 - A ground attack's `trail` spots land on where the player stood so many seconds ago (at most
   `TRAIL_SECONDS`, kept on each `Hero`): the Champion of Scabaras's path that bursts behind you.
 - An enemy with `echoes` (the Menaphite Akh's shadow) copies a boss's lunges: as that boss
@@ -425,7 +435,7 @@ it can't be hurt: `shadowRealm` or `yellows` (for so many seconds) or `exhumes` 
 its smother ground marks are stood on, or its time's up), each at shares of its hitpoints, doing
 only the attacks they name meanwhile (`stepOrdeal` in `Sim.ts`), after its `opener` if it has one
 (the Champion of Scabaras lays his nests all at once that way); an attack with `ordeal` is used
-only then. The balance bot has to know how to play a new one (`fightMove` in `simulate-run.ts`), or
+only then. The balance bot has to know how to play a new one (`fightMove` in `scripts/game/botSteer.ts`), or
 its sims can't win the fight.
 
 The Tombs of Amascut (`scaperune/maps/tombsOfAmascut.ts`, to the plan in

@@ -120,9 +120,11 @@ describe("seeded runs", () => {
         expect(run({ party: [hero("wizard")], mapId: "lumbridge" }, 240)).toBe(0xd5d2991b);
     }, 60000);
 
+    // A ranger's level ups can offer every ranged weapon, so a new one (Ocellus's Ascension
+    // crossbows) changes it
     test("a ranger in the Inferno on hard mode", () => {
         expect(run({ party: [hero("ranger")], mapId: "inferno", hard: true }, 120)).toBe(
-            0xd61a2ada,
+            0x9d19cb9a,
         );
     }, 60000);
 
@@ -131,15 +133,15 @@ describe("seeded runs", () => {
     test("the same, as hard mode's invocations", () => {
         expect(
             run({ party: [hero("ranger")], mapId: "inferno", invocations: [...HARD_PRESET] }, 120),
-        ).toBe(0xd61a2ada);
+        ).toBe(0x9d19cb9a);
     }, 60000);
 
     test("a party of four in the God Wars, armies fighting each other", () => {
         usePortableMath(true);
         const party = ["warrior", "wizard", "ranger", "pyromancer"].map(hero);
-        // Every weapon can come up, so a new one (the Nightmare staff) changes it, as does who
-        // drops ashes (they gather apart from bones), a power-up for the wizard's magic, and the
-        // warrior's slashes hitting under the whole of their swoosh
-        expect(run({ party, mapId: "god_wars" }, 120)).toBe(0x5b34d538);
+        // Every weapon can come up, so a new one (the Nightmare staff, the Ascension crossbows)
+        // changes it, as does who drops ashes (they gather apart from bones), a power-up for the
+        // wizard's magic, and the warrior's slashes hitting under the whole of their swoosh
+        expect(run({ party, mapId: "god_wars" }, 120)).toBe(0xbd5f5e22);
     }, 60000);
 });

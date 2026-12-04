@@ -43,3 +43,6 @@ world.json
 /android/app/src/main/assets/game/
 *.jks
 *.keystore
+
+# compare-bots.ts: an older commit's bot, while it runs
+scripts/game/.bot-*/

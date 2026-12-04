@@ -38,6 +38,8 @@ export const EFFECT_ICE = 5;
 // A ramp's way up, as ArenaFloor's FLOOR_NORTH and on; none
 export const RAMP_NONE = -1;
 const RAMPS = ["north", "east", "south", "west"] as const;
+// The same, as FloorDef.levels' ramps draw them
+const RAMP_CHARS = "^>v<";
 
 export type FloorLayout = {
     sizeX: number;
@@ -231,6 +233,23 @@ export function layoutFloor(def: FloorDef, sizeX: number, sizeY: number): FloorL
         }
     }
     const seed = def.seed ?? 1;
+    // Heights and ramps drawn by hand (FloorDef.levels), under the rules
+    const levels = def.levels;
+    if (levels) {
+        for (let i = 0; i < count; i++) {
+            const x = i % sizeX;
+            const y = Math.floor(i / sizeX);
+            const height = levels.heights[asciiAt(levels.ascii, x, y)];
+            if (height !== undefined) {
+                layout.height[i] = height;
+            }
+            const char = asciiAt(levels.ramps, x, y);
+            const ramp = char === "" ? -1 : RAMP_CHARS.indexOf(char);
+            if (ramp >= 0) {
+                layout.ramp[i] = ramp;
+            }
+        }
+    }
     (def.tiles ?? []).forEach((rule, r) => applyRule(layout, def, rule, r, seed));
     // A slab's tiles are all as its south-west one is
     for (let i = 0; i < count; i++) {

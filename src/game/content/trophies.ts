@@ -312,6 +312,20 @@ TROPHIES.push(
             hardChance: 1,
         },
     },
+    // Ocellus's pet (pets.ts), the Blade in his root arm, small: the item Orion (34646)
+    {
+        id: "orion",
+        name: "Orion",
+        objId: 34646,
+        how: "1 in 10 for defeating Ocellus; always on hard mode.",
+        from: {
+            kind: "boss",
+            enemyId: "ocellus",
+            mapId: "ocellus",
+            chance: 1 / 10,
+            hardChance: 1,
+        },
+    },
 );
 
 // The Tombs of Amascut's uniques, weighted as OSRS's are, its pet, the Thread and the jewels

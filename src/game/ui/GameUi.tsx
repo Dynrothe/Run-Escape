@@ -191,6 +191,7 @@ import { QuestScreen } from "./QuestScreen";
 import { RelicRow } from "./Relics";
 import { RerollButton } from "./RerollButton";
 import { ExportReminder, SaveBlockPanel, UnreadableSavePanel } from "./SavePanels";
+import { ScreenFilterSetting } from "./ScreenFilterSetting";
 import { SkipButton } from "./SkipButton";
 import { SoundOrb } from "./SoundOrb";
 import { StatLine } from "./StatLine";
@@ -205,6 +206,7 @@ import { releaseFocus, useMenuKeys } from "./menuKeys";
 import { Notice, loadNotice, markNoticeSeen, shouldShowNotice } from "./notice";
 import { ClassicResults } from "./results/ClassicResults";
 import { useDialog } from "./useDialog";
+import { useHoverIntent } from "./useHoverIntent";
 import { usePhoneLayout } from "./usePhoneLayout";
 import { VOLUME_KEY_STEPS, formatVolume, volumeFromDrag, volumeFromKey } from "./volume";
 
@@ -582,6 +584,20 @@ function AutoPauseSetting({ ui, client }: ScreenProps): JSX.Element {
                 on={ui.display.pauseOnBlur}
                 label={t("settings.auto_pause.name")}
                 onToggle={() => client.toggleAutoPause()}
+            />
+        </Setting>
+    );
+}
+
+// Everyone drawn as flat sprites baked from their models (ActorSprites.ts); the URL's ?sprites
+// goes over it
+function SpriteModeSetting({ ui, client }: ScreenProps): JSX.Element {
+    return (
+        <Setting name={t("settings.sprite_mode.name")} text={t("settings.sprite_mode.desc")}>
+            <Toggle
+                on={ui.display.spriteMode}
+                label={t("settings.sprite_mode.name")}
+                onToggle={() => client.toggleSpriteMode()}
             />
         </Setting>
     );
@@ -1010,6 +1026,11 @@ export function SettingsPanel({
                         <GearPanelSetting ui={ui} client={client} />
                         <PickupTimerSetting ui={ui} client={client} />
                         <FrameRateSetting ui={ui} client={client} />
+                        <ScreenFilterSetting
+                            filters={ui.display.screenFilters}
+                            onChange={(filters) => client.setScreenFilters(filters)}
+                        />
+                        <SpriteModeSetting ui={ui} client={client} />
                     </SettingsSection>
                 </div>
                 <div className="ui-ps-column">
@@ -1812,7 +1833,9 @@ function stopPeeking(setPeek: (id: undefined) => void): (() => void) | undefined
 // they start with in its corner. The details pinned below are for the one
 // pointed at (or tapped, so a locked one can say what it takes) until the
 // pointer leaves the panel, then the one picked. Only moving the pointer
-// changes it: the list scrolling under a still pointer doesn't.
+// changes it: the list scrolling under a still pointer doesn't, and nor does
+// passing over tiles without stopping (HOVER_INTENT_MS), so the pointer can go
+// down to the details and scroll them.
 // fixed: the adventurer the map picked makes everyone play (Falador's Durial321,
 // Phosani's Inquisitor), with the choice blurred out under them
 // onDone: a phone's picker (PhoneSetup), with a button back to what's picked
@@ -1841,6 +1864,9 @@ export function AdventurerPanel({
     const map = roomMap ?? getMap(ui.mapId);
     const unlocked = ui.save.unlockedCharacters;
     const [peek, setPeek] = useState<string>();
+    // A pointer only peeks at a tile it rests on (useHoverIntent): passing over others on the way
+    // down to the details doesn't swap them
+    const intent = useHoverIntent(setPeek);
     // Fixed for the session (acts out or not), so cardLocked below isn't worked out on every render
     const roster = useMemo(() => getRoster(), []);
     const opened = roster.filter((c) => unlocked.includes(c.id)).length;
@@ -1882,11 +1908,16 @@ export function AdventurerPanel({
                 "ui-panel rs-border rs-background ui-select-panel ui-select-adventurers" +
                 (fixed ? " ui-select-fixed" : "")
             }
-            onMouseLeave={stopPeeking(setPeek)}
+            onMouseLeave={() => {
+                intent.cancel();
+                stopPeeking(setPeek)?.();
+            }}
             // Only focus leaving the panel: moving to the favourite button mustn't swap the
             // details, and the button, out from under the click
             onBlur={(e) => {
                 if (!e.currentTarget.contains(e.relatedTarget)) {
+                    // Forgets the tile hovered last too, so resting on it again shows it
+                    intent.cancel();
                     setPeek(undefined);
                 }
             }}
@@ -1948,9 +1979,14 @@ export function AdventurerPanel({
                                                         : charName
                                                 }
                                                 aria-pressed={selected}
-                                                onMouseMove={() => setPeek(character.id)}
-                                                onFocus={() => setPeek(character.id)}
+                                                onMouseMove={() => intent.hover(character.id)}
+                                                onMouseLeave={intent.cancel}
+                                                onFocus={() => {
+                                                    intent.cancel();
+                                                    setPeek(character.id);
+                                                }}
                                                 onClick={() => {
+                                                    intent.cancel();
                                                     setPeek(character.id);
                                                     client.selectCharacter(character.id);
                                                 }}
@@ -3440,10 +3476,17 @@ function RunScreen({ ui, client }: ScreenProps): JSX.Element {
     // Where the pause menu's Collection log was left, so it opens there again: a co-op run's level
     // up or casket takes the menu away a moment, the log with it
     const logPlace = useRef<LogPlace | undefined>(undefined);
+    // A teammate's loadout, for the one clicked on the HUD (PartyFrames): only its slots
+    const loadoutOf = useCallback(
+        (index: number) => client.getPartyLoadout(index, false),
+        [client],
+    );
     return (
         <div className="ui-fill ui-run">
             <ChoiceCountdown client={client} />
-            {ui.party.length > 0 && <PartyFrames party={ui.party} />}
+            {/* On a touch screen, under the stick's zone, which covers the screen: a thumb there
+                moves the hero (a phone has their loadouts on the pause menu's Party tab) */}
+            {isCoarsePointer && ui.party.length > 0 && <PartyFrames party={ui.party} />}
             {ui.waitingOn.length > 0 && (ui.overlay === "none" || ui.overlay === "paused") && (
                 <WaitingNote names={ui.waitingOn} />
             )}
@@ -3475,6 +3518,10 @@ function RunScreen({ ui, client }: ScreenProps): JSX.Element {
                     overlay={ui.overlay}
                     client={client}
                 />
+            )}
+            {/* With a mouse, a teammate clicked shows their loadout beside them (TeammatePeek) */}
+            {!isCoarsePointer && ui.party.length > 0 && (
+                <PartyFrames party={ui.party} loadoutOf={loadoutOf} />
             )}
             {/* The inspectable HUD slots sit above the touch movement zone. */}
             {hud && !ui.cinematic && (
@@ -4155,21 +4202,79 @@ function RaidRoomInfo({ client }: { client: GameClient }): JSX.Element | null {
 }
 
 // Dev server only, with ?devtools: god mode, for watching a fight's mechanics without dying to them
+// (the F9 dev menu has it too, but a phone on the tunnel has no F9)
 function DevGodButton({ client }: { client: GameClient }): JSX.Element | null {
     const on = useHudNumber(client, (n) => n.devGod);
     if (!client.devTools || on === undefined) {
         return null;
     }
     return (
-        <button className="ui-button ui-button-small" onClick={() => client.toggleDevGod()}>
-            God mode (dev): {on ? "on" : "off"}
-        </button>
+        <>
+            <button className="ui-button ui-button-small" onClick={() => client.toggleDevGod()}>
+                God mode (dev): {on ? "on" : "off"}
+            </button>
+            {/* A long fight's phases one at a time (Ocellus's): on to the next */}
+            {client.sim?.map.fight && (
+                <button className="ui-button ui-button-small" onClick={() => client.devNextPhase()}>
+                    Next phase (dev)
+                </button>
+            )}
+            {/* A map of places (ArenaFeatures.places): on to the next (Ocellus's) */}
+            {client.sim?.map.features?.places && (
+                <button className="ui-button ui-button-small" onClick={() => client.devNextPlace()}>
+                    Next place (dev): {client.sim.place?.name}
+                </button>
+            )}
+            {/* Its props that act (MapPropDef poses), each pose (the Archive Guardian's) */}
+            {client.sim?.map.props?.flatMap((prop) =>
+                Object.keys(prop.poses ?? {}).map((pose) => (
+                    <button
+                        key={`${prop.id}:${pose}`}
+                        className="ui-button ui-button-small"
+                        onClick={() => client.devPropPose(prop.id!, pose)}
+                    >
+                        {prop.id} {pose} (dev)
+                    </button>
+                )),
+            )}
+            {/* A boss's hazard actor's attacks (BossHazardActorDef: the Guardian's), each now */}
+            {client.sim?.hazardActor?.def.phases
+                .flatMap((phase) => phase.attacks.map((a) => a.attack))
+                .concat(
+                    client.sim.shownBoss?.def.boss?.phases?.phases
+                        .map((p) => p.collapse?.attack)
+                        .filter((a): a is string => a !== undefined) ?? [],
+                )
+                .map((name) => (
+                    <button
+                        key={name}
+                        className="ui-button ui-button-small"
+                        onClick={() => client.devHazardAttack(name)}
+                    >
+                        {name} (dev)
+                    </button>
+                ))}
+            {/* A floor's big pieces (FloorDef.pieces), each falling on its own */}
+            {client.sim?.floor?.def.pieces?.map(
+                (piece, i) =>
+                    piece.fall && (
+                        <button
+                            key={i}
+                            className="ui-button ui-button-small"
+                            onClick={() => client.devDropPiece(i)}
+                        >
+                            Drop {piece.name ?? piece.group} (dev)
+                        </button>
+                    ),
+            )}
+        </>
     );
 }
 
-// Dev server only, with ?devtools, in the Tombs' Nexus: straight to any boss, for testing its mechanics (with
-// God mode, without dying to them). The path bosses as the run is, with the dev skip's bow; the
-// Wardens with the best of everything, or as the run is. Never in a build (GameClient.devTools).
+// Dev server only, with ?devtools, in the Tombs' Nexus: straight to any boss, for testing its
+// mechanics (with God mode, without dying to them). The path bosses as the run is,
+// with the dev skip's bow; the Wardens with the best of everything, or as the run is. Never in a
+// build (GameClient.devTools).
 const DEV_TOMBS_BOSSES: { pathId: string; name: string }[] = [
     { pathId: "apmeken", name: "Ba-Ba" },
     { pathId: "het", name: "Akkha" },
@@ -4613,6 +4718,17 @@ function BossBar({ mapId, client }: { mapId: string; client: GameClient }): JSX.
                     />
                 </div>
             )}
+            {boss.fight?.charge && (
+                <div className="ui-boss-charge">
+                    <div className="ui-boss-charge-name">{tl(boss.fight.charge.name)}</div>
+                    <div className="ui-boss-bar ui-boss-charge-bar">
+                        <div
+                            className="ui-boss-fill ui-boss-fill-charge"
+                            style={{ transform: `scaleX(${boss.fight.charge.fraction})` }}
+                        />
+                    </div>
+                </div>
+            )}
             {boss.fight && (
                 <div className="ui-boss-status">
                     {boss.fight.otherWorld && !boss.fight.guard
@@ -5054,7 +5170,8 @@ function formatQuestProgress(quest: QuestTrackView): string {
         : t("quest.progress", { done: fmtNum(quest.done), total: fmtNum(quest.of) });
 }
 
-// Read once a second, as the Combat tab is: the run goes on behind a co-op pause menu
+// Read once a second, as the Combat tab is: the run goes on behind a co-op pause menu. Under the
+// player's numbers, their loadout, as the Loadout tab shows your own (GameClient.getPartyLoadout).
 function PartyStats({ client }: { client: GameClient }): JSX.Element | null {
     const [players, setPlayers] = useState(() => client.getPartyStats());
     const [selected, setSelected] = useState<number>();
@@ -5070,6 +5187,8 @@ function PartyStats({ client }: { client: GameClient }): JSX.Element | null {
             players.findIndex((player) => player.isLocal),
         );
     const player = players[playerIndex];
+    // Again with the numbers, once a second (players is new each time)
+    const loadout = client.getPartyLoadout(playerIndex);
     return (
         <>
             <h3 className="ui-pause-heading">{t("pause.heading.party_stats")}</h3>
@@ -5081,6 +5200,12 @@ function PartyStats({ client }: { client: GameClient }): JSX.Element | null {
                 }
             />
             <PlayerStatsTable player={player} />
+            {loadout && (
+                <>
+                    <h3 className="ui-pause-heading">{t("pause.tab.loadout")}</h3>
+                    <PauseLoadout hud={loadout.hud} effects={loadout.effects} />
+                </>
+            )}
             <CombatBreakdown
                 kinds={player.kinds}
                 sources={player.damage}
@@ -5497,6 +5622,11 @@ function PauseSettings({ ui, client }: ScreenProps): JSX.Element {
                     <GearPanelSetting ui={ui} client={client} />
                     <PickupTimerSetting ui={ui} client={client} />
                     <FrameRateSetting ui={ui} client={client} />
+                    <ScreenFilterSetting
+                        filters={ui.display.screenFilters}
+                        onChange={(filters) => client.setScreenFilters(filters)}
+                    />
+                    <SpriteModeSetting ui={ui} client={client} />
                 </SettingsSection>
             </div>
             <div className="ui-ps-column">

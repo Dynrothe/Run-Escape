@@ -12,13 +12,14 @@ import { DARK_TEST } from "./darkTest";
 import { DEPTH_TEST_RECIPE } from "./depthTest";
 import { GLOW_TEST } from "./glowTest";
 import { KALUAS_WAKE } from "./kaluasWake";
+import { OCELLUS_SLICES_RECIPE } from "./ocellusSlices";
 import { PREFAB_GALLERY } from "./prefabGallery";
 import { ROCK_SHEET } from "./rockSheet";
 import { SHATTERED_REALM } from "./shatteredRealm";
 import { TERRAIN_TEST } from "./terrainTest";
 import { VARDHELM } from "./vardhelm";
 import { WALL_SHEET } from "./wallSheet";
-import { FLOOR_DEMOS, WARDENS_FLOOR } from "./wardensFloor";
+import { ASCENSION_RANGE, FLOOR_DEMOS, WARDENS_FLOOR } from "./wardensFloor";
 
 // Maps for development, shown on the dev server only (content/maps.ts). Each
 // needs its own squares: nothing in the cache lives at x 70-99, y 66-199, and the
@@ -143,6 +144,8 @@ export const SCAPERUNE_DEV_MAPS: MapRecipe[] = [
     SHATTERED_REALM,
     WARDENS_FLOOR,
     ...FLOOR_DEMOS,
+    ASCENSION_RANGE,
+    OCELLUS_SLICES_RECIPE,
     DARK_TEST,
     GLOW_TEST,
 ];

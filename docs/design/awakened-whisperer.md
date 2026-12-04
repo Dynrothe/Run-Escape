@@ -192,7 +192,7 @@ heaviest is 47.1k, under 69k.
 
 `MAP=awakened_whisperer DODGE=1 bun run tsx scripts/game/simulate-run.ts shadow_walker 6`, with
 `HARD=1` for hard mode, on the Lassar Undercity's real collision. The careful bot stays by her (in
-the burst's reach, and out of her lash: `closeSwing` in `simulate-run.ts`), steps off her volleys'
+the burst's reach, and out of her lash: `closeSwing` in `botSteer.ts`), steps off her volleys'
 lines and out of her marks and her lash's windup to the nearest clear spot that isn't into her
 (`realmDodge` in `bossReads.ts`: away from a mark alone is often into her, and she's solid), and
 plays Blackstone (`realmPress`, `realmMove`): into the realm when her screech begins or her

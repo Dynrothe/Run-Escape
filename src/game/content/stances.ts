@@ -52,6 +52,8 @@ const STANCES: (PlayerStance & { objIds: number[] })[] = [
     { idle: 9494, run: 1707, objIds: [27275, 28547] },
     // Crossbows
     { idle: 4591, run: 4228, objIds: [11785, 21012] },
+    // The Ascension crossbows, a pair, by name (TFA_HUMAN_ASCENSION_CROSSBOW_READY and _RUN)
+    { idle: 15110, run: 15112, objIds: [34681] },
 ];
 
 const STANCE_BY_OBJ = new Map(

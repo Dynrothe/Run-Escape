@@ -32,11 +32,15 @@ vi.mock("../../util/DeviceUtil", async (importOriginal) => ({
     },
 }));
 
-vi.mock("./TouchControls", () => ({
-    TouchControls: () => null,
-    RotateNotice: () => null,
-    enterFullscreen: vi.fn(),
-}));
+vi.mock("./TouchControls", async () => {
+    const { createElement } = await import("react");
+    return {
+        // Its zone only: what the stick's drawn on, for what has to be above it
+        TouchControls: () => createElement("div", { className: "ui-touch-zone" }),
+        RotateNotice: () => null,
+        enterFullscreen: vi.fn(),
+    };
+});
 
 vi.mock("@foxglove/wasm-bz2/wasm/module.wasm?url", () => ({ default: "" }));
 
@@ -141,7 +145,8 @@ test.each([false, true])("co-op menu browses live player stats (touch %s)", (coa
                 overlay: "paused",
                 party: players
                     .filter((player) => !player.isLocal)
-                    .map((player) => ({
+                    .map((player, i) => ({
+                        index: i + 1,
                         name: player.name,
                         characterId: "warrior",
                         hp: 10,
@@ -195,6 +200,83 @@ test.each([false, true])("co-op menu browses live player stats (touch %s)", (coa
     }
 });
 
+test("on a touch screen, the teammates' frames stay under the stick's zone", () => {
+    device.coarse = true;
+    const getPartyLoadout = vi.fn(() => ({ hud: hud([]), effects: [] }));
+    const { store } = renderHud({ getPartyLoadout });
+    act(() =>
+        store.set({
+            party: [
+                {
+                    index: 1,
+                    name: "Bob",
+                    characterId: "warrior",
+                    hp: 10,
+                    maxHp: 20,
+                    down: false,
+                    left: false,
+                    revivable: false,
+                    reviveProgress: 0,
+                    immune: false,
+                },
+            ],
+        }),
+    );
+    const zone = document.querySelector(".ui-touch-zone")!;
+    expect(zone).not.toBeNull();
+    // Neither has a z-index: what comes later in the page is on top, so a thumb on a frame moves
+    // the hero. Nothing to tap there: the pause menu's Party tab has their loadout.
+    const card = screen.getByText("Bob").closest(".ui-party-member")!;
+    expect(zone.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Bob/ })).toBeNull();
+    fireEvent.click(card);
+    expect(screen.queryByRole("group", { name: "Bob" })).toBeNull();
+    expect(getPartyLoadout).not.toHaveBeenCalled();
+});
+
+test("a teammate clicked on the HUD shows their loadout beside them, and the run goes on", () => {
+    const names = ["Alice", "Bob", "Charlie"];
+    const getPartyLoadout = vi.fn((index: number) => ({
+        hud: { ...hud([slot(`${names[index]}'s crossbow`, 4)]), level: 10 + index },
+        effects: [],
+    }));
+    const pause = vi.fn();
+    const { store } = renderHud({ getPartyLoadout, pause });
+    act(() =>
+        store.set({
+            party: [1, 2].map((index) => ({
+                index,
+                name: names[index],
+                characterId: "warrior",
+                hp: 10,
+                maxHp: 20,
+                down: false,
+                left: false,
+                revivable: false,
+                reviveProgress: 0,
+                immune: false,
+            })),
+        }),
+    );
+    const card = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}`) });
+    expect(screen.queryByRole("group", { name: "Charlie" })).toBeNull();
+    fireEvent.click(card("Charlie"));
+    const peek = screen.getByRole("group", { name: "Charlie" });
+    expect(peek).toHaveTextContent("Charlie · Level 12");
+    expect(within(peek).getByTitle("Charlie's crossbow")).toHaveTextContent("4");
+    // Only the slots, not the Party tab's details
+    expect(getPartyLoadout).toHaveBeenLastCalledWith(2, false);
+    expect(card("Charlie")).toHaveAttribute("aria-expanded", "true");
+    // Another moves it to them; the same one again closes it. No menu at any point.
+    fireEvent.click(card("Bob"));
+    expect(screen.queryByRole("group", { name: "Charlie" })).toBeNull();
+    expect(screen.getByRole("group", { name: "Bob" })).toHaveTextContent("Bob · Level 11");
+    fireEvent.click(card("Bob"));
+    expect(screen.queryByRole("group", { name: "Bob" })).toBeNull();
+    expect(pause).not.toHaveBeenCalled();
+    expect(store.getSnapshot().overlay).toBe("none");
+});
+
 afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
@@ -218,6 +300,7 @@ describe("the run's HUD", () => {
             store.set({
                 party: [
                     {
+                        index: 1,
                         name: "Teammate",
                         characterId: "warrior",
                         hp: 25,
@@ -248,6 +331,7 @@ describe("the run's HUD", () => {
                 return { slot: slot.id, name: slot.name, item: getItemView(item) };
             });
             const party = Array.from({ length: teammateCount }, (_, index) => ({
+                index: index + 1,
                 name: `Teammate ${index + 1}`,
                 characterId: index % 2 === 0 ? "warrior" : "wizard",
                 hp: 25 - index,
@@ -490,6 +574,7 @@ describe("the run's HUD", () => {
             store.set({
                 party: [
                     {
+                        index: 1,
                         name: "Teammate",
                         characterId: "warrior",
                         hp: 25,

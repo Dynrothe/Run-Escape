@@ -1397,10 +1397,165 @@ A boss's fight is in its `BossDef` and `BossAttackDef`, with no boss named in `S
       one its rig can play. Name only a phase's attacks to keep it to that phase. The bot reads
       every strip winding up (`lungeStrips`), and with two or more steps to the nearest spot
       none reaches (`sharedPocket`); with one it steps across it as before.
+    - A fight on a floor that falls (Ocellus's, `content/archiveHeart.ts`, the floor laid in
+      pieces: the platform and four islands). `ArenaFloor` keeps a floor from being cut into more
+      pieces than it's in (`splits`, by counting them), not from being in more than one, so a floor
+      laid with islands still lets tiles go. A tile can be `cracked`: it falls on a fragile tile's
+      shorter warning, and it's whole again once it's fallen and back. `ArenaFloor.hold` keeps
+      what's within a radius of a point from falling till a tick (it cracks instead, and what was
+      going there is kept, cracked); `rend` cracks a whole tile and drops a cracked one. A blast's
+      `floorAt: "landing"` does its `floor` action as it lands, at each spot (his earth's
+      `dropUnder`), and its `flight` is how long its `spotAnim`'s seen flying in. A ground
+      attack's `spokes` spots are strips out from the boss, evenly round from `offset` degrees, to
+      the floor's edge inside the `bossArena` (`spokeLength`), each a `GroundHazard` with a `strip`
+      hit as `inStrip`, landing `then` seconds after the rest; `rends` rends the tiles under each
+      strip's line (`rendAlong`). Its marks are one `cast`, so `opens` drops the guard only once
+      the last of them has landed with none catching anyone (`castsHit`), and `missSeq` plays as
+      a miss drops it. `whileHp` keeps an attack to above or below a share of the boss's
+      hitpoints within a phase, `windupSpotAnim` shows on it through a windup, a teleport's `rim`
+      takes it to a ring round the arena's middle, as far round from where it stood as it can be
+      while near to far from the player, with `arriveSeq`, and a `toMiddle` attack doesn't jump
+      on the spot when the boss is there already (`TO_MIDDLE_THERE`). A boss fought by its
+      hitpoints begins its first phase with that phase's `opener` too (his seal: the bridge
+      falls). `FightAbilityDef.anchor` is a button thrown down where the hero stands, boss near
+      or not (`fireAnchor`, `Sim.anchors`): its loc stands for `seconds` with the floor held round
+      it, and the boss within `reach` (`openReach` with its guard down) is stunned with its guard
+      down, as `stun` does, through `stunGrace`. `BossFightView` draws the anchor, its chain to the
+      boss it caught and the ring it holds, a spoke's cracks laid down it lit violet (the crack
+      model is the Archive's own tiles breaking, lost on them unlit), and `FloorView` a cracked
+      tile as a fragile one near giving way. `guideText` gives the button's hint its own words.
+      The bot's read is `anchorFightMove` and `anchorPress` (`bossReads.ts`); `ANCHOR=never` is
+      `SMITE=0`.
+    - Portals (Ocellus's phase 2, `core/portals.ts`, `Sim.portals`): pairs of mouths, each a line
+      across the way it faces (`PortalMouthDef`). A map's `ArenaFeatures.gates` are open in the
+      phases that say `gates` (shut while the floor behind `b`, its `island`, is gone); a
+      `BossAttackDef.rift` opens a pair as its attack begins, one behind the boss and its twin
+      beside the player, shut `seconds` after it lands. A hero pressing into a mouth from just in
+      front of it comes out of the twin (`heroThroughPortal`: untouchable a moment, and that
+      portal won't take them again for 1.5 s); a hero's bolt or a boss's bullet crossing one comes
+      out of the twin turned with it, once (`boltThroughPortal`, `bulletsThroughPortals`,
+      `BulletPool.through`). A rift's one way for bolts, into the twin, and a bolt fired from in
+      front of the twin at its boss is aimed into it (`Projectile.via`), coming out behind the
+      boss for `behindDamage`. A pattern with `origin: "rift"` fires out of the twin. Co-op's
+      movement prediction doesn't know portals: the fight's solo.
+    - A phase of a boss on its hitpoints can have its own form (`phases[i].look`, an index into
+      `EnemyDef.looks`, with `lookSeqs` saying what each look bakes), its own changes to the
+      threshold into it (`phases[i].threshold`), an enemy standing at the arena's middle through it
+      (`stands`: Ocellus's Blade, an `EnemyDef.charge` that's charged, not hurt, by hits and more
+      by the boss's own bullets, and full throws its boss off, `stepCharges`), hands that turn
+      about the middle all the time (`hands`, each a `BossAttackDef.hand`: a line with a moving
+      notch, `Sim.hands`, `onHand`), and islands it devours (`devours`: a floor group a hero stays
+      on too long drops whole, `FloorActionDef` drop `whole`). `BossAttackDef.discharge` is a ring
+      out from the middle as it lands, with gaps where the hands are and evenly round
+      (`Sim.discharges`). `enterPhase` does a phase's changes as it begins. `BossFightView` draws
+      the portals (a gate's `spotAnim`, a rift's tinted), the hands' strips and the discharge's
+      warning and ring; the HUD's boss bar has the charge's bar under it (`BossView.fight.charge`).
+      The bot's read is `bladeFightMove` and `handPlan` (`bossReads.ts`); `GATES=never` never takes
+      a gate.
+    - Ocellus's phases 3 and 4. A phase can start walking (`walk`, tiles a second), take its new
+      form partway through its threshold (`threshold.form`, playing `formSeq`), act on the floor as
+      it begins (`threshold.floor`, its `delay`s kept) and take so many of its `devours` groups at
+      once (`threshold.devour`). `BossAttackDef.unleash` takes the floor group its target stands on
+      (`startUnleash`: the tiles doomed from the start, `ArenaFloor.doom`), unless an anchor stands
+      on it during the windup (`windup.anchored`: `ArenaFloor.spare` cracks it instead), dropping
+      with it whatever it cuts off from the middle (`ArenaFloor.cutOff`); `attackOpen` keeps it to
+      `most` a phase and never below `keep`, nor while its target's on an island. `siphon` tears a
+      share of the target's hitpoints into a `SoulFragment` (`Sim.fragments`) flung to the farthest
+      standing floor of its groups (an island only through an open gate), drifting back to the
+      boss: caught, it heals its hero (`back` of what it held); reaching the boss, the boss (to
+      its phase's top, `phaseTop`). A line swing's `shatters` drops a group's tiles under its strip, a cone swing's
+      `scars` leaves lingering round marks across its wedge, `spaced` keeps a group of attacks so
+      many seconds apart, and a summon's `thrown.onGroups` lands it on a group no hero's on.
+      `EnemyDef.siphons` beams to its summoner, healing it unless a hero's across the beam
+      (`stepSiphonBeams`), and `bursts.shootable` makes a flare one to shoot down. A phase's
+      `rings` drop all but a disc as it begins (from the edge in, for good, `ArenaFloor.lost`) and
+      then a ring at a time on a clock (`stepVoidRings`); the last is the middle's, and the run's
+      lost (`ascend`, `Sim.endCause`, the results' "ui.result.ascension"). Its `lift` has the boss
+      up over the middle (`BossState.lift`, `isLifted`, `liftHeight` for the view), taking `share`
+      of each hit, dragged down by an anchor within `reach` (`dragDown`: guard down, the last
+      ring back, `ringBack`). `BossDef.fallRebuild` brings the floor back from the middle out as a
+      final boss falls (stepped through the fall). A ground mark's `tile` spot is the middle of the
+      player's tile, and `rends` on a round mark rends the tile under it. The bot's reads are in
+      `anchorFightMove`: `escapeFloor` and `walkVia` (a walk over floor that's still there),
+      `fetchFragment`, `voidStand`, and the drag-down in `anchorPress`; `TRACE=1` prints where the
+      bot and its boss are every 2 s.
+    - Ocellus's islands and the rest. `ArenaFeatures.artefacts` stands `ArenaArtefactDef`s on the
+      floor (`Sim.artefacts`, each standing, taken or lost): walked onto, one's the hero's
+      (`Hero.artefacts`) with its `ArtefactBoon`, and one whose floor goes is lost to the boss,
+      healing it `heal` of its hitpoints (`stepArtefacts`); `threshold.devour` takes the groups
+      with one still on them first. The boons are read where they act: `warn` in
+      `startBossAttack`, `spare` in `damagePlayer`, `shots` in `fireMissiles` (`empowerShot`),
+      `chain` in `abilityReach` and `fireAnchor`. The HUD's row beside the fight's button is
+      `AbilityView.artefacts` (`ArtefactRow`), and `BossFightView` draws them and the ring round a
+      standing one. A phase's `music` is crossfaded to as it begins (`GameAudio.playMusic`'s
+      `fade`), its `threshold.sound` plays at its threshold, and `rings.hardEvery` is its clock
+      on hard mode. `BossAttackDef.hard` is an attack only hard mode has, and `EnemyDef.quickens`
+      a summon that, while up, shortens its boss's time between attacks (the Void Augmenter).
+      `BossIntroDef.before` puts a name on screen first, as what the boss seems. `FloorDef.below`
+      scatters locs far under a floor, drawn only near a hole (`FloorView.drawBelow`: the lower
+      Archive). `MapDef.fight.weaponDamage` scales its adventurer's weapons there, so a fight tuned
+      to a weapon keeps its numbers when the weapon's made stronger for other runs (the Ascension
+      crossbows, its reward). `Sim.devNextPhase` is `?devtools`' Next phase button. The bot crosses
+      to an island for its artefact (`artefactTrip`), stands on a quadrant whose island's gone
+      while he can still unleash (`spareQuadrants`, in `clearSpot`'s score), and walks the long
+      way round to him over the floor (`walkVia`) when no straight walk reaches.
+    - A chase between a boss's phases (`phases[i].chase`, a `BossChaseDef`: Ocellus's Rift,
+      before Unbound). At the last phase's threshold `passThreshold` starts it (`startChase`)
+      rather than the next phase (`nextPhase`): the boss is held there (its `pauseEnd` far off,
+      `shieldEnd` too, so its hazard actor, hands and collapse stand still and nothing hurts it),
+      steps through its portal (`exit`; its portals are its rift's look, `Portal.shown`, taking
+      nothing through), and the heroes are moved to the chase's place in a flash
+      (`runChase`, `moveToPlace`). `Sim.chase` (`BossChase`) steps each tick (`stepChase`): each of
+      its islands (floor groups) falls `shake` seconds after a hero first stands on it, or on the
+      timer behind them (`behind`), for good (`ArenaFloor.doom`); an anchor thrown on one holds it
+      (`chaseAnchor`, `ArenaFloor.spare`); debris falls ahead, a ground mark with a `shadow`, and
+      the tile it lands on goes (`stepChaseDebris`), never where it'd leave no way on past it
+      (`chaseWayOn`: the tile and those beside it gone); the boss stands at its `perches` and
+      throws its `volley` (`stepChaseBoss`; `stepBoss` only lands its windup meanwhile), unseen
+      while it teleports (`Enemy.dropIn` far off: nothing pushes or moves what's unseen). A hero
+      on floor that falls is lost (`lostToChase`, `Sim.endCause` "rift", the results'
+      "ui.result.rift"); one at its portal ends it (`chaseOut`'s white flash, then `endChase`
+      into the next phase's threshold, in its own place). The HUD's bar reads the chase's
+      `status`. `?devtools`' Next phase goes through a chase at once (`devEndChase`). The bot's
+      read is `chaseMove` (a timed way over the islands: off each before it falls, beside debris
+      only once it's gone, across his bolts with time to spare) and `chasePress` (the anchor when
+      there's no way on); `simulate-run.ts` counts the chase apart from the phases.
+    - A phase's way in (`phases[i].arrival`, a `BossArrivalDef`: Ocellus's arrival in the Vault
+      and the Pull, after the chase). `nextPhase` begins the phase (its index, so the HUD names
+      it) but runs `startArrival` instead of its threshold: the fight moved to the phase's place,
+      the heroes frozen there, the boss unseen (`dropIn` far off), held (`pauseEnd` and
+      `shieldEnd` far off). `Sim.arrival` (`BossArrival`) steps each tick (`stepArrival`): its
+      props fall out of the sky (`Sim.dropProp`: a prop that acts, `MapPropDef.unseen` till it's
+      posed, falling from `height` tiles up; `hideProp` once it's gone), the crash (its pose,
+      fire, shake, and the phase's `bossStage`, so its music starts there, not at the
+      threshold), the explosion, the boss out of its portal and walking to the wreck. Nothing
+      hurts the heroes through the cut-scene (`damagePlayer`), the fight's button doesn't go
+      (`fireAbility`), and `stepBoss` does nothing of the boss's (`arriving`). Then the pull: its
+      guard down (`dropGuard`), `pauseEnd` cleared so hits land; an anchor that binds it then
+      (`fireAnchor`, `anchorPull`) makes the pull `bind` seconds longer, stunned through, and
+      without one its phase's first unleash is wound up in `quick` seconds (`BossPhase.quickUnleash`,
+      `startBossAttack`). At its end `beginPhase` (the threshold half of `nextPhase`) runs, once,
+      and the pulled prop is hidden as the boss's new look comes. The client leans the camera
+      to the place's middle through the cut-scene (`getIntroPan`). `?devtools`' Next phase skips
+      it (`devEndArrival`); the bot shoots it through the pull and goes in to anchor it
+      (`anchorFightMove`).
+    - A boss's hazard actor (`BossDef.hazardActor`, `BossHazardActorDef`: Ocellus's Archive
+      Guardian, `Sim.hazardActor`, `stepHazardActor`) acts from where its prop is, on clocks of its
+      own. Its `keepsOff` keeps its boss that far from it wherever he's put (`keepOffHazardActor`,
+      each tick and as the floor re-places him). Its `beam` attack follows the nearest hero, holds
+      (its strip a warning only), then plays the cache's own beam (`spotAnim`, its frame
+      `fireFrame` as it fires, turned down the line), and what it hurts is what's drawn of it over
+      the floor: `sweep`, the stretch `[tail, front]` of the line by ticks after it fires
+      (`beamStretch`, `stepHazardBeam`), nothing stopping it, its boss in it hit too. A stood
+      enemy's `charge.lash` lashes out to its boss where he stands (`lashFrom`) instead of putting
+      him beside it and throwing him (`flingOff`). The bot steps off the beam's line sideways as it
+      follows, holds and fires (`lineDodge`, `beamLive`), and first puts the boss in its way when it
+      can in time (`lineUpHim`).
 - A map's `music` names an OSRS track, and its recording (from the OSRS Wiki) goes in
   `src/media/music` as the name in lower case with underscores: `the_bane_of_ashihama.ogg` for
   Phosani's Nightmare. `GameClient` finds the files with a glob, so a track can be named before
-  its recording is in: the map is silent until it is, and nothing breaks.
+  its recording is in: the map is silent until it is, and nothing breaks. A phased boss's phase
+  can change it (`BossPhasesDef.phases[i].music`, crossfaded).
 - `MapDef.fight` makes a map one fight (Phosani's Nightmare, `content/phosani.ts`): no waves, its
   final boss event at 0, and the adventurer's starting weapon at `weaponLevel` from the first tick,
   with nothing in the fight dropping anything (`dropLoot` keeps only the collection log's
@@ -1515,7 +1670,7 @@ adventurer can have:
   them, and taking one plays the `blessing` event, with the map's `spotAnim` and `sound`, which
   `getSpotAnimIds` and `getGameSoundIds` collect. Blessings' icons are items, which the slim
   cache keeps from `ALL_MAPS` as it does any `iconObjId`. The bot takes them in the order of
-  `BLESSING_RANK` in `simulate-run.ts`.
+  `BLESSING_RANK` in `src/game/dev/autoPick.ts`.
 - **`WeaponDef.heavy`**: blows that land heavy, the Saradomin sword's (a sweep's or a slash's,
   in `meleeHits`). A swing that hits shakes the camera once (a `bossImpact` event, so the
   Screen shake setting turns it off), plays `hit` if there is one (an `ImpactSpotDef`) on the
@@ -1643,7 +1798,7 @@ adventurer can have:
       held one, dropping the game's food for `heal`. The square aims at a flare first
       (`nearestFlare`). `summon.toward` brings summons out on the boss's side towards the hero
       it's after, so a flare comes from his hands rather than behind him.
-    - The balance bot plays it with the hero's own buttons (`kitPlan` in `simulate-run.ts`).
+    - The balance bot plays it with the hero's own buttons (`kitPlan` in `scripts/game/botSteer.ts`).
       `GAZE=never` and `GAZE=waste` check that the meteor is fair. With `LAIR=<id>` it farms the
       hordes for `FARM` seconds, kept out of every lair (`lairsToAvoid`), then fights that lair,
       `EMPOWERED=1` as if its rival fell first; Yama's generals are beaten for him.
@@ -1908,7 +2063,10 @@ adventurers' effects. `EnemyDef.minionAttacks` lets a summoned (non-boss) enemy 
   such as a person standing guard (Vardhelm's two knights at the keep's door) or someone playing
   a skeletal animation (Yama on his throne). They're baked as the map's travelled to
   (`GameAssets.loadProps`), each NPC once, with what every map plays on it, as the slim cache
-  keeps them (with the pets): a model has one key, whichever map baked it.
+  keeps them (with the pets): a model has one key, whichever map baked it. A prop that acts has
+  an `id` and `poses` (each an animation, played once into its `then` or looped), and the sim
+  says which it's in (`Sim.setPropPose`, `propPoses`): Ocellus's Archive Guardian. `place`
+  draws it only while the fight's in that place of a map of several (`ArenaFeatures.places`).
 - **`MapDef.cinematic`** (`CinematicDef`): an opening cinematic, played as a run starts on the
   map (`GameClient.enterRun`), not on a retry (`startRun(mapId, false)`). It's data: a `cast` of
   NPCs posed like props (`CinematicActorDef`; `prop` stands one in for a map prop while it plays,
@@ -2676,6 +2834,11 @@ A sound's samples are let go once it's first played and its `AudioBuffer` holds 
   the actor bakes, which aren't kept in JS) would have to be made again on the new context, which
   means `WebGLMapViewerRenderer.init` again, `clearMaps`, and baking every actor again. To try it,
   `game.renderer.app.gl.getExtension("WEBGL_lose_context").loseContext()`.
+  **Copy diagnostics** takes the build, browser user agent, screen and map or loading progress,
+  active run mode, tab visibility and last observed visibility change, and canvas size at the
+  first loss. It also says whether the browser offered the context back before the report was
+  copied. The report stays local and has no save or room details. If the clipboard is unavailable,
+  the screen shows selectable text instead.
 - **The HUD** is updated 10 times a second, in two parts. `UiSnapshot.hud` (`HudView`) is what the
   hero has (slots, gear, inventory), which changes with a level up or a casket. `HudNumbers` is
   what changes as the run's played (hitpoints, xp, the clock, damage, buffs, the boss bar, quest
@@ -2789,6 +2952,29 @@ scripts/dev/icon-test.ts 1321            draw an item icon as ASCII
 scripts/dev/render-stats.ts lumbridge    what a map costs to draw, without a browser: triangles,
                                          draw ranges, bytes (--cull=8 checks the culling boxes and
                                          counts what spots draw, --bake is memory per map's actors)
+scripts/dev/stuck-monsters.ts --room 4   enemies that stop short of a hero who stands still, room by
+                                         room or on any map (--map, --seconds, --seeds, --stand x,y,
+                                         --json for agents; see The dev menu)
+scripts/dev/sim-report.ts --maps barrows     everything the balance bot's runs did, in parallel: by map
+                                         and adventurer, wins, survival, level, kills, drops (each
+                                         ± its standard error), what killed it, how long it and the
+                                         enemies were stuck on scenery and where (hotspots), --json
+                                         for agents; writes the hotspots for the dev menu
+scripts/dev/flow-reach.ts barrows 3518 3335 3508 3322   why an enemy can't get to the hero (hero
+                                         x y, enemy x y, as a sim-report stuck episode gives them):
+                                         whether the flow field reaches it, whether they connect at
+                                         all and how far round, and the tiles between (--json)
+scripts/dev/hotspot-causes.ts report.json   why enemies got stuck, map by map, from a sim-report
+                                         --json file: past the flow field's reach, sealed in, on
+                                         scenery the field steps past, or in a crowd; each map's
+                                         worst hotspots with theirs (--top, --sample, --json)
+scripts/dev/compare-bots.ts --maps barrows   the balance bot at another commit (--ref, the release
+                                         branch by default) against this checkout's, same seeds:
+                                         by map and adventurer, wins, survival, kills, drops, what
+                                         killed it, each marked clearly better, clearly worse or
+                                         within noise (see Changing the balance bot)
+scripts/dev/check-dev-leaks.ts           after bun run build: fails if anything of src/game/dev/ is
+                                         in dist/ (see The dev menu)
 ```
 
 Tests: `bun run test`. `.github/workflows/check.yml` runs them with the type check on every pull
@@ -2811,12 +2997,191 @@ opens the original map viewer (loaded only then), `?bgtick` (dev only) keeps the
 browser tab that isn't being painted, `?notice` shows the notice even after it's been closed,
 `?movementDiagnostics` enables local co-op prediction measurements (see below),
 `?raidtest` (dev only) speeds up a raid (see Raids), `?devtools` (dev only) shows the Tombs of
-Amascut's testing buttons (god mode, skip to boss, straight to any boss or the Wardens) and an
-act that isn't out yet (`ActDef.released`),
+Amascut's testing buttons (skip to boss, straight to any boss or the Wardens), a boss
+fight's Next phase (Ocellus's, a phase at a time) and an act that isn't out yet
+(`ActDef.released`),
 `?director=battle_for_varrock` (dev only) opens the shot editor on a map's cinematics (see Props
 and opening cinematics), `?wholeFrames` bakes actors' frames as posed copies of their models, not
-as positions (see What gets drawn). F3
+as positions (see What gets drawn), `?sprites` draws actors as 2D sprites (see Sprite mode). F3
 shows collision and stats.
+
+### Sprite mode
+
+Sprite mode (a prototype) draws everyone as flat, chunky sprites made from their own models, as
+RuneScape Classic's were. Settings' Sprite mode (`DisplaySettings.spriteMode`, in the title's
+Settings and the pause menu) turns it on with its usual look (`DEFAULT_SPRITES`):
+`GameClient.update` hands the setting to `renderer.setSpriteMode` every frame, which calls
+`renderer.setActorSprites({ texelsPerTile, directions, rimColor? })` only when it changes, and
+`undefined` turns it off again. `?sprites` goes over the setting (`renderer.urlSprites`, set by
+`GameApp`): the flag's number is the texels a tile (`?sprites=16`, 24 without one),
+`&spriteDirections=` how many ways round a sprite can face (8), and `&spriteRim=000000` a rim of
+that colour round each one.
+
+`ActorSprites` (`src/mapviewer/webgl/actor/`) bakes each (frame, way round from the camera, camera
+pitch in 16-unit steps, scale in steps of an eighth of a doubling) once on the GPU, a few a frame,
+with the unlit actor program and a scene uniform buffer of its own: its solid faces and then its
+see-through ones, at 3 by 3 samples a texel (so a leg thinner than a texel is kept), brought down
+to a cell of a colour and depth atlas, where a texel is solid, see-through or empty. A frame that
+shares a mesh is baked from its positions like any other, and a player's layers are baked in. A
+cell is cut to its frame's bounds (`BakedAnim.bounds`, which the bake keeps for every frame) as
+the camera's pitch sees them, with the model's origin on a whole texel, so an actor's frames
+share a grid. Each actor is then a quad facing the camera that writes the model's depth texel by
+texel, so the world hides it and it hides the world as the model did: its solid texels in the
+opaque pass, its see-through ones (a shadow, a ghost, a spell) blended in the alpha pass. Tint,
+flash, fog, wash and a lit map's light (at the actor's own spot) go on as it's drawn; outlines,
+glows and silhouettes are the quad's solid texels in a flat colour, the silhouette with a model's
+depth bias and ground rise. When the atlas is full, the sprites longest undrawn give their cells
+up a few at a time. The scene's brightness and colour banding are baked in, so a change to either
+bakes every sprite again; brightness goes in 32nds (`BRIGHTNESS_STEPS`), since a gaze's light
+eases it every frame for seconds (`GameClient`'s `gazeLight`), which baked everything every frame
+and left most of a horde drawn as models. What it knows without a GPU is in `SpriteAtlas.ts`,
+with tests.
+
+Its limits: `pitch`, `roll`, `stretchX/Z`, `edge` and `early` draws stay models (a floor's tiles,
+a thrown axe), as does anything whose sprite isn't baked when the frame's bakes are spent, when
+everything in the atlas is in use, or that's bigger than 1024 texels a side. Animated textures
+are frozen in a sprite, fog and light are the actor's feet's for all of it, and a sprite is drawn
+where a camera looking straight at it would see it, so off the middle of the screen it's a little
+off what the model shows. A 2048 atlas holds some 600 to 750 characters' frames at 24 texels a
+tile. It's been tried on a desktop only: not on a phone, and not without `WEBGL_multi_draw`.
+
+### Screen filters
+
+Settings' Screen filters (`DisplaySettings.screenFilters`, in the title's Settings and the pause
+menu) put looks over the whole 3D view: a CRT, a VHS tape, a handheld's green LCD, 16 colours,
+1-bit, old film, noir, night vision, thermal, a comic, a pencil sketch, an oil painting, ASCII
+art or a miniature, as many at once as the player likes. The setting's a dropdown that picks
+several (`Dropdown`'s `multiple`, in `ScreenFilterSetting`), with None to turn them all off. A
+dropdown's list is fixed to the screen beside its button (`placeList`, the UI's zoom measured),
+not in its panel's flow: in a panel that scrolls, a list positioned inside it made the panel
+longer and scrolled it to show the list. The panel scrolling under it closes it. The
+list is `SCREEN_FILTERS` in `src/game/render/ScreenFilters.ts`, and each filter is a fragment
+shader in `src/game/render/filters/`, with `common.glsl`'s helpers. `GameClient.update` hands the
+setting to `renderer.setScreenFilters` every frame, as it does the frame cap.
+
+However they were picked, they're drawn in one order (`drawOrder`): what's painted, inked or
+blurred first, then how it's coloured, then what it's made of (a palette, characters), and last
+the film or screen it's shown on, so an oil painting played on a CRT comes out as one. A new
+filter needs its place in `DRAW_ORDER` (`ScreenFilters.test.ts` checks every one has one).
+
+The game draws straight to the canvas (`drawsToCanvas`), so with no filter nothing changes and
+nothing's spent. With any, `ScreenFilterPass` gives the renderer a frame of its own to draw the
+world into (`framebuffer`, colour and depth both textures), and each filter then draws over the
+picture the one before it made, with its mipmaps, the last onto the canvas. Those between draw
+into one or two pictures of the pass's own, turn and turn about, never the world's frame, since a
+filter that reads its depth can't draw into it. Each filter's program is made the first time it's
+picked: until all of those on are made, for a moment, the world's drawn as ever. With none on,
+the frames' memory is given back.
+
+- **What a filter gets**: the frame with its mipmaps (`u_frame`, so it can blur for nothing, and
+  its last mipmap is the frame's average brightness), the canvas's size in device pixels,
+  `pixelRatio` (sizes in CSS pixels look the same on any screen), and the time. Comic and Sketch
+  read the depth too (`ScreenFilterDef.depth`, `depth.glsl`): an outline goes where one over the
+  distance has a large second difference, which is nothing along any flat surface.
+- **The world's dim**: OSRS's colours sit low, and a dark map's lower, so a filter of a few shades
+  puts its brightness through `exposed`, which sets the frame's average at about a half.
+- **Nothing bends**: the overlay's hitsplats, bars and bosses' warnings are drawn flat over the
+  world (`Overlay`), and the HUD's React, neither of them filtered, so a filter that moved the
+  world (a CRT's curve, a wobble) would leave a warning off what it marks. VHS's wobble is a
+  pixel or so, and only its tracking band and the bottom strip move further.
+- **What it costs**: a full-screen pass and its mipmaps for each filter on. Oil painting's is the
+  heaviest, 49 samples a pixel. It's been tried in the desktop app's browser only, not on a
+  phone's GPU.
+- **Ints on a phone**: a fragment shader's ints are `mediump` unless it says otherwise, which a
+  phone's GPU can keep to 16 bits. ASCII's glyphs are 25 bits a character, so it asks for
+  `precision highp int`; a filter with ints that big needs the same.
+
+### Changing the balance bot
+
+The bot's steering is `scripts/game/botSteer.ts` (`botMove` for the waves, `fightMove` for a
+boss with phases), shared by `simulate-run.ts` and the dev menu's Auto play. A change to how it
+plays moves every sim's numbers, so it has to be better where it changes anything, not only on
+average. `scripts/dev/compare-bots.ts` checks that: it plays the bot at another commit and this
+checkout's on the same seeds, and marks each number `+` (clearly better), `!` (clearly worse: by
+more than twice the two runs' standard errors together) or `~` (within the seeds' noise). Use 8
+seeds or more: with 3, one run's luck reads as a regression. Its numbers are in `tuning` in
+`botSteer.ts`, which `BOT_TUNE='{"engagePack":3}'` changes for a run without editing it, so
+variants can be tried side by side before one becomes the default. The old bot's runs are kept in
+`caches/bot-compare/`, by the old commit, this checkout's `src/` and the settings.
+
+0.40.0's bot plays the waves differently from 0.39.0's: it goes after monsters when it's healthy
+and not crowded, keeps more room when hurt, picks drops by value and turns more gradually. Every
+sim's numbers moved with it, so a before and after must both be on the new bot (or both on the
+old): never compare a sim from before that change with one after it.
+
+`STUCK=1` on `simulate-run.ts` runs the dev menu's stuck watch on every run, as well as noting
+where the bot itself was pinned (`scripts/game/stuckReport.ts`): each run gets a line of how long
+enemies were stuck and where the worst was, and the end lists the map's hotspots, the 4-tile
+squares where most time was lost, for enemies and the bot apart. `STUCK_JSON=file` writes every
+episode with its run as JSON. It only reads the sim: the runs come out the same with it on.
+`scripts/dev/sim-report.ts` is the one command for all of it: it plays a map's runs in parallel with
+`STUCK=1` and prints one table (the numbers with how far luck moves them, what killed the runs, and
+the hotspots), or `--json`; `compare-bots.ts` with `--env STUCK=1` compares enemies' stuck time too,
+where both commits have it. Both share `scripts/dev/simRuns.ts` (playing in parallel, reading the
+run lines, the numbers and their noise). The report also writes each map's hotspots to
+`caches/sim-report/hotspots.json` for the dev menu's Sim hotspots, to go and look at in the game.
+
+### The dev menu
+
+F9 on the dev server opens the dev menu, a panel down the left with the dev tools to switch on and
+off: the stuck monsters view, the run's speed (solo only), god mode, auto play, the auto picker
+and, in a raid, a jump
+to any room's waves. **Add a new tool as an item in `src/game/dev/devMenu.ts`, not as another
+key.** It's all in `src/game/dev/` (`DevMode.ts` is the hub), which `GameClient` imports only
+inside `import.meta.env.DEV` checks. A build replaces that with `false` and drops the import, so
+none of it is in the website, the apps or their source maps, and no URL flag can turn it on.
+`scripts/dev/check-dev-leaks.ts` checks a build for it; run it after `bun run build` whenever you
+touch the menu. Keep it that way: no dev tool behind a URL flag alone, and nothing from
+`src/game/dev/` imported outside a DEV check. (F3's collision view is older and isn't dev only.)
+
+- **Stuck monsters view**: round the hero, the flow field's step out of each tile (a line, with a
+  dot at the end it points to), every enemy's collision circle, red with how long for any that's
+  stuck, and a count of the run's stuck enemies by kind. An enemy is stuck when it's stayed in one
+  spot for a while, out of the crowd queueing round every standing hero, and isn't frozen,
+  staggered, a ghost or a boss (`StuckWatchOptions` in `dev/stuckWatch.ts` has how long and how
+  far). "wall" means
+  it was touching the map's collision, "crowd" only other enemies: a guess from where it stands.
+  The watch starts when the menu's first opened. In the console, `devMode.report()` (or the menu's
+  Stuck report) gives the run's episodes as JSON, the same shape as the script's `--json`.
+- **Speed** runs a solo run's ticks that many times faster than real time. A frame runs at most
+  that many times its usual ticks, so a slow machine can fall short of the fastest: compare `sim.tick`
+  against the clock to see what it gets. Co-op ignores it. Level ups still stop the run.
+- **Auto picker** answers the run's level ups, caskets and random events as the balance bots do
+  (`dev/autoPick.ts`, which `simulate-run.ts` and `simulate-tombs.ts` import too), through the
+  same `GameClient` calls as a player's picks, so with speed and god mode on a run plays itself
+  as a simulation would while you move. Anything else that waits for you (a gauntlet's blessing,
+  the Tombs' choices) still does.
+- **Auto play** has the balance bot move the hero (`dev/autoPlay.ts`): each tick it asks the
+  bot's own steering, `scripts/game/botSteer.ts`, `tombsBot.ts` and `bossReads.ts`, in the order
+  `simulate-run.ts`'s loop does, dodging as with `DODGE=1`. The steering was moved out of
+  `simulate-run.ts` so both could use it: the script sets it up from its environment
+  (`configureBot`, `setBotMap`). So nothing in those three files
+  may read `process` or the disk: the dev server loads them in the browser. Auto play turns the
+  hero towards the bot's move a little each tick rather than snapping to it (straight back at
+  once only with an enemy close), so it looks like a person playing; the script's runs don't
+  turn that way. With Auto picker,
+  speed and god mode on, a run in the browser plays as the bot's sims do, to watch.
+- **Unlock everything** opens every map (each beaten once, so endless and hard mode too), every
+  adventurer and every item a task brings in, to try any of them (`dev/unlockAll.ts`). The save
+  as it was is kept in localStorage (`run-escape-dev-unlock-backup`) as an export is, and put back
+  when it's turned off as an import is (`importSave`: brought up to date if another branch kept
+  it, and left kept if a newer game did), through `GameClient`'s own save path. What's earned
+  while it's on goes with it. It stays on across reloads until then.
+- **Sim hotspots** draws the map's hotspots from the latest `sim-report.ts` (red squares where
+  enemies were stuck, yellow where the bot was, with the seconds lost), lists the worst with a Go
+  button that puts the hero there (beside it if it's in a wall), to turn on the Stuck monsters view
+  and watch. The dev server serves them from `caches/sim-report/hotspots.json`, which a build
+  never has.
+- **God mode**, **Auto play**, **Auto picker**, **Raid room** and Sim hotspots' Go change the run, so the menu leaves them off in
+  co-op. God mode is also a `?devtools` button on the HUD, for a phone on the tunnel, which has
+  no F9.
+
+`scripts/dev/stuck-monsters.ts` is the same watch without a browser: a hero who can't die stands
+at a raid room's start (or a map's spawn, or `--stand x,y`) for `--seconds` of its waves, on
+`--seeds` seeds, and it prints each enemy kind's stuck episodes, wall or crowd, and the longest
+with where they were. It runs far faster than real time. `--json` prints the same
+as data on stdout, and its timings on stderr, for an agent or for comparing before and after a
+change. What it's found so far, and why it was made, is in `docs/plans/stuck-monsters.md`.
 
 ### A newer cache
 

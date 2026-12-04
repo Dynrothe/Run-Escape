@@ -28,6 +28,8 @@ export class BulletPool {
     // Ticks it stays where it was fired before it moves (and before its life runs down)
     readonly wait = new Int32Array(MAX_BULLETS);
     readonly startTick = new Int32Array(MAX_BULLETS);
+    // Whether it's been through a portal (Sim.portals): it goes through one at most
+    readonly through = new Uint8Array(MAX_BULLETS);
     // Which of attacks fired it
     readonly source = new Uint16Array(MAX_BULLETS);
     readonly order = new Uint16Array(MAX_BULLETS);
@@ -71,6 +73,7 @@ export class BulletPool {
         this.wait[slot] = wait;
         this.source[slot] = source;
         this.startTick[slot] = tick;
+        this.through[slot] = 0;
         return slot;
     }
 

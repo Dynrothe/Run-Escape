@@ -1,4 +1,5 @@
 import { tr } from "../i18n";
+import { ARCHIVE_HEART_BOSS_ARENA, ARCHIVE_HEART_RECIPE } from "../scaperune/maps/archiveHeart";
 import { SCAPERUNE_DEV_MAPS } from "../scaperune/maps/devMaps";
 import { DUKES_ROOM_RECIPE } from "../scaperune/maps/dukesRoom";
 import {
@@ -17,6 +18,17 @@ import { STRANGLEWOOD_CLEARING, STRANGLEWOOD_RECIPE } from "../scaperune/maps/st
 import { BENEATH_CURSED_SANDS } from "../scaperune/maps/tombsOfAmascut";
 import { MapRecipe, getRecipeArena, getRecipeWorldTile } from "../scaperune/recipe";
 import { isMapOut } from "./acts";
+import {
+    ARCHIVE_HEART_FEATURES,
+    ARCHIVE_HEART_FLOOR,
+    ARCHIVE_HEART_LIGHTING,
+    ARCHIVE_HEART_SPAWN,
+    OCELLUS_ANCHOR,
+    OCELLUS_GUARDIAN_PROP,
+    OCELLUS_HITPOINTS,
+    VAULT_BLADE_PROP,
+    VAULT_GUARDIAN_PROP,
+} from "./archiveHeart";
 import { CHARACTERS } from "./characters";
 import {
     AWAKENED_DUKE_ID,
@@ -44,6 +56,7 @@ import {
     LEVIATHAN_SPOT_WORLD,
     LEVIATHAN_START_DISTANCE,
 } from "./leviathan";
+import { ARCHIVIST_ID, ASCENSION_CROSSBOWS, OCELLUS_HITS, OCELLUS_ID } from "./ocellus";
 import { PHOSANI_START_DISTANCE } from "./phosani";
 import { RAID_MAPS } from "./raids";
 import { RANDOM_EVENTS } from "./randomEvents";
@@ -825,6 +838,53 @@ export const MAPS: MapDef[] = [
             ability: LEVIATHAN_SHADOW,
         },
         music: "Colossus of the Deep",
+    },
+    {
+        id: OCELLUS_ID,
+        name: "Ocellus",
+        description:
+            "Ocellus, a Guardian of Guthix who would take Guthix's place, on the Archive's Heart: " +
+            "a platform over the void with four islands round it. No waves, no picks and no " +
+            "items: the Archivist and the Ascension crossbows, and him.",
+        // The Ascension crossbows
+        iconObjId: ASCENSION_CROSSBOWS.objId,
+        arena: getRecipeArena(ARCHIVE_HEART_RECIPE),
+        // The bridge's south end: he stands on the Heart, 20 tiles north
+        spawn: ARCHIVE_HEART_SPAWN,
+        spawnFacing: { x: 0, y: 1 },
+        // His hitpoints come from the event, his hits are through armour (OCELLUS_HITS), tuned
+        // to the Archivist with the shop's every upgrade (docs/design/ocellus.md, 9)
+        difficulty: { hp: 1, damage: 1 },
+        hits: OCELLUS_HITS,
+        // Harder hits than most fights' hard mode: at 1.3 the careful bot still won one in
+        // twelve (docs/design/ocellus.md, 9). 1.45 times his hitpoints (from H5 till H8, then 1.4
+        // with H7's phase 3, 2 in 100, 16.15; 1.45 again from H10, as a fragment's easier to
+        // fetch: 5 in 200, 16.17)
+        hard: { hp: 1.45, damage: 1.5 },
+        waves: [],
+        events: [{ at: 0, kind: "finalBoss", enemyId: OCELLUS_ID, hp: OCELLUS_HITPOINTS }],
+        finalBossWarning: "",
+        victoryText: "Ocellus falls, and the Archive is kept.",
+        bossArena: ARCHIVE_HEART_BOSS_ARENA,
+        features: ARCHIVE_HEART_FEATURES,
+        // The Archive Guardian over the Archive's centre; it and the Blade falling into the Vault
+        props: [OCELLUS_GUARDIAN_PROP, VAULT_GUARDIAN_PROP, VAULT_BLADE_PROP],
+        // Its floor is the game's to draw and take away (content/archiveHeart.ts)
+        floor: ARCHIVE_HEART_FLOOR,
+        lighting: ARCHIVE_HEART_LIGHTING,
+        scaperune: true,
+        // Open from the start (Dynny's answer, the design's 15), and on your own
+        fight: {
+            character: ARCHIVIST_ID,
+            weaponLevel: 5,
+            solo: true,
+            ability: OCELLUS_ANCHOR,
+            // The crossbows as the fight was tuned to them: they hit twice this in other runs,
+            // where they're its reward
+            weaponDamage: 0.5,
+        },
+        // Ascension takes over from phase 3 (BossPhasesDef music, content/archiveHeart.ts)
+        music: "Artifacts of Old",
     },
     // A quest in four parts after the desert, which opens the Tombs of Amascut
     BENEATH_CURSED_SANDS,

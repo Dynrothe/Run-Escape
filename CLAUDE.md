@@ -58,6 +58,18 @@ go stale. Add anything that cost you time to work out.
 | The shot editor for cinematics (`?director=<map id>`)  | `client/CinematicDirector.ts`, `ui/DirectorPanel.tsx`                  |
 | Recording a cinematic as a trailer MP4 (ffmpeg)        | `client/TrailerRecorder.ts`, `scripts/dev/trailer-server.ts`           |
 | Yama's fight in burnt Varrock, and its design          | `content/yama.ts`, `docs/design/yama.md`                               |
+| Ocellus, the Archive's Heart: the fight's plan         | `docs/design/ocellus.md` (its "Built as" notes say what was built)     |
+| Ocellus's ids; his arena, its floor and its lights     | `content/ocellus.ts`, `archiveHeart.ts`, `maps/archiveHeart.ts`        |
+| Ocellus's places: the Archive, the Rift, the Vault     | `ArenaFeatures.places`, `Sim.moveToPlace`, `maps/ocellusArchive.ts`    |
+| A chase between a boss's phases (Ocellus's Rift)       | `BossChaseDef`, `Sim.startChase`, `stepChase`, `bossReads.chaseMove`   |
+| A phase's way in: a cut-scene, a pull (the Vault's)    | `BossArrivalDef`, `Sim.startArrival`, `stepArrival`, `Sim.dropProp`    |
+| A prop that acts (the Archive Guardian's poses)        | `MapPropDef.poses`, `Sim.setPropPose`, `GameView.drawProp`             |
+| A floor of big pieces: the Archive's real slices       | `FloorDef.pieces`, `units`, `archiveSlices.ts`, `ocellusSlices.ts`     |
+| Scenery that falls with its floor (the braziers)       | `FloorDef.riders`, `FloorView.drawRiders`, `LightingDef` lights' rides |
+| His attacks, the Anchor; a floor held, cracked, rent   | `content/archiveHeart.ts`, `Sim.fireAnchor`, `ArenaFloor.hold`, `rend` |
+| Ocellus's artefacts: boons on islands, the HUD's row   | `ArenaFeatures.artefacts`, `Sim.stepArtefacts`, `ui/AbilityButton.tsx` |
+| Portals: his gates and rifts, through for all          | `core/portals.ts`, `Sim.portals`, `BossFightView.drawPortals`          |
+| The Blade, its hands and discharge; a phase's form     | `EnemyDef.charge`, `Sim.hands`, `Sim.enterPhase`, `BossPhasesDef`      |
 | Bosses asleep on a map to walk round (`MapDef.lairs`)  | `Sim.stepLair`, `docs/DEVELOPMENT.md` (A hero of their own)            |
 | Burning a real place to ruins (any town)               | `src/game/scaperune/ruins.ts`, `rs/config/loctype/LocOverrides.ts`     |
 | Zachariah as the player: his model and his buttons     | `src/game/content/justiciarKit.ts`, `Sim.useKitAbility`                |
@@ -87,6 +99,12 @@ go stale. Add anything that cost you time to work out.
 | Awakened invasions: who invades, their pockets         | `content/invasions.ts`, `invaders.ts`, `core/rules/invasion.ts`        |
 | Awakener's orbs on a final boss, the weekly Vault      | `AWAKENED` in `Sim.ts`, `canAwaken`, `vault.ts`, `ui/Vault.tsx`        |
 | A floor's preview page and checks (`?floorpreview`)    | `ui/FloorPreview.tsx`, `core/floorLint.ts`                             |
+| The dev menu (F9, dev server only) and its tools       | `src/game/dev/` (`DevMode.ts`), `docs/DEVELOPMENT.md` (The dev menu)   |
+| Enemies stuck on scenery: the tool, findings, options  | `scripts/dev/stuck-monsters.ts`, `docs/plans/stuck-monsters.md`        |
+| Everything the sims did, in one table (and hotspots)   | `scripts/dev/sim-report.ts`, `STUCK=1` in `stuckReport.ts`             |
+| Why enemies got stuck; whether one can reach the hero  | `scripts/dev/hotspot-causes.ts`, `scripts/dev/flow-reach.ts`           |
+| Enemies brought back to the hero: far off, or no way   | `Sim.relocate`, `relocatesWhenUnreachable`, `RELOCATE_DISTANCE`        |
+| Comparing two versions of the bot, same seeds          | `scripts/dev/compare-bots.ts`, `DEVELOPMENT.md` (Changing the bot)     |
 | How deep or high a map can go, and backdrop recipes    | `docs/design/map-depth.md`                                             |
 | Act II, the Fallen Empire: the campaign's design       | `docs/design/act-2-fallen-empire.md`                                   |
 | Lights, the dark, aiming at what's lit, lanterns       | `docs/DEVELOPMENT.md`, Lights; `content/lights.ts`, `SceneLights.ts`   |
@@ -120,6 +138,8 @@ go stale. Add anything that cost you time to work out.
 | A long special's count on its HUD slot (Tumeken's)     | `GameClient.getSpecialCounts`, `GameUi.tsx` (`SpecialCount`)           |
 | 3D actors, swooshes, hitsplats                         | `src/game/client/GameView.ts`                                          |
 | Actors' frames, baked as positions on a shared mesh    | `actor/ActorBakeFrames.ts`, `actor.vert.glsl`, `check-actor-frames.ts` |
+| Sprite mode (Settings, `?sprites`): actors as sprites  | `actor/ActorSprites.ts`, `SpriteAtlas.ts`, `docs/DEVELOPMENT.md`       |
+| Screen filters (CRT, comic...), stacked, in order      | `render/ScreenFilters.ts`, `ScreenFilterPass.ts`, `render/filters/`    |
 | Touch screens: the stick, its buttons, phone layouts   | `docs/DEVELOPMENT.md`, Touch screens                                   |
 | A phone's run setup and co-op room: cards, whole lists | `GameUi.tsx` (`PhoneSetup`), `CoopScreen.tsx`, `ui/usePhoneLayout.ts`  |
 | Controllers: which pad, its buttons, menus' highlight  | `docs/DEVELOPMENT.md`, Controllers                                     |
@@ -131,6 +151,7 @@ go stale. Add anything that cost you time to work out.
 | Damage by type and kills by monster (Combat tabs)      | `content/damageKinds.ts`, `ui/CombatBreakdown.tsx`                     |
 | Monsters' portraits: how each is framed                | `content/portraits.json`, `ui/EnemyHead.tsx`, `NpcHeadLoader`          |
 | Hover and hold descriptions: HUD, bag, Armoury         | `src/game/ui/DescriptionButton.tsx`                                    |
+| Details that wait for the pointer to rest (pickers)    | `src/game/ui/useHoverIntent.ts`, `GameUi.tsx` (`AdventurerPanel`)      |
 | The Armoury's Weapons and Passives tabs                | `src/game/ui/LoadoutCatalogue.tsx`                                     |
 | Menus' Esc and Enter, windows' focus, confirmations    | `ui/menuKeys.ts`, `ui/useDialog.ts`, `ui/ConfirmDialog.tsx`            |
 | Weapon stat lines on cards, pause and tooltips         | `src/game/content/weaponStats.ts`                                      |
@@ -138,6 +159,7 @@ go stale. Add anything that cost you time to work out.
 | How the player stands and runs with each weapon        | `src/game/content/stances.ts`                                          |
 | Stat names and types                                   | `src/game/content/stats.ts`, `types.ts`                                |
 | Balance bot                                            | `scripts/game/simulate-run.ts`                                         |
+| The bot's steering, and its picks (shared, see below)  | `scripts/game/botSteer.ts`, `src/game/dev/autoPick.ts`                 |
 | How both bots read a boss's shapes                     | `scripts/game/bossReads.ts`                                            |
 | Weapon attack benchmark                                | `scripts/game/measure-weapon-dps.ts`                                   |
 | Co-op: how it works, hosting its relay                 | `docs/DEVELOPMENT.md` (Co-op)                                          |
@@ -169,6 +191,7 @@ go stale. Add anything that cost you time to work out.
 | What a frame costs, and what's culled                  | `docs/DEVELOPMENT.md`, `scripts/dev/`                                  |
 | Which enemies are baked when (the Tombs room by room)  | `content/mapEnemies.ts`, `GameAssets.loadEnemies`, `npcLooks.ts`       |
 | Frame cap, lost graphics, the HUD's two stores         | `docs/DEVELOPMENT.md`, Keeping it light                                |
+| The lost graphics screen, its Copy diagnostics         | `ui/GraphicsLossScreen.tsx`, `GameApp.tsx`                             |
 
 `src/game/core/` has no DOM or rendering. The UI reads from `GameClient` and `GameStore`, and never
 changes the sim directly.
@@ -260,6 +283,13 @@ PARTY=4 MAP=barrows META=max ARMOURY=max bun run tsx scripts/game/simulate-run.t
 CA=1 MAP=lumbridge META=max ARMOURY=max bun run tsx scripts/game/simulate-run.ts wizard 3
 ```
 
+- **`scripts/dev/sim-report.ts`** runs a map's sims in parallel and prints everything in one table
+  (with `--json` for agents), including where enemies and the bot got stuck on scenery; to change
+  the bot, `scripts/dev/compare-bots.ts` against the commit before. See Changing the balance bot in
+  `docs/DEVELOPMENT.md`.
+- **The bot changed in 0.40.0** (`botMove` in `scripts/game/botSteer.ts`): it plays the waves
+  better, so every sim's numbers moved. Never compare a sim from before that change with one
+  after.
 - **Use at least 3 seeds.** A single seed can move a whole group's results by a lot with no real
   change behind it, and any code change sends the RNG down a new path.
 - **Compare like with like**: the same adventurers, maps, seeds and `META`/`ARMOURY` settings, on
@@ -374,9 +404,15 @@ desktop build.
   (or the rolled item's stay), then call `game.syncOverlay()` (private, but callable there), or
   its window never shows (nothing in a run's tick asks for it).
 - `?autostart=wizard` starts a run right away, `?stress=300` adds goblins, and F3 shows collision.
+- F9 opens the dev menu (stuck monsters view, speed, god mode, auto play, auto picker, raid
+  room, sim hotspots, unlock everything). It's never in a build: add tools to it, never behind a
+  URL flag, and run `scripts/dev/check-dev-leaks.ts` after `bun run build`. See The dev menu in
+  `docs/DEVELOPMENT.md`.
 - `?devtools` shows the Tombs of Amascut's testing buttons (god mode, skip to boss, straight to
-  any boss or the Wardens), and an act that isn't out yet (`ActDef.released`). Without it the
-  dev server plays as players will, the tunnel included.
+  any boss or the Wardens), a boss fight's Next phase (`Sim.devNextPhase`: Ocellus a phase at a
+  time), a map of places' Next place (`Sim.moveToPlace`), a floor piece's drop, a prop's poses,
+  and an act that isn't out yet (`ActDef.released`). Without it the dev server plays as
+  players will, the tunnel included.
 - `await frameProbe.sample(60)` gives a frame's triangles, draws and CPU time. Compare those rather
   than the frame rate: headless runs on a software rasterizer.
 - Enemies are baked per map when a run starts, so an enemy from another map, spawned from the

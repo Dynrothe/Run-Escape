@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 
 import { GameClient } from "../client/GameClient";
-import { ReviveView, TeammateView, UiSnapshot } from "../client/GameStore";
+import { HudView, ReviveView, SlotView, TeammateView, UiSnapshot } from "../client/GameStore";
 import { describeMissing, parseRoomCode, roomPlaysCardsOnly } from "../client/coop/CoopLobby";
 import { RoomListing, RoomView } from "../client/coop/protocol";
 import { CHARACTERS, characterName, getCharacter } from "../content/characters";
@@ -56,6 +56,7 @@ import {
     RunInvocationsButton,
 } from "./Invocations";
 import { ItemIcon } from "./ItemIcon";
+import { SlotIcon } from "./PauseLoadout";
 import { TitleLanguageMenu } from "./TitleLanguageMenu";
 import { useMenuKeys } from "./menuKeys";
 import { useDialog } from "./useDialog";
@@ -1092,67 +1093,153 @@ function LobbyMenu({
     );
 }
 
-// The rest of the party in a run: their adventurer and hitpoints, or that
-// they're down or gone
+// The rest of the party down the left of a run's screen: their adventurer and hitpoints, or that
+// they're down or gone. With loadoutOf (a mouse; on a touch screen they're under the stick),
+// clicking one opens their loadout beside them (TeammatePeek); again, or on another, closes it or
+// moves it. The run goes on: it's a look, not a menu.
 export const PartyFrames = memo(function PartyFrames({
     party,
+    loadoutOf,
 }: {
     party: TeammateView[];
+    loadoutOf?: (index: number) => { hud: HudView } | undefined;
 }): JSX.Element {
     useLang();
+    const [open, setOpen] = useState<number>();
     return (
         <div className="ui-party">
-            {party.map((member, i) => (
-                <div
-                    key={i}
-                    className={
-                        "ui-party-member rs-border rs-background" +
-                        (member.left || (member.down && !member.revivable)
-                            ? " ui-party-left"
-                            : "") +
-                        (member.immune ? " ui-party-immune" : "")
-                    }
-                >
-                    <ItemIcon
-                        objId={getStartingWeaponIcon(getCharacter(member.characterId))}
-                        size={24}
-                    />
-                    <div className="ui-party-body">
-                        <div className="ui-party-name">{member.name}</div>
-                        {member.left ? (
-                            <div className="ui-party-note">{t("coop.left_the_game")}</div>
-                        ) : member.down && member.reviveProgress > 0 ? (
-                            <div className="ui-party-bar ui-party-revive">
-                                <div
-                                    className="ui-party-fill"
-                                    style={{ width: `${member.reviveProgress * 100}%` }}
-                                />
-                                <span>{t("coop.reviving")}</span>
-                            </div>
-                        ) : member.down ? (
-                            <div className="ui-party-note">
-                                {member.revivable ? t("coop.down_revivable") : t("coop.down")}
-                            </div>
+            {party.map((member, i) => {
+                const className =
+                    "ui-party-member rs-border rs-background" +
+                    (member.left || (member.down && !member.revivable) ? " ui-party-left" : "") +
+                    (member.immune ? " ui-party-immune" : "");
+                const content = (
+                    <>
+                        <ItemIcon
+                            objId={getStartingWeaponIcon(getCharacter(member.characterId))}
+                            size={24}
+                        />
+                        <div className="ui-party-body">
+                            <div className="ui-party-name">{member.name}</div>
+                            {member.left ? (
+                                <div className="ui-party-note">{t("coop.left_the_game")}</div>
+                            ) : member.down && member.reviveProgress > 0 ? (
+                                <div className="ui-party-bar ui-party-revive">
+                                    <div
+                                        className="ui-party-fill"
+                                        style={{ width: `${member.reviveProgress * 100}%` }}
+                                    />
+                                    <span>{t("coop.reviving")}</span>
+                                </div>
+                            ) : member.down ? (
+                                <div className="ui-party-note">
+                                    {member.revivable ? t("coop.down_revivable") : t("coop.down")}
+                                </div>
+                            ) : (
+                                <div className="ui-party-bar">
+                                    <div
+                                        className="ui-party-fill"
+                                        style={{ width: `${(member.hp / member.maxHp) * 100}%` }}
+                                    />
+                                    <span>
+                                        {t("coop.hp", {
+                                            hp: fmtNum(member.hp),
+                                            max: fmtNum(member.maxHp),
+                                        })}
+                                    </span>
+                                </div>
+                            )}
+                        </div>
+                    </>
+                );
+                return (
+                    <div key={i} className="ui-party-row">
+                        {loadoutOf ? (
+                            <button
+                                type="button"
+                                // Their loadout beside them, without taking the focus a run's keys
+                                // need
+                                tabIndex={-1}
+                                title={t("pause.tab.loadout")}
+                                aria-expanded={open === member.index}
+                                onClick={(event) => {
+                                    event.currentTarget.blur();
+                                    setOpen((was) =>
+                                        was === member.index ? undefined : member.index,
+                                    );
+                                }}
+                                className={className}
+                            >
+                                {content}
+                            </button>
                         ) : (
-                            <div className="ui-party-bar">
-                                <div
-                                    className="ui-party-fill"
-                                    style={{ width: `${(member.hp / member.maxHp) * 100}%` }}
-                                />
-                                <span>
-                                    {t("coop.hp", {
-                                        hp: fmtNum(member.hp),
-                                        max: fmtNum(member.maxHp),
-                                    })}
-                                </span>
-                            </div>
+                            <div className={className}>{content}</div>
+                        )}
+                        {loadoutOf && open === member.index && (
+                            <TeammatePeek
+                                name={member.name}
+                                read={() => loadoutOf(member.index)?.hud}
+                            />
                         )}
                     </div>
-                </div>
-            ))}
+                );
+            })}
         </div>
     );
 });
+
+// A teammate's loadout in brief, beside their frame: their level, then a row each of weapons and
+// passives (with their levels) and worn gear, each named when pointed at. Read again once a
+// second while it's open, as the Party tab is.
+function TeammatePeek({ name, read }: { name: string; read: () => HudView | undefined }) {
+    const [hud, setHud] = useState(read);
+    const readRef = useRef(read);
+    readRef.current = read;
+    useEffect(() => {
+        const timer = window.setInterval(() => setHud(readRef.current()), 1000);
+        return () => window.clearInterval(timer);
+    }, []);
+    if (!hud) {
+        return null;
+    }
+    const passives = hud.blessings ?? hud.passives;
+    const worn = hud.gear.filter((slot) => slot.item);
+    const slots = (list: SlotView[]) =>
+        list.map((slot) => (
+            <span key={slot.id} className="ui-party-peek-slot" title={slot.name}>
+                <SlotIcon slot={slot} size={28} />
+                <span className="ui-party-peek-level">{slot.level}</span>
+            </span>
+        ));
+    return (
+        <div className="ui-party-peek rs-border rs-background" role="group" aria-label={name}>
+            <div className="ui-party-peek-title">
+                {name} · {t("ui.hud.level", { level: hud.level })}
+            </div>
+            <div className="ui-party-peek-row" aria-label={t("pause.heading.weapons")}>
+                {slots(hud.weapons)}
+            </div>
+            {passives.length > 0 && (
+                <div className="ui-party-peek-row" aria-label={t("pause.heading.passives")}>
+                    {slots(passives)}
+                </div>
+            )}
+            {worn.length > 0 && (
+                <div className="ui-party-peek-row">
+                    {worn.map((slot) => (
+                        <span
+                            key={slot.slot}
+                            className="ui-party-peek-slot"
+                            title={slot.item!.name}
+                        >
+                            <ItemIcon objId={slot.item!.objId} size={28} />
+                        </span>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}
 
 // Co-op: you're down and can be revived, someone's reviving you, or you're
 // reviving a teammate

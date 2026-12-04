@@ -38,7 +38,6 @@
   "canvas.saving_cache": "Salvando cache ({size})",
   "canvas.extra_revive": "Renascimento extra",
   "canvas.gear_slot": "Espaço: {slot}",
-  "canvas.graphics_lost": "Seu dispositivo descartou os gráficos do jogo. Isso pode acontecer por falta de memória, e é preciso recarregar para restaurá-los.",
   "canvas.left_stick": "Analógico esquerdo",
   "canvas.loading_building": "Construindo {name}",
   "canvas.loading_dressing": "Preparando os equipamentos",

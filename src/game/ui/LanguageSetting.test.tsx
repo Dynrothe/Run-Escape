@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 // The button that shows the language picked and opens the list
-const dropdown = () => document.querySelector<HTMLButtonElement>(".ui-language-current")!;
+const dropdown = () => document.querySelector<HTMLButtonElement>(".ui-dropdown-current")!;
 const open = () => act(() => void fireEvent.click(dropdown()));
 
 describe("LanguageSetting", () => {

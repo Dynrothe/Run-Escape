@@ -722,6 +722,31 @@ describe("Act II and after", () => {
         });
     });
 
+    test("an artefact lost to Ocellus spoils Keeper of Relics, and says so once", () => {
+        const sim = createSim("ocellus", { characterId: "archivist" });
+        const tracker = track(sim);
+        const [first, second] = sim.artefacts;
+        const artefact = (artefactId: string, taken: boolean): SimEvent => ({
+            type: "artefact",
+            artefactId,
+            taken,
+        });
+        first.state = "taken";
+        tracker.observe(sim, [artefact(first.def.id, true)]);
+        expect(status(tracker, sim, "keeper_of_relics")).toMatchObject({
+            state: "on",
+            progress: { done: 1, of: 4 },
+        });
+        tracker.takeFailed();
+        second.state = "lost";
+        tracker.observe(sim, [artefact(second.def.id, false)]);
+        expect(said(status(tracker, sim, "keeper_of_relics"))).toMatchObject({
+            state: "failed",
+            reason: "an artefact was lost",
+        });
+        expect(tracker.takeFailed().map((f) => f.task.id)).toContain("keeper_of_relics");
+    });
+
     test("invaders count on the maps they invade, one of each over runs", () => {
         const guard = COMBAT_TASK_BY_ID.get("home_guard")!;
         expect(canTrackOn(guard, MAP_BY_ID.get("desert")!)).toBe(true);

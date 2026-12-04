@@ -65,6 +65,17 @@
         bottom: calc(var(--safe-bottom) + 16px + var(--touch-ability-name, 14px));
     }
 
+    /* The fight's artefacts, smaller, to the left of the big round button, low */
+    .ui-artefacts-touch {
+        right: calc(100% + 10px);
+        bottom: 4px;
+    }
+
+    .ui-artefacts-touch .ui-artefact {
+        width: 28px;
+        height: 28px;
+    }
+
     /* Its name, under the circle and as wide as it needs ("Point-blank volley") */
     .ui-ability-name-under {
         top: 100%;
@@ -1313,6 +1324,14 @@
 
     .ui-boss-bar {
         height: 10px;
+    }
+
+    .ui-boss-charge-bar {
+        height: 6px;
+    }
+
+    .ui-boss-charge-name {
+        font-size: 11px;
     }
 
     .ui-boss-status {

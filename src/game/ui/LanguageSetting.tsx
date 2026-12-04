@@ -1,9 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-
 import { FLAG_FRAMES, FLAG_SPRITE } from "../content/flags";
 import { LANGS, Lang, setLang, t, useLang } from "../i18n";
+import { Dropdown } from "./Dropdown";
 import "./LanguageSetting.css";
-import { releaseFocus } from "./menuKeys";
 import { useSpriteFrame } from "./useSpriteFrame";
 
 // A language's flag: the world list's round one for its country (co-op's flags), and nothing
@@ -51,82 +49,13 @@ export function LanguageSetting(): JSX.Element {
 }
 
 function LanguageDropdown(): JSX.Element {
-    const currentLang = useLang();
-    const [open, setOpen] = useState(false);
-    const wrapperRef = useRef<HTMLDivElement>(null);
-    const listRef = useRef<HTMLDivElement>(null);
-
-    useEffect(() => {
-        if (!open) {
-            return;
-        }
-        // In sight in a panel that scrolls, with the focus on the language picked, so a pad's
-        // d-pad starts from there
-        listRef.current?.scrollIntoView?.({ block: "nearest" });
-        listRef.current?.querySelector<HTMLElement>("[aria-selected=true]")?.focus();
-        // Escape closes the list, not the menu it's in: caught before the menu's own keys
-        const onKeyDown = (e: KeyboardEvent) => {
-            if (e.key === "Escape") {
-                e.stopPropagation();
-                setOpen(false);
-            }
-        };
-        const onPointerDown = (e: PointerEvent) => {
-            if (!wrapperRef.current?.contains(e.target as Node)) {
-                setOpen(false);
-            }
-        };
-        window.addEventListener("keydown", onKeyDown, true);
-        window.addEventListener("pointerdown", onPointerDown);
-        return () => {
-            window.removeEventListener("keydown", onKeyDown, true);
-            window.removeEventListener("pointerdown", onPointerDown);
-        };
-    }, [open]);
-
     return (
-        <div ref={wrapperRef} className="ui-language-dropdown">
-            <button
-                type="button"
-                className={"ui-button ui-language-current" + (open ? " ui-language-open" : "")}
-                aria-haspopup="listbox"
-                aria-expanded={open}
-                onClick={(e) => {
-                    setOpen(!open);
-                    releaseFocus(e);
-                }}
-            >
-                <LanguageName lang={currentLang} />
-                <span className="ui-language-caret" aria-hidden="true" />
-            </button>
-            {open && (
-                <div
-                    ref={listRef}
-                    className="ui-language-list rs-border rs-background"
-                    role="listbox"
-                    aria-label={t("settings.language.name")}
-                >
-                    {LANGS.map(({ id }) => (
-                        <button
-                            key={id}
-                            type="button"
-                            role="option"
-                            aria-selected={currentLang === id}
-                            className={
-                                "ui-language-option" +
-                                (currentLang === id ? " ui-language-active" : "")
-                            }
-                            onClick={(e) => {
-                                releaseFocus(e);
-                                setOpen(false);
-                                setLang(id);
-                            }}
-                        >
-                            <LanguageName lang={id} />
-                        </button>
-                    ))}
-                </div>
-            )}
-        </div>
+        <Dropdown
+            value={useLang()}
+            options={LANGS.map(({ id }) => id)}
+            label={t("settings.language.name")}
+            renderOption={(lang) => <LanguageName lang={lang} />}
+            onPick={setLang}
+        />
     );
 }

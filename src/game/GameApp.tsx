@@ -6,6 +6,7 @@ import { reportStartupError } from "../errorReporting";
 import { fetchCacheList, loadCacheFiles } from "../mapviewer/Caches";
 import { MapViewer } from "../mapviewer/MapViewer";
 import { WEBGL } from "../mapviewer/MapViewerRenderers";
+import { DEFAULT_SPRITES } from "../mapviewer/webgl/actor/SpriteAtlas";
 import { RenderDataWorkerPool } from "../mapviewer/worker/RenderDataWorkerPool";
 import { DownloadProgress } from "../rs/cache/CacheFiles";
 import { formatBytes } from "../util/BytesUtil";
@@ -26,6 +27,7 @@ import { LocalSaveStore } from "./core/save";
 import { t } from "./i18n";
 import { GameWebGLRenderer } from "./render/GameWebGLRenderer";
 import { GameUi } from "./ui/GameUi";
+import { GraphicsLossReport, GraphicsLossScreen } from "./ui/GraphicsLossScreen";
 import { iconCache } from "./ui/ItemIcon";
 import { GAME_VERSION } from "./ui/changelog";
 
@@ -117,11 +119,20 @@ export function GameApp(): JSX.Element {
     // Read again once this tab has the save lock
     const store = useMemo(() => new GameStore(saveStore.load().save), [saveStore]);
     const [errorMessage, setErrorMessage] = useState<string>();
-    // What was going on when the graphics went (GameClient.onGraphicsLost)
-    const [graphicsLost, setGraphicsLost] = useState<"none" | "solo" | "coop">();
+    // What was going on when the graphics went (GameClient.onGraphicsLost), for the loss screen
+    const [graphicsLost, setGraphicsLost] = useState<GraphicsLossReport>();
     const [loaded, setLoaded] = useState<Loaded>();
     const [client, setClient] = useState<GameClient>();
     const overlayRef = useRef<HTMLCanvasElement>(null);
+    const visibilityChangedAt = useRef<number | undefined>(undefined);
+
+    useEffect(() => {
+        const onVisibilityChange = () => {
+            visibilityChangedAt.current = performance.now();
+        };
+        document.addEventListener("visibilitychange", onVisibilityChange);
+        return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+    }, []);
 
     useEffect(() => {
         const abortController = new AbortController();
@@ -156,6 +167,17 @@ export function GameApp(): JSX.Element {
         let disposed = false;
         let created: GameClient | undefined;
         const params = new URLSearchParams(window.location.search);
+        // ?sprites draws everyone as sprites baked from their models (sprite mode), whatever
+        // Settings says; its number is the texels a tile, and &spriteDirections= and &spriteRim=
+        // (a colour, rrggbb) set the rest of its look
+        if (params.has("sprites")) {
+            const rim = params.get("spriteRim");
+            loaded.renderer.urlSprites = {
+                texelsPerTile: Number(params.get("sprites")) || DEFAULT_SPRITES.texelsPerTile,
+                directions: Number(params.get("spriteDirections")) || DEFAULT_SPRITES.directions,
+                rimColor: rim ? parseInt(rim, 16) : undefined,
+            };
+        }
         GameClient.create(
             loaded.mapViewer,
             loaded.renderer,
@@ -224,16 +246,46 @@ export function GameApp(): JSX.Element {
     // player keeps what they found when they reload.
     useEffect(() => {
         const renderer = loaded?.renderer;
-        const canvas = renderer?.canvas;
+        if (!renderer) return;
+        const { canvas } = renderer;
         const onLost = (e: Event) => {
             e.preventDefault();
+            if (renderer.contextLost) return;
             console.warn("WebGL context lost");
-            renderer!.contextLost = true;
-            setGraphicsLost(client?.onGraphicsLost() ?? "none");
+            renderer.contextLost = true;
+            const { screen, loadingText, loadingProgress } = store.getSnapshot();
+            const changedAt = visibilityChangedAt.current;
+            setGraphicsLost({
+                version: GAME_VERSION,
+                build: __BUILD_ID__,
+                browser: navigator.userAgent,
+                screen,
+                mapId: screen === "run" ? client?.sim?.map.id : undefined,
+                loading:
+                    screen === "loading"
+                        ? { text: loadingText, progress: loadingProgress }
+                        : undefined,
+                run: client?.onGraphicsLost() ?? "none",
+                visibility: document.visibilityState,
+                visibilityChangedSecondsAgo:
+                    changedAt === undefined
+                        ? undefined
+                        : Math.floor((performance.now() - changedAt) / 1000),
+                canvasWidth: canvas.width,
+                canvasHeight: canvas.height,
+                browserRestored: false,
+            });
         };
-        canvas?.addEventListener("webglcontextlost", onLost);
-        return () => canvas?.removeEventListener("webglcontextlost", onLost);
-    }, [loaded, client]);
+        const onRestored = () => {
+            setGraphicsLost((report) => report && { ...report, browserRestored: true });
+        };
+        canvas.addEventListener("webglcontextlost", onLost);
+        canvas.addEventListener("webglcontextrestored", onRestored);
+        return () => {
+            canvas.removeEventListener("webglcontextlost", onLost);
+            canvas.removeEventListener("webglcontextrestored", onRestored);
+        };
+    }, [loaded, client, store]);
 
     const reloadAfterLoss = () => {
         try {
@@ -256,18 +308,7 @@ export function GameApp(): JSX.Element {
                     </button>
                 </div>
             ) : graphicsLost ? (
-                <div className="game-status game-status-lost content-text">
-                    <p>
-                        {t("canvas.graphics_lost")}
-                        {graphicsLost === "solo" && t("canvas.run_paused")}
-                        {graphicsLost === "none"
-                            ? t("canvas.reload_continue")
-                            : t("canvas.reload_kept")}
-                    </p>
-                    <button className="ui-button" onClick={reloadAfterLoss}>
-                        {t("save.reload")}
-                    </button>
-                </div>
+                <GraphicsLossScreen report={graphicsLost} onReload={reloadAfterLoss} />
             ) : (
                 <GameUi store={store} client={client} />
             )}

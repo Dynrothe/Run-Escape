@@ -3,6 +3,44 @@
 What's changed in Run Escape, newest first. The game shows this on its title screen too (click
 the version in the corner).
 
+## 0.40.0 - 2026-12-04
+
+### Added
+
+- Ocellus, the Fractured Archive's final boss, on the Bosses tab, open from the start: a fight
+  of your own on the Archive's Heart, a broken platform of terraces and ruins over the void, as
+  the Archivist with the Ascension crossbows and the Anchor, which holds the floor and binds him.
+  Four phases, the floor crumbling away as he climbs the way the real Archive's does, and
+  Ascension from his third. Between his second and third he flees through a portal, and you chase
+  him through the Rift, the floor falling away right behind you. Out of it, in the Vault, the
+  Guardian falls out of the sky with the Blade still in it and blows apart, and he has to drag the
+  Blade out of the wreck: his guard's down while he does, and an Anchor then binds him longer. Its
+  wreckage lies on the Heart's corners for the rest of the fight, heaps you have to go round.
+  In his last phase he floats round the disc away from you, his chains crash where you're
+  running to, and dragged down by the Anchor he strikes back with a shockwave.
+- The Archive's islands hold four artefacts, each a boon for the rest of the fight: the Lantern,
+  the Mask, the Fresnel casing and the Chainlinks. He devours an island you stay on.
+- Beating Ocellus brings the Ascension crossbows into your runs, and finds Orion, his pet, 1 in
+  10 (always on hard mode). He has Combat Achievements, and a hard mode once he's beaten.
+- Sprite mode in Settings, a try-out: everyone drawn as chunky 2D sprites made from their own
+  models.
+- Screen filters in Settings, as many at once as you like: play through an old CRT, a VHS tape, a
+  handheld's green screen, 16 colours, 1-bit, old film, noir, night vision, thermal, a comic, a
+  pencil sketch, an oil painting, ASCII art or a miniature.
+- Teammates' loadouts, by DanielTate: in co-op, click a teammate on the left of the screen to see
+  their level, weapons, passives and gear beside them, and all of it under their stats in the
+  pause menu's Party tab.
+- Copy diagnostics, by Deivid Smarzaro: the lost graphics screen gives you what to paste into a
+  report, without your save.
+
+### Fixed
+
+- Choosing an adventurer, the details below show the one you rest the pointer on, not every one
+  it passes over, so you can move down to read and scroll them. Fixed by DanielTate.
+- Monsters whose way to you is a long way round (Barrows' mounds, the Desert, Kourend) no longer
+  stand pressed against a wall: after a few seconds they come round from somewhere they can reach
+  you. Fixed by DanielTate.
+
 ## 0.39.0 - 2026-11-29
 
 ### Added

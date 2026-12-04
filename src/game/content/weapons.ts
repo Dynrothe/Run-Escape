@@ -1,5 +1,6 @@
 import { tr } from "../i18n";
 import { DamageKind } from "./damageKinds";
+import { ASCENSION_CROSSBOWS, ASCENSION_CROSSBOWS_ID, OCELLUS_ID } from "./ocellus";
 import { CombatStyle, ProjectileLook, SpecialAttackDef, WeaponDef, WeaponLevel } from "./types";
 
 // Builds a weapon's level table from its first level and what each later level
@@ -41,6 +42,7 @@ export const PROJECTILE_ITEM_LOOKS: Partial<Record<number, ProjectileLook>> = {
     ...Object.fromEntries(Object.values(BOLT_PROJECTILES).map((objId) => [objId, BOLT_LOOK])),
     ...Object.fromEntries(KNIVES.map((objId) => [objId, { yawOffset: 1024 }])),
     [ATLATL_DART]: { yawOffset: 812 },
+    [ASCENSION_CROSSBOWS.boltItem]: BOLT_LOOK,
 };
 
 // Bronze to rune, then dragon
@@ -2392,6 +2394,49 @@ export const WEAPONS: WeaponDef[] = [
             },
         ),
         unlock: { kind: "killBoss", mapId: "god_wars", enemyId: "kreearra" },
+    },
+    {
+        // The Archivist's, against Ocellus (content/ocellus.ts): the Fractured Archive's own pair,
+        // fired from the left and the right in turn. Beating him brings them into other runs
+        // (Dynny's answer, docs/design/ocellus.md 15), as Kree'arra brings the Armadyl crossbow:
+        // at the top a little under it on one target, with two enemies pierced. His fight hits
+        // for half this (MapDef.fight weaponDamage), as it was tuned.
+        id: ASCENSION_CROSSBOWS_ID,
+        name: "Ascension crossbows",
+        kind: "missile",
+        description:
+            "A pair of crossbows from the Fractured Archive, fired left and right in turn: bolts at the nearest enemy that pass through it.",
+        iconObjId: ASCENSION_CROSSBOWS.objId,
+        playerSeq: ASCENSION_CROSSBOWS.fireLeft,
+        alternateSeq: ASCENSION_CROSSBOWS.fireRight,
+        // Aimed, the bolt loosed (each hand's)
+        runPose: 7,
+        // The Armadyl crossbow's: the Archive's crossbows play none of their own
+        sound: 2707,
+        hitSound: -1,
+        rarity: "rare",
+        style: "ranged",
+        unlock: { kind: "killBoss", mapId: OCELLUS_ID, enemyId: OCELLUS_ID },
+        levels: levels(
+            {
+                damage: 32,
+                cooldown: 0.8,
+                amount: 1,
+                area: 0,
+                pierce: 1,
+                speed: 18,
+                duration: 0,
+                knockback: 0.3,
+                objId: ASCENSION_CROSSBOWS.objId,
+                // The Ascension bolts' own model, drawn as the other crossbows' bolts are: their
+                // flight graphic (4437) is the plain bolt in the same teal, too small to see
+                projectileObjId: ASCENSION_CROSSBOWS.boltItem,
+            },
+            { damage: 38, description: "+6 damage." },
+            { cooldown: 0.7, description: "Fires a little faster." },
+            { pierce: 2, description: "Bolts pass through one more enemy." },
+            { damage: 46, description: "+8 damage." },
+        ),
     },
     {
         id: "crystal_bow",

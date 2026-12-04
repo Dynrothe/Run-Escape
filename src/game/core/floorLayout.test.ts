@@ -419,3 +419,56 @@ describe("the demo floors", () => {
         });
     }
 });
+
+describe("a floor laid in pieces, held and rent (Ocellus's)", () => {
+    // Two pieces from the start, an island off a platform: a tile's drop is only refused for
+    // cutting either into more pieces
+    const ascii = ["#####..###", "#####..###", "#####..###", "#####..###"];
+    const at = (x: number, y: number) => ({ x: RECT.x0 + x + 0.5, y: RECT.y0 + y + 0.5 });
+
+    test("a floor in two pieces still lets a tile go that cuts neither, not one that does", () => {
+        const { floor, run } = makeFloor(floorOf({ ascii }));
+        expect(floor.wouldSplit([])).toBe(true);
+        // A corner of the platform: nothing's cut off
+        floor.act({ kind: "dropUnder" }, 0, () => at(0, 0));
+        expect(floor.dropWarnAt[tile(0, 0)]).toBe(0);
+        // A one-wide row across the island would cut it in two
+        const { floor: other } = makeFloor(floorOf({ ascii: ["#####..###", "#####..#.#"] }));
+        other.act({ kind: "dropUnder" }, 0, () => at(8, 1));
+        expect(other.dropWarnAt[tile(8, 1)]).toBe(-1);
+        run(T);
+    });
+
+    test("held, a tile cracks instead of falling, and what was going stays, cracked", () => {
+        const { floor, run } = makeFloor(floorOf({ ascii }));
+        // Going already as the hold comes down: kept
+        floor.act({ kind: "dropUnder" }, 0, () => at(1, 1));
+        floor.hold(at(1, 1).x, at(1, 1).y, 2, 5 * T, 1);
+        expect(floor.dropWarnAt[tile(1, 1)]).toBe(-1);
+        expect(floor.cracked[tile(1, 1)]).toBe(1);
+        // Asked to fall while it's held: cracked, not going
+        floor.act({ kind: "dropUnder" }, 2, () => at(2, 2));
+        expect(floor.dropWarnAt[tile(2, 2)]).toBe(-1);
+        expect(floor.cracked[tile(2, 2)]).toBe(1);
+        // Out of its reach, or once it's gone, tiles fall as ever, a cracked one sooner
+        floor.act({ kind: "dropUnder" }, 2, () => at(4, 3));
+        expect(floor.dropWarnAt[tile(4, 3)]).toBe(2);
+        run(5 * T + 1);
+        floor.act({ kind: "dropUnder" }, 5 * T + 2, () => at(2, 2));
+        const warn = floor.dropAt[tile(2, 2)] - floor.dropWarnAt[tile(2, 2)];
+        expect(warn).toBe(Math.round(floor.def.drop.warn * 0.5 * T));
+    });
+
+    test("rent once a tile cracks; rent again it falls, and it's whole once it's back", () => {
+        const { floor, run } = makeFloor(
+            floorOf({ ascii, rebuild: { after: 2, warn: 0.5, rise: 0.5 } }),
+        );
+        const { x, y } = at(2, 1);
+        expect(floor.rend(Math.floor(x), Math.floor(y), 0)).toBe(false);
+        expect(floor.cracked[tile(2, 1)]).toBe(1);
+        expect(floor.rend(Math.floor(x), Math.floor(y), 1)).toBe(true);
+        run(floor.dropAt[tile(2, 1)] + 3.5 * T);
+        expect(floor.dropAt[tile(2, 1)]).toBe(-1);
+        expect(floor.cracked[tile(2, 1)]).toBe(0);
+    });
+});

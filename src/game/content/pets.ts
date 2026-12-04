@@ -52,6 +52,8 @@ export const PETS: PetDef[] = [
     { id: "lil_sot", npcId: 10873, idleSeq: 8137, walkSeq: 9032 },
     { id: "lil_xarp", npcId: 10874, idleSeq: 9033, walkSeq: 9033 },
     { id: "dark_squirrel", npcId: 9637, idleSeq: 7309, walkSeq: 7310 },
+    // Ocellus's: Orion, the Blade in his root arm (the follower 16631; 16632 is his robed look)
+    { id: "orion", npcId: 16631, idleSeq: 14882, walkSeq: 14883 },
     { id: "tumekens_guardian", npcId: 11812, idleSeq: 9655, walkSeq: 9651 },
     // Awakened Vardorvis's: his own model, small, and he leaps in with an axe
     {

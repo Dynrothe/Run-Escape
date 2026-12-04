@@ -168,8 +168,9 @@ export function findFreeSpot(
     allowed?: (tileX: number, tileY: number) => boolean,
     maxDistance = 32,
 ): Vec2 {
+    // (the tile's own test first: it's the cheaper)
     const isFree = (px: number, py: number) =>
-        isCircleFree(grid, px, py, radius) && (!allowed || allowed(Math.floor(px), Math.floor(py)));
+        (!allowed || allowed(Math.floor(px), Math.floor(py))) && isCircleFree(grid, px, py, radius);
     if (isFree(x, y)) {
         return { x, y };
     }

@@ -1,4 +1,5 @@
 import { MapRecipe } from "../recipe";
+import { ARCHIVE_HEART_RECIPE } from "./archiveHeart";
 import { BATTLE_FOR_VARROCK_RECIPE } from "./battleForVarrock";
 import { DUKES_ROOM_RECIPE } from "./dukesRoom";
 import { GHORROCK_RECIPE } from "./ghorrock";
@@ -25,4 +26,5 @@ export const SCAPERUNE_MAPS: MapRecipe[] = [
     TOMBS_OF_AMASCUT,
     BENEATH_CURSED_SANDS_RECIPE,
     BATTLE_FOR_VARROCK_RECIPE,
+    ARCHIVE_HEART_RECIPE,
 ];

@@ -63,6 +63,8 @@ export type LocBakeRequest = {
     locId: number;
     animated?: boolean;
     seqs?: number[];
+    // Faces wholly lower than this (model units, down from its origin) left out
+    cutBelow?: number;
 };
 
 // A model made into a floor's tile (the game's FloorSkinDef): a spot animation's model (with its
@@ -113,6 +115,10 @@ export type BakedAnim = {
     // A frame of seqId over the run (PlayerBakeRequest.runPoses), not seqId
     // itself
     runPose?: boolean;
+    // Per frame, in model units: how far out from its origin it gets over the ground, and its
+    // lowest and highest points (up is positive). Sprite mode cuts a frame's cell to it
+    // (ActorSprites); without it a cell's as big as the model's reach.
+    bounds?: Float32Array;
 };
 
 export type BakedSet = {

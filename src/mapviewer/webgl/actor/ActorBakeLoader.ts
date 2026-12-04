@@ -131,7 +131,44 @@ function topOnly(model: Model): Model {
     return copy;
 }
 
+// A model with its faces below a height hidden (LocBakeRequest.cutBelow), as the cache hides one, on
+// a copy: those whose every corner is lower than below (model units, down), in its unposed model,
+// so every frame of it hides the same faces
+function cutFaces(rest: Model, below: number): Uint8Array {
+    const hide = new Uint8Array(rest.faceCount);
+    const vy = rest.verticesY;
+    for (let f = 0; f < rest.faceCount; f++) {
+        if (
+            vy[rest.indices1[f]] > below &&
+            vy[rest.indices2[f]] > below &&
+            vy[rest.indices3[f]] > below
+        ) {
+            hide[f] = 1;
+        }
+    }
+    return hide;
+}
+
+function hideFaces(model: Model, hide: Uint8Array): Model {
+    const colors = model.faceColors3.slice();
+    for (let f = 0; f < Math.min(colors.length, hide.length); f++) {
+        if (hide[f]) {
+            colors[f] = -2;
+        }
+    }
+    const copy: Model = Object.assign(Object.create(Object.getPrototypeOf(model)), model);
+    copy.faceColors3 = colors;
+    CUT_MODELS.add(copy);
+    return copy;
+}
+
+// Models with faces left out (hideFaces): their reach, for culling, is their faces' still drawn
+const CUT_MODELS = new WeakSet<Model>();
+
 function getModelReach(model: Model): number {
+    if (CUT_MODELS.has(model)) {
+        return getDrawnReach(model);
+    }
     let reach = 0;
     for (let i = 0; i < model.verticesCount; i++) {
         const x = model.verticesX[i];
@@ -140,6 +177,49 @@ function getModelReach(model: Model): number {
         const squared = x * x + y * y + z * z;
         if (squared > reach) {
             reach = squared;
+        }
+    }
+    return Math.sqrt(reach);
+}
+
+// A frame's bounds (BakedAnim.bounds), written at its three places in `out`
+function setFrameBounds(model: Model, out: Float32Array, frame: number): void {
+    let radius = 0;
+    let lowest = 0;
+    let highest = 0;
+    for (let i = 0; i < model.verticesCount; i++) {
+        const x = model.verticesX[i];
+        const z = model.verticesZ[i];
+        const squared = x * x + z * z;
+        if (squared > radius) {
+            radius = squared;
+        }
+        const up = -model.verticesY[i];
+        if (i === 0 || up < lowest) {
+            lowest = up;
+        }
+        if (i === 0 || up > highest) {
+            highest = up;
+        }
+    }
+    out[frame * 3] = Math.sqrt(radius);
+    out[frame * 3 + 1] = lowest;
+    out[frame * 3 + 2] = highest;
+}
+
+// How far from its origin a model's drawn faces reach
+function getDrawnReach(model: Model): number {
+    let reach = 0;
+    const colors = model.faceColors3;
+    for (let f = 0; f < model.faceCount; f++) {
+        if (colors[f] === -2) {
+            continue;
+        }
+        for (const i of [model.indices1[f], model.indices2[f], model.indices3[f]]) {
+            const x = model.verticesX[i];
+            const y = model.verticesY[i];
+            const z = model.verticesZ[i];
+            reach = Math.max(reach, x * x + y * y + z * z);
         }
     }
     return Math.sqrt(reach);
@@ -170,6 +250,7 @@ function bakeAnim(
     const frameSegments = new Uint16Array(frameCount);
     const frameLengths = new Uint16Array(frameCount);
     const positionStarts = new Int32Array(frameCount).fill(-1);
+    const bounds = new Float32Array(frameCount * 3);
     let firstFrame: Model | undefined;
     let reach = 0;
 
@@ -181,6 +262,7 @@ function bakeAnim(
                 firstFrame = model;
             }
             reach = Math.max(reach, getModelReach(model));
+            setFrameBounds(model, bounds, i);
             const added = frames.add(model, frameCount - i);
             ranges.set(added.ranges, i * 4);
             frameSegments[i] = added.segment;
@@ -203,6 +285,7 @@ function bakeAnim(
             frameLengths,
             positionStarts,
             looping: seqType ? seqType.looping || seqType.frameStep !== -1 : true,
+            bounds,
         },
         firstFrame,
         reach,
@@ -244,9 +327,11 @@ export function bakeRunPose(
     const frameSegments = new Uint16Array(count);
     const frameLengths = new Uint16Array(count);
     const positionStarts = new Int32Array(count);
+    const bounds = new Float32Array(count * 3);
     let reach = 0;
     models.forEach((model, i) => {
         reach = Math.max(reach, getModelReach(model));
+        setFrameBounds(model, bounds, i);
         const added = frames.add(model, count - i);
         ranges.set(added.ranges, i * 4);
         frameSegments[i] = added.segment;
@@ -262,6 +347,7 @@ export function bakeRunPose(
             positionStarts,
             looping: true,
             runPose: true,
+            bounds,
         },
         reach,
     };
@@ -539,6 +625,19 @@ export class ActorBakeLoader implements RenderDataLoader<ActorBakeInput, ActorBa
                         return model;
                     };
                     const seqIds = request.seqs ?? (request.animated ? [locType.seqId] : []);
+                    // Its faces deep below the floor left out (a floor piece's rock underneath)
+                    const cutBelow = request.cutBelow;
+                    if (cutBelow !== undefined) {
+                        const rest = getModel(-1, 0);
+                        const hide = rest instanceof Model ? cutFaces(rest, cutBelow) : undefined;
+                        const whole = getModel;
+                        const cut: ModelSource = (seqId, frame) => {
+                            const model = whole(seqId, frame);
+                            return hide && model instanceof Model ? hideFaces(model, hide) : model;
+                        };
+                        sets.push(bakeSet(state, frames, request.key, cut, seqIds));
+                        break;
+                    }
                     sets.push(bakeSet(state, frames, request.key, getModel, seqIds));
                     break;
                 }
@@ -579,6 +678,9 @@ export class ActorBakeLoader implements RenderDataLoader<ActorBakeInput, ActorBa
                     anim.frameLengths.buffer,
                     anim.positionStarts.buffer,
                 );
+                if (anim.bounds) {
+                    transferables.push(anim.bounds.buffer);
+                }
             }
         }
 

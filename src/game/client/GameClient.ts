@@ -178,6 +178,7 @@ import {
     getGroundReach,
 } from "../render/CameraRig";
 import { CameraReach, GameFrameHandler, GameWebGLRenderer } from "../render/GameWebGLRenderer";
+import { ScreenFilter } from "../render/ScreenFilters";
 import { getRecipe, installRecipe } from "../scaperune/squares";
 import { BLESSING_COLOR, getBlessingViews } from "./BlessingViews";
 import { OVERHEAD_GAP, OVERHEAD_SCALE } from "./BossFightView";
@@ -221,6 +222,8 @@ import { padHints } from "./GamePad";
 import { ChestCue, GameSounds, getGameSoundIds } from "./GameSounds";
 import {
     AbilityView,
+    ArtefactView,
+    BuffView,
     ChoiceView,
     CombatTrackView,
     CombatView,
@@ -338,6 +341,9 @@ const MUSIC_FILES = import.meta.glob("../../media/music/*.ogg", {
     import: "default",
 }) as Record<string, string>;
 
+// Seconds a boss's phase's track takes to come in over the last (BossPhasesDef music)
+const PHASE_MUSIC_FADE = 3;
+
 function musicFor(track: string): string | undefined {
     const file = track.toLowerCase().replace(/[^a-z0-9]+/g, "_");
     return MUSIC_FILES[`../../media/music/${file}.ogg`];
@@ -386,6 +392,8 @@ const CAMERA_GROUND_EASE = 110;
 const BOSS_LEAN = 0.4;
 const BOSS_LEAN_MAX = 2.5;
 const BOSS_LEAN_EASE = 350;
+// Seconds an arrival's cut-scene eases the camera back to the player at its end (BossArrivalDef pan)
+const ARRIVAL_PAN_BACK = 0.8;
 // In a raid's boss room the camera stays on the player, as in the halls, leaning north only as
 // far as keeps the boss and its overhead prayer below the boss bar (a big boss on a phone's short
 // screen most of all), and only when that's no more than this many tiles: a boss further off
@@ -889,6 +897,8 @@ export class GameClient implements GameFrameHandler {
 
     readonly input: GameInput;
     readonly overlay: Overlay;
+    // Dev server only: the dev menu's tools (F9), loaded the first time it's asked for
+    private devMode?: import("../dev/DevMode").DevMode;
     readonly view: GameView;
     readonly minimap: Minimap;
     readonly sounds: GameSounds;
@@ -945,6 +955,9 @@ export class GameClient implements GameFrameHandler {
     private cameraGround: number | undefined;
     // How far the camera's leaning towards a boss that asks for it (BOSS_LEAN)
     private cameraLean = { x: 0, y: 0 };
+    // The place of a map of several the camera was last on (Sim.placeIndex): moved, it cuts there,
+    // rather than easing its height and lean across the void
+    private cameraPlace = 0;
     // Where a raid boss's head was on the screen (getRaidRoomLean), and the boss bar's bottom
     private readonly leanPoint: ScreenPoint = { x: 0, y: 0, visible: false };
     private bossBarBottom?: { y: number; at: number };
@@ -1550,12 +1563,57 @@ export class GameClient implements GameFrameHandler {
         );
     }
 
-    // Dev only: god mode, nothing hurting the player (Sim.devGod), for watching a fight
+    // Dev only: god mode, nothing hurting the player (Sim.devGod), for watching a fight. The F9
+    // menu has it too; this is for a phone on the tunnel, which has no F9.
     toggleDevGod(): void {
         const sim = this.sim;
         if (this.devTools && !this.coopRun && sim) {
             sim.devGod = !sim.devGod;
             this.updateHud(true);
+        }
+    }
+
+    // Dev only: a phased boss on to its next phase (Sim.devNextPhase), to test one on its own
+    devNextPhase(): void {
+        if (this.devTools && !this.coopRun) {
+            this.sim?.devNextPhase();
+            this.updateHud(true);
+        }
+    }
+
+    // Dev only: the fight on to the next of its map's places (ArenaFeatures.places, Sim.moveToPlace),
+    // round to the first after the last
+    devNextPlace(): void {
+        const sim = this.sim;
+        const places = sim?.map.features?.places;
+        if (this.devTools && !this.coopRun && sim && places) {
+            sim.moveToPlace(places[(sim.placeIndex + 1) % places.length].id);
+            this.updateHud(true);
+        }
+    }
+
+    // Dev only: a prop that acts into one of its poses (MapPropDef poses), to watch it
+    devPropPose(id: string, pose: string): void {
+        if (this.devTools && !this.coopRun) {
+            this.sim?.setPropPose(id, pose);
+        }
+    }
+
+    // Dev only: a boss's hazard actor begins one of its attacks now (Sim.hazardActorAttack), to
+    // watch it
+    devHazardAttack(name: string): void {
+        if (this.devTools && !this.coopRun) {
+            this.sim?.hazardActorAttack(name);
+        }
+    }
+
+    // Dev only: one of the floor's big pieces falls (FloorPieceDef.fall), to watch it break
+    devDropPiece(index: number): void {
+        const piece = this.sim?.floor?.def.pieces?.[index];
+        if (this.devTools && !this.coopRun && piece?.fall) {
+            for (const action of piece.fall) {
+                this.sim!.floorAct(action);
+            }
         }
     }
 
@@ -2257,6 +2315,24 @@ export class GameClient implements GameFrameHandler {
         return sim ? sim.as(sim.focus, () => getCombatView(sim)) : undefined;
     }
 
+    // Co-op: a teammate's loadout, as the pause menu's Party tab shows it (their weapons, passives,
+    // gear and items, and what's on them): the sim worked as them for a moment (Sim.as), which
+    // only reads, so every player's sim stays the same. details: what makes each number, for the
+    // Party tab; the HUD's quick look (TeammatePeek) shows only the slots.
+    getPartyLoadout(
+        heroIndex: number,
+        details = true,
+    ): { hud: HudView; effects: BuffView[] } | undefined {
+        const sim = this.sim;
+        if (!sim || !sim.heroes[heroIndex]) {
+            return undefined;
+        }
+        return sim.as(heroIndex, () => ({
+            hud: this.buildHudView(sim, details),
+            effects: details ? getBuffViews(sim) : [],
+        }));
+    }
+
     // The pause menu's Party stats in co-op: every player's totals so far, as the results show them
     getPartyStats(): PlayerResultView[] | undefined {
         const sim = this.sim;
@@ -2370,6 +2446,17 @@ export class GameClient implements GameFrameHandler {
     // Takes hold from the next frame (update)
     setFrameRate(frameRate: FrameRate): void {
         this.setDisplay({ frameRate });
+    }
+
+    // Takes hold from the next frame (update), or once the filters' programs are made. Drawn in
+    // their set order (ScreenFilters.ts), whatever order they're in here.
+    setScreenFilters(screenFilters: ScreenFilter[]): void {
+        this.setDisplay({ screenFilters });
+    }
+
+    // Takes hold from the next frame (update); the URL's ?sprites goes over it
+    toggleSpriteMode(): void {
+        this.setDisplay({ spriteMode: !this.display.spriteMode });
     }
 
     // The phone HUD's zoom slider: 0 is as far out as the wheel goes, 100 as close in
@@ -2913,6 +3000,7 @@ export class GameClient implements GameFrameHandler {
         this.grid.exactGround = map.scaperune === true;
         this.cameraGround = undefined;
         this.cameraLean = { x: 0, y: 0 };
+        this.cameraPlace = 0;
         this.renderer.setBrightness(map.brightness ?? 1);
         this.shownBrightness = map.brightness ?? 1;
         this.renderer.setWash(undefined);
@@ -3838,7 +3926,14 @@ export class GameClient implements GameFrameHandler {
                 ...(sim.heroes.length > 1 && {
                     party: sim.heroes.filter((h) => h.index !== sim.focus).map((h) => h.name),
                 }),
-                endedEarly,
+                // Lost to something other than hitpoints (Sim.endCause: Ocellus's Ascension)
+                endedEarly:
+                    endedEarly ??
+                    (sim.endCause === "ascension"
+                        ? t("ui.result.ascension")
+                        : sim.endCause === "rift"
+                          ? t("ui.result.rift")
+                          : undefined),
                 // As retry() goes by
                 ...(this.coopRun && { coop: true }),
             },
@@ -3967,6 +4062,29 @@ export class GameClient implements GameFrameHandler {
             this.store.set({ debug: !this.store.getSnapshot().debug });
             return;
         }
+        // Dev server only: the dev menu (dev/DevMode.ts), where all the dev tools are, so they
+        // take no more keys. Inside the DEV check, so a build drops the import and the module.
+        if (import.meta.env.DEV && code === "F9") {
+            import("../dev/DevMode").then(({ DevMode }) => {
+                this.devMode ??= new DevMode({
+                    sim: () => this.sim,
+                    coop: () => this.coopRun !== undefined,
+                    choose: (index) => this.choose(index),
+                    resolveChest: (action) => this.resolveChest(action),
+                    chooseEvent: (index) => this.chooseEvent(index),
+                    leaveEvent: () => this.leaveEvent(),
+                    save: () => this.save,
+                    setSave: (save) => {
+                        this.useSave(save);
+                        this.persist();
+                    },
+                    gameVersion: () => this.saveStore.gameVersion,
+                });
+                this.devMode.menu.toggle();
+                (window as any).devMode = this.devMode;
+            });
+            return;
+        }
         if (code === "KeyM") {
             this.toggleMute(true);
             return;
@@ -4055,6 +4173,8 @@ export class GameClient implements GameFrameHandler {
             isCoarsePointer,
             this.isStoppedBehindMenu(),
         );
+        this.renderer.setScreenFilters(this.display.screenFilters);
+        this.renderer.setSpriteMode(this.display.spriteMode);
         this.fps = this.fps * 0.95 + (deltaTimeMs > 0 ? 1000 / deltaTimeMs : 0) * 0.05;
         this.input.pollPads(performance.now(), this.isPlaying() ? "run" : "menu");
         const wheel = this.input.takeWheel();
@@ -4088,19 +4208,24 @@ export class GameClient implements GameFrameHandler {
             (sim.state === "playing" || sim.runOver)
         ) {
             const wasOver = sim.runOver;
+            // Dev server only: the dev menu's speed, 1 in a build
+            const speed = import.meta.env.DEV ? (this.devMode?.speed ?? 1) : 1;
             this.accumulator = Math.min(
-                this.accumulator + deltaTimeMs,
-                TICK_MS * MAX_TICKS_PER_FRAME,
+                this.accumulator + deltaTimeMs * speed,
+                TICK_MS * MAX_TICKS_PER_FRAME * speed,
             );
             let steps = 0;
             while (
                 this.accumulator >= TICK_MS &&
-                steps < SOLO_TICKS_PER_FRAME &&
+                steps < SOLO_TICKS_PER_FRAME * speed &&
                 (sim.state === "playing" || sim.runOver)
             ) {
                 steps++;
                 this.accumulator -= TICK_MS;
-                const move = this.input.getMoveVector(this.move);
+                // Dev server only: the dev menu's Auto play moves the hero instead
+                const move =
+                    (import.meta.env.DEV ? this.devMode?.playMove(sim) : undefined) ??
+                    this.input.getMoveVector(this.move);
                 // Stood still while the cinematic plays
                 const held = this.cinematic !== undefined;
                 sim.step(held ? 0 : move.x, held ? 0 : move.y);
@@ -4158,6 +4283,12 @@ export class GameClient implements GameFrameHandler {
             alpha,
             this.view.localPlayerPose,
         );
+        // The fight moved to another of its map's places (ArenaFeatures.places): cut, don't ease
+        const cut = sim.placeIndex !== this.cameraPlace;
+        if (cut) {
+            this.cameraPlace = sim.placeIndex;
+            this.cameraGround = undefined;
+        }
         // Aim at the player's chest, not their feet
         let ground = this.grid.getHeight(px, py) / 128;
         if (sim.map.scaperune) {
@@ -4166,7 +4297,7 @@ export class GameClient implements GameFrameHandler {
             this.cameraGround = ground;
         }
         const lean = this.getRaidRoomLean(sim, now) ?? this.getBossLean(sim, px, py);
-        const ease = 1 - Math.exp(-deltaTimeMs / BOSS_LEAN_EASE);
+        const ease = cut ? 1 : 1 - Math.exp(-deltaTimeMs / BOSS_LEAN_EASE);
         this.cameraLean.x += (lean.x - this.cameraLean.x) * ease;
         this.cameraLean.y += (lean.y - this.cameraLean.y) * ease;
         const pan = this.getIntroPan(sim, px, py, alpha);
@@ -4294,6 +4425,7 @@ export class GameClient implements GameFrameHandler {
             inReach: sim.abilityTarget() !== undefined,
             opened: boss !== undefined && !boss.dead && sim.isExposed(boss),
             guide: ability.guide === true,
+            guideText: ability.guideText,
             withItems: !sim.map.fight,
             hint:
                 ability.guide === true &&
@@ -4301,7 +4433,31 @@ export class GameClient implements GameFrameHandler {
                 seconds !== undefined &&
                 seconds >= ABILITY_HINT_FROM &&
                 seconds < ABILITY_HINT_UNTIL,
+            artefacts: sim.artefacts?.length ? this.getArtefactViews(sim) : undefined,
         };
+    }
+
+    // The map's artefacts as the shown hero sees them (ArenaFeatures.artefacts)
+    private getArtefactViews(sim: Sim): ArtefactView[] {
+        const hero = sim.heroes[this.viewHero] ?? sim.heroes[sim.focus];
+        return sim.artefacts.map(({ def, state, hero: by }) => {
+            const held = hero.artefacts?.find((a) => a.id === def.id);
+            return {
+                id: def.id,
+                name: def.name,
+                description: def.description,
+                iconObjId: def.iconObjId,
+                state:
+                    state === "standing"
+                        ? "standing"
+                        : state === "lost" || by !== hero.index
+                          ? "lost"
+                          : held?.spent || held?.shots === 0
+                            ? "spent"
+                            : "held",
+                shots: held?.shots,
+            };
+        });
     }
 
     // Seconds since the boss on the bar was up, or undefined with none living. Another
@@ -4715,6 +4871,18 @@ export class GameClient implements GameFrameHandler {
     // A boss's intro that pans (BossIntroDef.pan): from the player to where it rises, held
     // there, then eased back to the player
     private getIntroPan(sim: Sim, px: number, py: number, alpha: number): { x: number; y: number } {
+        // An arrival (BossArrivalDef): leaning to the place's middle from the cut, less through
+        // its pull (its boss there in view), and eased back to the player as each ends
+        const arrival = sim.arrival;
+        if (arrival && arrival.stage !== "threshold") {
+            const { scene, pull } = arrival.def.pan;
+            const end = arrival.stage === "scene" ? arrival.pullTick : arrival.pullEnd;
+            const seconds = (end - sim.tick - alpha) / TICKS_PER_SECOND;
+            const t = Math.min(1, Math.max(0, seconds / ARRIVAL_PAN_BACK));
+            const eased = t * t * (3 - 2 * t);
+            const share = arrival.stage === "scene" ? pull + (scene - pull) * eased : pull * eased;
+            return { x: (arrival.x - px) * share, y: (arrival.y - py) * share };
+        }
         const intro = sim.intro;
         const pan = intro?.def.boss?.intro?.pan;
         const rise = sim.riseSpot;
@@ -5085,9 +5253,22 @@ export class GameClient implements GameFrameHandler {
                         this.store.toast(event.message, 6000);
                     }
                     break;
+                case "bossStage": {
+                    // A phase's own track, crossfaded to (BossPhasesDef music: Ocellus's
+                    // Ascension)
+                    const track = getEnemy(event.enemyId).boss?.phases?.phases[event.phase - 1]
+                        ?.music;
+                    const music = track && musicFor(track);
+                    if (music) {
+                        this.audio.playMusic(music, PHASE_MUSIC_FADE);
+                    }
+                    if (event.message) {
+                        this.store.toast(tl(event.message), 6000);
+                    }
+                    break;
+                }
                 case "bossRose":
                 case "bossEnraged":
-                case "bossStage":
                     // Bosses that turn up together say so once (Pest Control's
                     // portals, on the first)
                     if (event.message) {
@@ -5172,6 +5353,24 @@ export class GameClient implements GameFrameHandler {
                 case "powerUp":
                     this.store.toast(tl(event.message));
                     break;
+                case "artefact": {
+                    const def = sim.artefacts.find((a) => a.def.id === event.artefactId)?.def;
+                    if (def) {
+                        const name = tl(def.name);
+                        this.store.toast(
+                            event.spared
+                                ? t("toast.artefact_spared", { name })
+                                : event.taken
+                                  ? t("toast.artefact_taken", {
+                                        name,
+                                        description: tl(def.description),
+                                    })
+                                  : t("toast.artefact_lost", { name }),
+                            event.taken && !event.spared ? 6000 : undefined,
+                        );
+                    }
+                    break;
+                }
                 case "notice":
                     if (event.instruction) {
                         this.queueInstruction(tl(event.message));
@@ -5452,6 +5651,120 @@ export class GameClient implements GameFrameHandler {
         return nearest;
     }
 
+    // The pause menu's Loadout (and the HUD's slots): the hero the sim's working as. details: what
+    // makes each number and the examine texts, built only while the menu's open, not every
+    // HUD_INTERVAL_MS under a run.
+    private buildHudView(sim: Sim, details: boolean): HudView {
+        // statSources: what gives each stat
+        const statSources = details ? sim.getStatSources() : undefined;
+        const ownedPassives = details ? new Set(sim.passives.map((p) => p.id)) : undefined;
+        return {
+            mapId: sim.map.id,
+            round: sim.endless ? sim.round : undefined,
+            revives: getRevivesView(sim),
+            level: sim.level,
+            maxWeapons: sim.maxWeapons,
+            maxPassives: sim.maxPassives,
+            weapons: sim.weapons.map((w) => {
+                const last = w.def.levels.length;
+                const level = w.def.levels[Math.min(w.level, last) - 1];
+                return {
+                    id: w.def.id,
+                    name: upgradedName(tl(level.name ?? w.def.name), w.level - last),
+                    level: w.level,
+                    maxLevel: w.def.levels.length,
+                    iconObjId: level.objId ?? w.def.iconObjId,
+                    detail: w.bonus > 0 ? weaponBonusText(w.bonus) : undefined,
+                    stats: weaponStats(w.def, level).map(weaponStatText),
+                    ...(w.def.evolved && { evolved: true }),
+                    ...(statSources &&
+                        ownedPassives && {
+                            kinds: getWeaponDamageKinds(w.def),
+                            examine: weaponExamine(w.def),
+                            form: getWeaponForm(
+                                w,
+                                ownedPassives,
+                                sim.unlockedItems,
+                                sim.endless,
+                                sim.cardCaps,
+                            ),
+                            orbit: getOrbitObjIds(w.def, level.amount + sim.stats.amount),
+                            statLines: [
+                                ...getWeaponStatLines(
+                                    w.def,
+                                    w.level,
+                                    w.bonus,
+                                    sim.upgradeQualities.weapons[w.def.id] ?? [],
+                                    sim.weaponDamageFactors(w),
+                                    statSources,
+                                ),
+                                ...[getLifestealStat(w.def)].filter((stat) => stat !== undefined),
+                            ],
+                            detailBreakdown:
+                                w.bonus > 0
+                                    ? {
+                                          title: t("ui.levelup.damage_bonus"),
+                                          about: bonusAbout(),
+                                          lines: [
+                                              getBonusLine(
+                                                  w.def,
+                                                  w.level,
+                                                  w.bonus,
+                                                  sim.upgradeQualities.weapons[w.def.id] ?? [],
+                                              ),
+                                          ],
+                                      }
+                                    : undefined,
+                        }),
+                    evolution: getEvolutionView(sim, w),
+                    rarityColor: RARITIES[w.def.rarity].color,
+                };
+            }),
+            passives: sim.passives.map((p) => {
+                const def = getPassive(p.id);
+                return {
+                    id: p.id,
+                    name: upgradedName(tl(def.name), p.level - def.maxLevel),
+                    level: p.level,
+                    maxLevel: def.maxLevel,
+                    iconObjId: def.iconObjId,
+                    iconSpriteId: def.iconSpriteId,
+                    detail: passiveValueText(def, p.value),
+                    ...(details && {
+                        examine: passiveExamine(def),
+                        form: getLevellingForm(p.level, def.maxLevel, sim.endless),
+                        detailBreakdown: getPassiveBreakdown(
+                            def,
+                            p.value,
+                            sim.upgradeQualities.passives[p.id] ?? [],
+                            p.level,
+                        ),
+                    }),
+                    rarityColor: RARITIES[def.rarity].color,
+                };
+            }),
+            blessings: sim.map.blessings && getBlessingViews(sim.map.blessings, sim.blessings),
+            stats: formatStats(sim.stats),
+            statRows: statSources ? getStatRows(sim.stats, sim.player.maxHp, statSources) : [],
+            gear: getGearViews(sim, details),
+            inventory: getInventoryViews(sim),
+            rerolls: sim.rerollsLeft,
+            banishes: sim.banishesLeft,
+            skip: sim.canSkip
+                ? { cost: sim.skipCost, affordable: sim.coins >= sim.skipCost }
+                : undefined,
+            // Reloaded: keeping this offer, and taking a kept one
+            keep: sim.hasRelic("reloaded", sim.heroes[sim.focus])
+                ? {
+                      left: sim.heroes[sim.focus].relics.keepsLeft,
+                      kept: sim.heroes[sim.focus].relics.kept.length,
+                      canKeep: sim.canKeepOffer,
+                      canTake: sim.canTakeKept,
+                  }
+                : undefined,
+        };
+    }
+
     // details: the pause menu's tooltips too (it's open, or opening)
     private updateHud(
         force: boolean,
@@ -5490,8 +5803,13 @@ export class GameClient implements GameFrameHandler {
                     phase: phase.index + 1,
                     phases: phases?.phases.length ?? 1,
                     stage: phase.stage,
+                    // Through a chase between its phases, held: the chase's own (BossChaseDef)
                     status:
-                        phase.stage === "finale" ? undefined : phases?.phases[phase.index]?.status,
+                        sim.chase?.bossUid === shownBoss.uid
+                            ? sim.chase.def.status
+                            : phase.stage === "finale"
+                              ? undefined
+                              : phases?.phases[phase.index]?.status,
                     // Out of reach in this world (EnemyDef.hurtIn: the Awakened Whisperer, in the
                     // realm), or of the fight's weapon
                     otherWorld:
@@ -5507,6 +5825,7 @@ export class GameClient implements GameFrameHandler {
                     totems: phase.totems.map((totem) =>
                         phase.stage === "shield" ? 0 : 1 - Math.max(0, totem.hp) / totem.maxHp,
                     ),
+                    charge: sim.chargeOf(shownBoss),
                     curseAttacks: sim.curse?.attacksLeft,
                     parasiteSeconds: parasite
                         ? Math.max(0, (parasite.burstTick - sim.tick) / TICKS_PER_SECOND)
@@ -5642,115 +5961,7 @@ export class GameClient implements GameFrameHandler {
         if (force || sharedNumbers !== shownNumbers) {
             this.store.setNumbers(sharedNumbers);
         }
-        // The pause menu's Loadout: what makes each number and the examine texts, built only while
-        // it's open, not every HUD_INTERVAL_MS under a run. statSources: what gives each stat.
-        const statSources = details ? sim.getStatSources() : undefined;
-        const ownedPassives = details ? new Set(sim.passives.map((p) => p.id)) : undefined;
-        const hud: HudView = {
-            mapId: sim.map.id,
-            round: sim.endless ? sim.round : undefined,
-            revives: getRevivesView(sim),
-            level: sim.level,
-            maxWeapons: sim.maxWeapons,
-            maxPassives: sim.maxPassives,
-            weapons: sim.weapons.map((w) => {
-                const last = w.def.levels.length;
-                const level = w.def.levels[Math.min(w.level, last) - 1];
-                return {
-                    id: w.def.id,
-                    name: upgradedName(tl(level.name ?? w.def.name), w.level - last),
-                    level: w.level,
-                    maxLevel: w.def.levels.length,
-                    iconObjId: level.objId ?? w.def.iconObjId,
-                    detail: w.bonus > 0 ? weaponBonusText(w.bonus) : undefined,
-                    stats: weaponStats(w.def, level).map(weaponStatText),
-                    ...(w.def.evolved && { evolved: true }),
-                    ...(statSources &&
-                        ownedPassives && {
-                            kinds: getWeaponDamageKinds(w.def),
-                            examine: weaponExamine(w.def),
-                            form: getWeaponForm(
-                                w,
-                                ownedPassives,
-                                sim.unlockedItems,
-                                sim.endless,
-                                sim.cardCaps,
-                            ),
-                            orbit: getOrbitObjIds(w.def, level.amount + sim.stats.amount),
-                            statLines: [
-                                ...getWeaponStatLines(
-                                    w.def,
-                                    w.level,
-                                    w.bonus,
-                                    sim.upgradeQualities.weapons[w.def.id] ?? [],
-                                    sim.weaponDamageFactors(w),
-                                    statSources,
-                                ),
-                                ...[getLifestealStat(w.def)].filter((stat) => stat !== undefined),
-                            ],
-                            detailBreakdown:
-                                w.bonus > 0
-                                    ? {
-                                          title: t("ui.levelup.damage_bonus"),
-                                          about: bonusAbout(),
-                                          lines: [
-                                              getBonusLine(
-                                                  w.def,
-                                                  w.level,
-                                                  w.bonus,
-                                                  sim.upgradeQualities.weapons[w.def.id] ?? [],
-                                              ),
-                                          ],
-                                      }
-                                    : undefined,
-                        }),
-                    evolution: getEvolutionView(sim, w),
-                    rarityColor: RARITIES[w.def.rarity].color,
-                };
-            }),
-            passives: sim.passives.map((p) => {
-                const def = getPassive(p.id);
-                return {
-                    id: p.id,
-                    name: upgradedName(tl(def.name), p.level - def.maxLevel),
-                    level: p.level,
-                    maxLevel: def.maxLevel,
-                    iconObjId: def.iconObjId,
-                    iconSpriteId: def.iconSpriteId,
-                    detail: passiveValueText(def, p.value),
-                    ...(details && {
-                        examine: passiveExamine(def),
-                        form: getLevellingForm(p.level, def.maxLevel, sim.endless),
-                        detailBreakdown: getPassiveBreakdown(
-                            def,
-                            p.value,
-                            sim.upgradeQualities.passives[p.id] ?? [],
-                            p.level,
-                        ),
-                    }),
-                    rarityColor: RARITIES[def.rarity].color,
-                };
-            }),
-            blessings: sim.map.blessings && getBlessingViews(sim.map.blessings, sim.blessings),
-            stats: formatStats(sim.stats),
-            statRows: statSources ? getStatRows(sim.stats, sim.player.maxHp, statSources) : [],
-            gear: getGearViews(sim, details),
-            inventory: getInventoryViews(sim),
-            rerolls: sim.rerollsLeft,
-            banishes: sim.banishesLeft,
-            skip: sim.canSkip
-                ? { cost: sim.skipCost, affordable: sim.coins >= sim.skipCost }
-                : undefined,
-            // Reloaded: keeping this offer, and taking a kept one
-            keep: sim.hasRelic("reloaded", sim.heroes[sim.focus])
-                ? {
-                      left: sim.heroes[sim.focus].relics.keepsLeft,
-                      kept: sim.heroes[sim.focus].relics.kept.length,
-                      canKeep: sim.canKeepOffer,
-                      canTake: sim.canTakeKept,
-                  }
-                : undefined,
-        };
+        const hud = this.buildHudView(sim, details);
         const previous = this.store.getSnapshot().hud;
         const shared = shareUnchanged(previous, hud);
         if (force || shared !== previous) {
@@ -5760,6 +5971,7 @@ export class GameClient implements GameFrameHandler {
             const party = sim.heroes
                 .filter((hero) => hero.index !== sim.focus)
                 .map((hero) => ({
+                    index: hero.index,
                     name: hero.name,
                     characterId: hero.characterId,
                     hp: getShownHp(hero.player.hp),
@@ -5855,6 +6067,10 @@ export class GameClient implements GameFrameHandler {
         }
         if (this.store.getSnapshot().debug) {
             this.drawDebug(sim);
+        }
+        if (import.meta.env.DEV && this.devMode && sim) {
+            this.devMode.track(sim);
+            this.devMode.draw(overlay, sim);
         }
     }
 

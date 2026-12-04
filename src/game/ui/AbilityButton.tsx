@@ -2,8 +2,9 @@ import { useSyncExternalStore } from "react";
 
 import { GameClient } from "../client/GameClient";
 import { PadButton, padLabel } from "../client/GamePad";
-import { AbilityView } from "../client/GameStore";
+import { AbilityView, ArtefactView } from "../client/GameStore";
 import { t, tl } from "../i18n";
+import { DescriptionButton } from "./DescriptionButton";
 import { ItemIcon } from "./ItemIcon";
 import { KeyHint, PadIcon, usePadKind } from "./PadHint";
 
@@ -59,10 +60,15 @@ export function AbilityButton({
             ) : (
                 ability.hint && (
                     <span className="ui-ability-hint" role="status">
-                        {t("canvas.ability_guide")} {press} {t("canvas.ability_guide_action")}
+                        {ability.guideText ? tl(ability.guideText[0]) : t("canvas.ability_guide")}{" "}
+                        {press}{" "}
+                        {ability.guideText
+                            ? tl(ability.guideText[1])
+                            : t("canvas.ability_guide_action")}
                     </span>
                 )
             )}
+            {ability.artefacts && <ArtefactRow artefacts={ability.artefacts} touch={touch} />}
             <button
                 data-silent
                 className={abilityClass(ability, touch)}
@@ -83,6 +89,47 @@ export function AbilityButton({
             </button>
             {/* Under the round button, not in it: its circle cuts off a long name's ends */}
             {touch && <span className="ui-ability-name ui-ability-name-under">{ability.name}</span>}
+        </div>
+    );
+}
+
+// The fight's artefacts (ArenaFeatures.artefacts: Ocellus's islands), in a row beside its button:
+// each one still out on its island faint, the player's lit (a Fresnel casing's shots left on it),
+// one spent or lost to him greyed. Hovered, focused or held, it says what it does (a description
+// button, as the bag's: a title alone never shows on a touch screen).
+function ArtefactRow({
+    artefacts,
+    touch,
+}: {
+    artefacts: ArtefactView[];
+    touch: boolean;
+}): JSX.Element {
+    return (
+        <div className={touch ? "ui-artefacts ui-artefacts-touch" : "ui-artefacts"}>
+            {artefacts.map((artefact) => {
+                const state = t(`canvas.artefact_${artefact.state}`);
+                return (
+                    <DescriptionButton
+                        key={artefact.id}
+                        itemId={artefact.id}
+                        touch={touch}
+                        className={`ui-artefact ui-artefact-${artefact.state}`}
+                        aria-label={`${tl(artefact.name)}: ${state}`}
+                        description={
+                            <>
+                                <span>{tl(artefact.name)}</span>
+                                <span className="ui-description-rarity">{state}</span>
+                                <span>{tl(artefact.description)}</span>
+                            </>
+                        }
+                    >
+                        <ItemIcon objId={artefact.iconObjId} size={touch ? 22 : 26} />
+                        {artefact.state === "held" && artefact.shots !== undefined && (
+                            <span className="ui-artefact-count">{artefact.shots}</span>
+                        )}
+                    </DescriptionButton>
+                );
+            })}
         </div>
     );
 }

@@ -8,6 +8,7 @@ import {
     createStoneHall,
     createTerraces,
 } from "../../content/floorDemos";
+import { ARCHIVIST_ID } from "../../content/ocellus";
 import type { FloorDef, WaveDef } from "../../content/types";
 import { createWardensFloor } from "../../content/wardensFloor";
 import { Ground } from "../Ground";
@@ -184,6 +185,8 @@ type FloorRoom = {
     floor: (rect: FloorDef["rect"]) => FloorDef;
     // What comes at you (none when unset: only the floor)
     waves?: WaveDef[];
+    // Anything else of the map's (MapDef), over the room's
+    mapDef?: MapRecipe["mapDef"];
 };
 
 // A few small things to shoot, for a demo whose floor does something to shots
@@ -201,7 +204,16 @@ const FEW_ENEMIES: WaveDef[] = [
 ];
 
 // The room with a floor of its own in it
-function floorRoom({ id, mapX, mapY, name, description, floor, waves }: FloorRoom): MapRecipe {
+function floorRoom({
+    id,
+    mapX,
+    mapY,
+    name,
+    description,
+    floor,
+    waves,
+    mapDef,
+}: FloorRoom): MapRecipe {
     return {
         id,
         mapX,
@@ -226,6 +238,7 @@ function floorRoom({ id, mapX, mapY, name, description, floor, waves }: FloorRoo
                 x1: mapX * MAP_SQUARE_SIZE + NE.x,
                 y1: mapY * MAP_SQUARE_SIZE + NE.y,
             }),
+            ...mapDef,
         },
     };
 }
@@ -326,3 +339,24 @@ export const FLOOR_DEMOS: MapRecipe[] = [
         waves: FEW_ENEMIES,
     }),
 ];
+
+// The Ascension crossbows (content/ocellus.ts), to fire on something: the Wardens' room with its
+// floor kept still, a few chickens and goblins, and the Archivist, who's Ocellus's alone
+export const ASCENSION_RANGE: MapRecipe = floorRoom({
+    id: "scaperune_ascension_range",
+    mapX: 94,
+    mapY: 80,
+    name: "Ascension crossbows (range)",
+    description:
+        "A dev map for Ocellus's hero: the Archivist and the Ascension crossbows, fired left " +
+        "and right in turn, at a few chickens and goblins.",
+    floor: (rect) => ({ ...createWardensFloor(rect), script: [], loopSeconds: 60 }),
+    waves: FEW_ENEMIES,
+    mapDef: {
+        // The fun maps' way of a hero of the map's own (getMapCharacter)
+        fun: {
+            bosses: { pool: [], firstAt: Infinity, every: [Infinity, Infinity] },
+            character: ARCHIVIST_ID,
+        },
+    },
+});

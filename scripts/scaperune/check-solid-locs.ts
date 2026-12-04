@@ -8,6 +8,7 @@
 //   bun run tsx scripts/scaperune/check-solid-locs.ts
 import { getLocBlocking } from "../../src/game/scaperune/collision";
 import { LOC_NORMAL } from "../../src/game/scaperune/mapBuild";
+import * as archiveHeart from "../../src/game/scaperune/maps/archiveHeart";
 import * as owlsCourt from "../../src/game/scaperune/maps/owlsCourt";
 import * as sanctuary from "../../src/game/scaperune/maps/sisterhoodSanctuary";
 import type { MapRecipe } from "../../src/game/scaperune/recipe";
@@ -32,6 +33,12 @@ const TABLES: Table[] = [
         recipe: owlsCourt.OWLS_COURT_RECIPE,
         solid: owlsCourt.SOLID_LOCS,
         walkThrough: owlsCourt.WALK_THROUGH,
+    },
+    {
+        name: "The Archive's Heart's",
+        recipe: archiveHeart.ARCHIVE_HEART_RECIPE,
+        solid: archiveHeart.SOLID_LOCS,
+        walkThrough: archiveHeart.WALK_THROUGH,
     },
 ];
 

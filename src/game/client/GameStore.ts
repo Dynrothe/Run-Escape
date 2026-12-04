@@ -480,6 +480,8 @@ export type BossView = {
         guard?: "exposed" | "stunned";
         // How charged each totem is, 0 to 1
         totems: number[];
+        // What stands for its phase and is charged (EnemyDef.charge: Ocellus's Blade), 0 to 1
+        charge?: { name: string; fraction: number };
         curseAttacks?: number;
         parasiteSeconds?: number;
     };
@@ -498,10 +500,26 @@ export type AbilityView = {
     description?: string;
     // It coaches (FightAbilityDef.guide): the hint, and the guard-down tag and pulse
     guide: boolean;
+    // The hint's own words round the button's name, in place of the guard-down one's
+    // (FightAbilityDef.guideText), in English
+    guideText?: [string, string];
     // The run has items (not a one-fight map): on a touch screen it goes above their corner
     withItems: boolean;
     // Say what it's for (it's not been used yet this session, early in a fight)
     hint: boolean;
+    // The map's artefacts (ArenaFeatures.artefacts), beside it: each still on its island, the
+    // player's (with its shots left, if it counts them), spent (a Mask that's spared them) or
+    // lost to the boss. In English.
+    artefacts?: ArtefactView[];
+};
+
+export type ArtefactView = {
+    id: string;
+    name: string;
+    description: string;
+    iconObjId: number;
+    state: "standing" | "held" | "spent" | "lost";
+    shots?: number;
 };
 
 // One player's own numbers for the results screen (a teammate who fell or
@@ -591,6 +609,8 @@ export type ChoiceView = {
 
 // Co-op: a player in the run besides you, for the party frames
 export type TeammateView = {
+    // Their hero's index in the sim, for their loadout on the pause menu's Party tab
+    index: number;
     name: string;
     characterId: string;
     hp: number;

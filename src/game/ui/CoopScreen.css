@@ -327,6 +327,49 @@
     gap: 4px;
 }
 
+/* A frame and the loadout it opens beside it (TeammatePeek) */
+.ui-party-row {
+    position: relative;
+}
+
+.ui-party-peek {
+    position: absolute;
+    left: calc(100% + 4px);
+    top: 0;
+    z-index: 1;
+    min-width: 150px;
+    max-width: 260px;
+    padding: 4px 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    pointer-events: auto;
+}
+
+.ui-party-peek-title {
+    color: var(--ui-orange);
+    white-space: nowrap;
+}
+
+.ui-party-peek-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+}
+
+.ui-party-peek-slot {
+    position: relative;
+    display: inline-flex;
+}
+
+.ui-party-peek-level {
+    position: absolute;
+    right: 0;
+    bottom: -2px;
+    font-size: 13px;
+    color: #ff0;
+}
+
 .ui-party-member {
     display: flex;
     align-items: center;
@@ -334,6 +377,12 @@
     width: 150px;
     padding: 3px 6px;
     box-sizing: border-box;
+    /* A button (PartyFrames' onPick) that looks as the frame did */
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    text-shadow: inherit;
+    cursor: pointer;
 }
 
 /* Down or gone */

@@ -289,7 +289,7 @@ unlocks something in the game.
       (`isOfferable` in `core/Upgrades.ts`). A jewel's keris comes on the plain one's offer, so
       its bonus damage is a Rare's or better, not the Very rare's it had when jewels were offered
       themselves. The balance bots set the best jewel found (`kerisPickRank` in
-      `scripts/game/tombsBot.ts`). Kalphites and scarabs, Kephri and her
+      `src/game/dev/autoPick.ts`). Kalphites and scarabs, Kephri and her
       scarabs too, carry the `kalphite` tag (not the Scarab Mages, who are men), and `slayer`
       gives them the third. Breaching is
       `WeaponDef.breach` (6% a stab, 30% on a kalphite, triple, diamond bolts' Armour Piercing on
@@ -1260,7 +1260,7 @@ still takes his acid's poison when every spot in reach is a pool and no jug's pl
 a third of Expert melee runs on him wipe once or twice there), and a Wardens run with a weak
 off-style weapon can sit in phase two for ten minutes.
 
-**For trying a boss** (the dev server only, solo): God mode, on any map, and in the Nexus a button
-to each boss (the path bosses as the run is, with the dev skip's bow; the Wardens with the best of
-everything or as the run is). With `?devtools` on the dev server only (`GameClient.devTools`), so
+**For trying a boss** (the dev server only, solo): God mode, on any map (in the F9 dev menu
+too), and in the Nexus a button to each boss (the path bosses as the run is, with the dev
+skip's bow; the Wardens with the best of everything or as the run is). With `?devtools` on the dev server only (`GameClient.devTools`), so
 never in a build.

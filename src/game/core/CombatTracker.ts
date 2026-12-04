@@ -50,7 +50,7 @@ type Watch = {
     late?: Set<string>;
     kills?: number[];
     killed?: Set<string>;
-    // guardDown, abilityHits: how many times so far
+    // guardDown, abilityHits, artefacts: how many times so far
     count?: number;
     // allOf: its tasks' own watches
     parts?: Watch[];
@@ -203,6 +203,8 @@ export class CombatTracker {
                 return sim.endless && (!goal.hard || sim.hard);
             case "stayInReach":
                 return sim.map.fight?.strikeReach !== undefined;
+            case "artefacts":
+                return sim.artefacts.length >= goal.count;
             case "allOf":
                 return (
                     (!goal.win || !sim.endless) &&
@@ -389,6 +391,24 @@ export class CombatTracker {
                     }
                 }
                 return (watch.count ?? 0) >= goal.count;
+            case "artefacts": {
+                for (const e of events) {
+                    if (e.type === "artefact" && e.taken && !e.spared && this.isMine(e, sim)) {
+                        watch.count = (watch.count ?? 0) + 1;
+                    }
+                }
+                const count = watch.count ?? 0;
+                if (count >= goal.count) {
+                    return true;
+                }
+                // Too few still out on their islands to make it up: one's gone to the boss
+                const standing = sim.artefacts.filter((a) => a.state === "standing").length;
+                if (count + standing < goal.count) {
+                    watch.failed = true;
+                    watch.reason = { kind: "artefactLost" };
+                }
+                return false;
+            }
             case "abilityHits":
                 for (const e of events) {
                     // Only the ones that landed on the boss: a Kindle whose flare caught no one,
@@ -710,6 +730,7 @@ export class CombatTracker {
                 return upTo(watch.inTime?.size ?? 0, goal.bossIds.length);
             case "guardDown":
             case "abilityHits":
+            case "artefacts":
                 return upTo(watch.count ?? 0, goal.count);
             case "allOf":
                 return upTo(watch.parts!.filter((p) => p.done).length, watch.parts!.length);

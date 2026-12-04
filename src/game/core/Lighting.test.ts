@@ -1,3 +1,4 @@
+import { ARCHIVE_HEART_LIGHTING } from "../content/archiveHeart";
 import { getEnemy } from "../content/enemies";
 import { LEVIATHAN_LIGHTING } from "../content/leviathan";
 import { ALL_MAPS, MAP_BY_ID, getMap } from "../content/maps";
@@ -92,10 +93,11 @@ function run(sim: Sim, seconds: number, keep: Enemy[] = []): void {
 }
 
 describe("the dark", () => {
-    test("only dev maps, the Tombs, the Scar and burnt Varrock have lights, and everywhere else is lit everywhere", () => {
+    test("only dev maps, the Tombs, the Scar, the Archive's Heart and burnt Varrock have lights, and everywhere else is lit everywhere", () => {
         // The Tombs of Amascut and its quest, a tomb lit by its fires, the Scar's dark (the map's,
-        // and the Awakened Leviathan's fight on it), and the Battle for Varrock's fires, its smoke
-        // dimming it a little (fun/maps.ts), are the shipped ones
+        // and the Awakened Leviathan's fight on it), Ocellus's Archive's Heart over the void, and
+        // the Battle for Varrock's fires, its smoke dimming it a little (fun/maps.ts), are the
+        // shipped ones
         const lit = new Set(["battle_for_varrock"]);
         for (const map of ALL_MAPS) {
             expect(
@@ -104,6 +106,7 @@ describe("the dark", () => {
                     map.lighting === TOMBS_LIGHTING ||
                     map.lighting === SCAR_LIGHTING ||
                     map.lighting === LEVIATHAN_LIGHTING ||
+                    map.lighting === ARCHIVE_HEART_LIGHTING ||
                     lit.has(map.id),
             ).toBe(true);
         }

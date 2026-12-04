@@ -234,6 +234,9 @@ export type EnemyDef = {
     // seconds, its fuse with it, and shatteredBy landing on it while it's held breaks it, leaving
     // heal hitpoints to pick up (the game's food). Yama's Voidflares.
     bursts?: {
+        // Hurt as anything else is, and gone without bursting at none (Ocellus's Void Rift, to be
+        // shot down), rather than only shattered
+        shootable?: boolean;
         fuse: number;
         arm?: number;
         damage: number;
@@ -319,6 +322,48 @@ export type EnemyDef = {
     // On a map of two worlds, hurt only in this one: the Awakened Whisperer, out of reach in the
     // realm
     hurtIn?: 0 | 1;
+    // Can't be hurt, only charged (Ocellus's Blade, stood by its boss's phase, BossPhasesDef
+    // stands): its boss's bullets that reach it (and stop there) give it bullet, a hero's hits
+    // what they'd have done. Aimed at last of all. Full, its boss (the enemy that stood it there)
+    // is thrown fling tiles off it, stunned stun seconds with its guard down (BossDef.guard), and
+    // hit for share of its hitpoints, saying shout, spotAnim on it; then it starts again.
+    // With lash, its boss isn't put beside it or thrown: it lashes out to him wherever he stands
+    // (Ocellus's Blade, pinned in the Guardian): spotAnim laid every gap tiles from it to him,
+    // height tiles up, and hitSpotAnim on him.
+    charge?: {
+        full: number;
+        bullet: number;
+        share: number;
+        stun: number;
+        fling?: number;
+        shout?: string;
+        spotAnim?: number;
+        message?: string;
+        // Its boss's animation as it's thrown off
+        seq?: number;
+        // lash: its spot animation laid every gap tiles from it to him, height up, scaled to fit
+        // tiles round if fit; what hits him on him; and a line along the floor between (drawn)
+        lash?: {
+            spotAnim: number;
+            gap: number;
+            height: number;
+            fit?: number;
+            hitSpotAnim?: number;
+            // Heard as it strikes
+            sound?: number;
+        };
+    };
+    // With looks: the seqs baked on each look, by index (all of them on each when unset), for a
+    // boss whose forms each play their own (Ocellus's)
+    lookSeqs?: number[][];
+    // A beam from it to the boss that called it in (its summoner), width tiles across, healing
+    // the boss heal hitpoints a second while it's up, unless a hero stands across it: then it's
+    // that hero it gives playerHeal a second to, and the boss nothing (Ocellus's Void Siphon,
+    // shot down or stood in). Drawn as spotAnim laid along it.
+    siphons?: { heal: number; width: number; playerHeal: number; spotAnim?: number };
+    // While it's up, a boss on its map attacks this much quicker: its time between attacks
+    // multiplied by this (Ocellus's Void Augmenter, on hard mode)
+    quickens?: number;
 };
 
 export type EnemySpawnsDef = {
@@ -531,8 +576,10 @@ export type BulletPatternDef = {
     // the boss picks no other ring that holds until the last is in (BossState.ringsUntil).
     hold?: number;
     // Rings and spirals: out from where the nearest player stood as it began (a thrown boulder
-    // bursting where it lands), rather than from the boss
-    origin?: "target";
+    // bursting where it lands), rather than from the boss. rift: out of the far mouth of the rift
+    // its attack opened (BossAttackDef.rift), a tracking spread aimed from there (Ocellus's Rift
+    // Volley, from behind you)
+    origin?: "target" | "rift";
     // Walls: straight down the arena (south), whoever's where (Ba-Ba's boulders, from her altar)
     heading?: "south";
     // Walls: count lanes side by side, the gap's lane (ends included) moving at most this many from
@@ -609,10 +656,39 @@ export type GroundPatternDef = {
         // trail: on where the player stood each of these many seconds ago (at most
         // TRAIL_SECONDS), so the path they've just walked bursts (the Champion of Scabaras)
         | { shape: "trail"; ago: number[] }
+        // spokes: count strips out from the boss, evenly round, the first offset degrees round
+        // from east (0: east, north, west and south; 45: the diagonals), radius tiles either side
+        // of each, out to length tiles or the floor's edge (MapDef.floor), whichever's nearer;
+        // landing then seconds after the attack's windup (with the rest, unset). Shown from the
+        // start. Ocellus's Rending Charge, down the rose's spokes.
+        | { shape: "spokes"; count: number; offset: number; length: number; then?: number }
+        // tile: on the middle of the tile the player's on (Ocellus's void chains). With lead, every
+        // every-th mark of a chain (its links counted from 0, every - 1 the first) is led: while the
+        // player's moving at least least tiles a second, it's on the tile their way takes them to as
+        // it lands (their pace and their turning kept up over its windup), no more than most tiles
+        // from them, on floor that's standing and staying, or the nearest such tile back along it;
+        // on their own tile if there's none, or they're still (H9: a fixed loop walks into them)
+        | { shape: "tile"; lead?: { every: number; most: number; least: number } }
+        // middle: count to most marks round the place's middle (the arena's), near to far tiles
+        // out, each on a tile's middle and on floor that's standing, clear of each other; one
+        // beside the nearest player when they're that close (the pinned Guardian's vines). With
+        // square, each that many tiles across, a square (hazard half)
+        | {
+              shape: "middle";
+              count: number;
+              most: number;
+              near: number;
+              far: number;
+              square?: number;
+          }
     )[];
+    // Its spokes rend the floor's tiles along them as they land (ArenaFloor.rend): whole, a
+    // tile cracks, and cracked already, it falls. A round mark rends the tile under its middle.
+    rends?: boolean;
     // Marked by a shadow on the floor, darkening as what falls comes down (BossAttackDef.falls),
-    // rather than by its spot animation
-    shadow?: boolean;
+    // rather than by its spot animation: a dark disc with a pale rim where it'll reach, or "soft",
+    // a shadow's soft-edged dark growing and deepening, its reach a faint rim (the Rift's debris)
+    shadow?: boolean | "soft";
     radius: number;
     // Set: it stays armed this many seconds after the windup, going off under
     // whoever comes within radius rather than landing all at once (spores)
@@ -631,6 +707,11 @@ export type GroundPatternDef = {
     locId?: number;
     spotAnim?: number;
     fit?: number;
+    // Its look (locId's animation, or spotAnim's) played once and held on its last frame, rather
+    // than looped (a mushroom popping up); and asIs, drawn at its own size rather than fitted to
+    // radius (one whose first frame, what its size is taken from, is under the floor)
+    once?: boolean;
+    asIs?: boolean;
     // Its reach outlined in red too, filling as it comes, as a swing's circle is: for a look that
     // doesn't show how far it hits (Ba-Ba's shockwave, a puff of dust at her feet that hit up to
     // five tiles out with Shaking Things Up, so players took it as damage from nowhere). Drawn as a
@@ -915,6 +996,8 @@ export type BossAttackDef = {
     light?: LightLook;
     // Only on a raid's expert mode
     expert?: boolean;
+    // Only on hard mode (a fight map's own: Ocellus's Void Augmenter)
+    hard?: boolean;
     // swing: hits around the boss once the windup is done (step away to dodge);
     // projectile: fired where the player stands, so moving dodges it;
     // blast: lands on the spot the player stood on when it was cast;
@@ -945,9 +1028,10 @@ export type BossAttackDef = {
     windup: number;
     // What it does to the map's floor (MapDef.floor) as it starts, aimed at the player it's after
     // (Sim.floorAct): drop the tile under them, start a pattern, change phase. floorAt "boss":
-    // aimed at the boss instead (a ripple out from its stomp)
+    // aimed at the boss instead (a ripple out from its stomp); "landing": a blast's, done as it
+    // lands, at each spot it lands on (Ocellus's earth cracking the tile it hits)
     floor?: FloorActionDef;
-    floorAt?: "boss";
+    floorAt?: "boss" | "landing";
     // What it does with the map's rule (MapDef.rule), as it lands: heart, a root heart where the
     // boss lands, the first time it's used; lane, roots laid along the way a surge or lunge went,
     // radius tiles either side of it; vent, under the cold (ColdRuleDef), the gas vent nearest
@@ -990,6 +1074,11 @@ export type BossAttackDef = {
     cone?: number;
     coneAlpha?: number;
     underRadius?: number;
+    // The void over what it'll hit (a swing's wedge or strip, as it winds up), in place of most of
+    // its red: a loc laid every so many tiles across it, each fitted to fit tiles' radius, growing
+    // in as it comes and gone a moment after it lands; the red's then a faint outline only
+    // (BossFightView.drawWindupVoids: Ocellus's Blade, the real fight's void pools)
+    voids?: VoidPoolsDef;
     // Projectiles: tiles per second, how many (fanned out by spread radians),
     // and how fast they turn towards the player (radians per second).
     // Blasts: how many land (the first on the player, the rest scattered up
@@ -1004,7 +1093,7 @@ export type BossAttackDef = {
     spotAnim?: number;
     impactSpotAnim?: number;
     // Projectiles: an item drawn in flight instead of spotAnim (Oddenstein's potions), this
-    // many times its usual size
+    // many times its usual size (a wave's spotAnim too: Ocellus's water)
     projectileObjId?: number;
     projectileScale?: number;
     // Summons: what comes, and how many.
@@ -1030,7 +1119,9 @@ export type BossAttackDef = {
         beside?: boolean;
         scatter?: boolean;
         distance?: number;
-        thrown?: { seconds: number };
+        // onGroups: thrown onto the middle of one of these floor groups that's standing and no hero's
+        // on, at random (Ocellus's void entities, onto a quadrant you're not on)
+        thrown?: { seconds: number; onGroups?: string[] };
         holds?: number;
         // heals: each that gets there heals the boss this share of its hitpoints (Xarth's corpses)
         walkTo?: { distance: number; perAbsorbed: number; heals?: number };
@@ -1131,6 +1222,23 @@ export type BossAttackDef = {
     takeCover?: { reach: number; share: number };
     // Only used in these of the boss's phases (BossDef.phases), counting from 1
     phases?: number[];
+    // Only used while its hitpoints are below (or at) this share of its most, or above it: a turn
+    // within a phase (Ocellus's Rending Charge, a pair from 85%)
+    whileHp?: { below?: number; above?: number };
+    // Blasts: seconds its spotAnim's seen flying from the boss before it lands
+    // (BossFightView's FLIGHT_SECONDS when unset): a bolt thrown the whole of its warning
+    flight?: number;
+    // Teleports: to a spot distance tiles from the arena's middle (ArenaFeatures.rise, or the
+    // bossArena's), near to far tiles from the player, as far round from where it stood as it can
+    // be (give or take), rather than near them; playing arriveSeq as it's there (Ocellus's Keeper's
+    // Step round the rim, kept on the screen)
+    rim?: { distance: number; near?: number; far?: number; arriveSeq?: number };
+    // Its animation as it misses and its guard drops (opens): Ocellus spent by a charge that
+    // caught no one
+    missSeq?: number;
+    // Shown on the boss from its windup's start till it lands (where it's going, with toMiddle):
+    // what it gathers to let go (Ocellus's charge)
+    windupSpotAnim?: number;
     // The Tombs: only used with this invocation on (Feeling Special's tracked lunge)
     onlyWith?: string;
     // Said over the boss's head when it's used, like OSRS overhead chat
@@ -1287,6 +1395,136 @@ export type BossAttackDef = {
     // damage, each of them once every interval (the Scarab Mages' sand). Drawn as spotAnim laid
     // along it. Used as it lands, or as an ambient (BossPhasesDef ambients).
     tether?: { partner: string; width: number; seconds: number; interval: number; warn: number };
+    // A rift (a pair of portals, ArenaFeatures.gates' kind) opened as it begins: one mouth near
+    // tiles behind the boss, turned to it, its twin behind tiles from the player, turn degrees
+    // round from the way to the boss (to the side what stands for the boss is on, BossPhasesDef
+    // stands, else either), turned to them, on floor if it can be. half: each mouth's half width.
+    // It closes
+    // seconds after it lands. A pattern with origin "rift" comes out of the twin; the boss's own
+    // bullets never go back through it, and a hero's bolts fired into the twin come out by the
+    // boss, behind its guard, for behind times their damage (Ocellus's Rift Volley). Drawn as
+    // spotAnim, openSpotAnim as it opens and closeSpotAnim as it shuts.
+    rift?: {
+        near: number;
+        behind: [number, number];
+        turn: [number, number];
+        seconds: number;
+        half: number;
+        behindDamage: number;
+        spotAnim: number;
+        openSpotAnim?: number;
+        closeSpotAnim?: number;
+        // Drawn glowing in this colour (0xRRGGBB): the gates' orange portal made a rift's purple
+        tint?: number;
+    };
+    // A hand that turns about the arena's middle (ArenaFeatures.rise) all the time, a phase's
+    // (BossPhasesDef hands): a line width tiles across from from tiles out to reach, turning turn
+    // degrees a second, hurting whoever's across it for the attack's damage, each of them once
+    // every interval seconds. A notch notch.width long in it, its middle going in and out between
+    // notch.near and notch.far tiles over notch.period seconds, is the way through. Drawn as a
+    // strip on the floor, its notch left out (Ocellus's Blade's hand).
+    hand?: {
+        from: number;
+        reach: number;
+        width: number;
+        turn: number;
+        interval: number;
+        notch: { width: number; near: number; far: number; period: number };
+    };
+    // A beam from its hazard actor (BossHazardActorDef: the Guardian's Hyper Beam): a thin line
+    // from it to the nearest player, following them lock seconds, then held still hold seconds (its
+    // strip shown, width across, from tiles out from it to reach or the floor's edge), then it
+    // fires: the cache's own beam, spotAnim, played on the actor and turned down the line (its
+    // frame fireFrame as it fires, from lock + hold before), nothing stopping it. What it covers is
+    // what's drawn of it over the floor: sweep, by ticks after it fires, the stretch of the line
+    // [tail, front] tiles out from the actor (between two, as between), till the last. Whoever's in
+    // that stretch (width across) is hit once; its boss in it takes boss.share of its hitpoints
+    // and its guard drops boss.open seconds. The floor's tiles it sweeps over crack and fall (the
+    // floor's drop warning, and back as it rebuilds); pose: its actor's (MapPropDef) while it
+    // focuses; impactSpotAnim where it reaches.
+    beam?: {
+        lock: number;
+        hold: number;
+        from: number;
+        reach: number;
+        width: number;
+        boss?: { share: number; open: number };
+        pose?: string;
+        spotAnim: number;
+        fireFrame: number;
+        sweep: { ticks: number; tail: number; front: number }[];
+        message?: string;
+    };
+    // A ring that goes out from the arena's middle as it lands, from tiles out to to, speed tiles
+    // a second, width tiles thick, hurting whoever it passes over once: but for gaps of gapWidth
+    // degrees, one where each of the phase's hands is as it goes and the rest evenly round, gaps
+    // in all. Its way, and its gaps, are shown on the floor through its windup (Ocellus's
+    // Discharge).
+    discharge?: {
+        from: number;
+        to: number;
+        speed: number;
+        width: number;
+        gaps: number;
+        gapWidth: number;
+    };
+    // He destroys a floor group (one of groups) the player he's after stands on as it begins (or,
+    // on none of them, the nearest still standing): it shakes from the start, spotAnims on it (a
+    // quarter turn each, by the group's corner: ne, nw, se, sw), and as it lands whoever's on it
+    // is hit and it falls for the rest of the fight, with whatever floor of the platform that
+    // leaves cut off from the arena's middle. Unless an anchor stands on it (FightAbilityDef
+    // anchor): then it cracks and stays. Never begun while only keep of them stand, nor once most
+    // have fallen to it this phase (Ocellus's Unleash). outSeq: played as it lands; opens: the
+    // guard drop after it (BossAttackDef.opens).
+    unleash?: {
+        groups: string[];
+        keep: number;
+        most: number;
+        spotAnims?: number[];
+        outSeq?: number;
+        anchoredMessage?: string;
+    };
+    // Tears share of the current hitpoints of the player it's after (never the last) into a
+    // fragment, flung over flight seconds to the farthest point of these groups' floor from them
+    // that's standing, not shaking, and can be walked to from where they are (onto an island
+    // through its open gate). It drifts back to the boss at drift tiles a second over floor that
+    // stands (an island's through its gate), flung on to the nearest such floor if its own shakes
+    // or goes, so it can always be walked to: walked into, it heals them what it held; reaching
+    // the boss, it heals the boss heal times that. Drawn as spotAnim, flightSpotAnim flying, and
+    // pickupSpotAnim / bossSpotAnim where it's caught (Ocellus's Soul Siphon). It can't be dodged.
+    // back: the share of what it held that walking into it gives back (all of it when unset)
+    siphon?: {
+        share: number;
+        back?: number;
+        groups: string[];
+        flight: number;
+        drift: number;
+        heal: number;
+        reach: number;
+        spotAnim?: number;
+        flightSpotAnim?: number;
+        pickupSpotAnim?: number;
+        bossSpotAnim?: number;
+        message?: string;
+    };
+    // Swings with a line: the tiles of this floor group its strip crosses shatter as it lands,
+    // falling at once, back with their rebuild (Ocellus's Cleave and the stepping stones)
+    shatters?: string;
+    // Swings with a cone: count void cracks left across its wedge, distance tiles out, each a
+    // circle radius round, hurting whoever's in one damage every interval seconds for seconds,
+    // drawn as spotAnim (Ocellus's Shadow Slash)
+    scars?: {
+        count: number;
+        distance: number;
+        radius: number;
+        seconds: number;
+        interval: number;
+        damage: number;
+        spotAnim?: number;
+    };
+    // At most one of the attacks in this group every seconds (whichever it was): void entities
+    // that come every 20 s, a Rift or a Siphon
+    spaced?: { group: string; seconds: number };
     cycle?: {
         period: number;
         stagger: number;
@@ -1340,6 +1578,23 @@ export type FightAbilityDef = {
     // Stuns the boss it lands on for this many seconds (BossDef.guard: its guard down, whatever it
     // was winding up lost), as an attack of its arena's does (the Awakened Leviathan's Shadow)
     stun?: number;
+    // Thrown down where the hero stands, whether the boss is near or not (Ocellus's Anchor):
+    // locId stands there for seconds, with the floor within hold tiles of it held
+    // (ArenaFloor.hold: what would fall cracks instead), and the boss within reach of it as it
+    // lands (openReach while its guard's down) is caught by its chain, drawn as chainSpotAnim
+    // laid from it to the boss: stunned stun seconds, its guard down (BossDef.guard; within its
+    // stunGrace, only its guard drops). land is what's thrown up where it lands.
+    anchor?: {
+        locId: number;
+        seconds: number;
+        hold: number;
+        stun: number;
+        chainSpotAnim?: number;
+        land?: ImpactDef;
+    };
+    // The coaching hint's own words (guide), round the button's name for the input in use, in
+    // place of the guard-down one's: before it, and after
+    guideText?: [string, string];
 };
 
 // A spot animation an impact shows, scaled so its model's radius is fit tiles when that's set
@@ -1425,6 +1680,9 @@ export type BossIntroDef = {
     // On the screen as it rises
     title: string;
     subtitle?: string;
+    // On the screen first, as what it seems (Ocellus's Hooded Figure), until seconds after it
+    // rises; title and subtitle after
+    before?: { title: string; until: number };
     // Played as the screen goes dark
     darkSound?: number;
     // Tiles from the player it rises, towards the arena's middle
@@ -1435,6 +1693,9 @@ export type BossIntroDef = {
     // to distance tiles south of it (a party side by side), rather than beside
     // wherever they are (Phosani's Nightmare, in her square)
     atMiddle?: boolean;
+    // With atMiddle, it rises this many tiles south of the middle, towards the player, rather than
+    // on it (Ocellus, off the Archive Guardian's centre)
+    offMiddle?: number;
     // The player can't move until it's over: they stand and watch it rise, and with faces,
     // turned to it whatever they press (else they can turn)
     holds?: boolean;
@@ -1452,7 +1713,8 @@ export type BossIntroDef = {
 // (its marks) or a cycle (BossAttackDef.cycle, which runs on its own rhythm and
 // ignores interval) can be one too. delay: seconds into the phase it first
 // begins (0 when unset).
-export type BossAmbientDef = { attack: string; interval: number; delay?: number };
+// pose: a hazard actor's (BossHazardActorDef), its prop's (MapPropDef poses) as it begins this
+export type BossAmbientDef = { attack: string; interval: number; delay?: number; pose?: string };
 
 // A boss fought in phases: a shield to break, then totems in the arena's
 // corners to charge with hits, whose blast takes away a share of its
@@ -1484,6 +1746,111 @@ export type BossPhasesDef = {
         // The scene's ambient through this phase (LightingDef), faded to over a couple of seconds
         // and back as the boss falls: an enrage that darkens the arena
         light?: number;
+        // Its form (EnemyDef.looks, by index) from its threshold on, standing as idleSeq and
+        // walking as walkSeq (idleSeq when unset: a form that never walks) (Ocellus's: the Keeper,
+        // reaching for the Blade, and the Blade in his root arm)
+        look?: { variant: number; idleSeq: number; walkSeq?: number };
+        // Its threshold into this phase, where it isn't the fight's (threshold): what's
+        // different. form: when (seconds in) its new look comes
+        threshold?: {
+            seconds?: number;
+            seq?: number;
+            shout?: string;
+            sound?: number;
+            spotAnim?: number;
+            impact?: ImpactDef;
+            // Seconds in that its new look comes (BossPhasesDef look), playing formSeq (on its
+            // new form) from then; at its start when unset
+            form?: number;
+            formSeq?: number;
+            // What's done to the floor from its start (Sim.floorAct, each after its delay): the
+            // seams falling as Ocellus first swings the Blade
+            floor?: FloorActionDef[];
+            // So many of the phase's devours groups he takes at once from its start, after
+            // delay seconds: none a hero's on first, the farthest from them first
+            devour?: { count: number; delay?: number };
+        };
+        // Its walk from this phase, tiles a second (it stood still before: Ocellus with the Blade)
+        walk?: number;
+        // The track (MapDef.music's kind of name) the run plays from this phase's threshold on,
+        // crossfaded to (Ocellus's Ascension, from phase 3)
+        music?: string;
+        // The floor's rings (Ocellus's Ascension). As its threshold begins, all of the floor
+        // farther than radii[0] from the arena's middle falls, from the edge in over obliterate
+        // seconds, never to come back, and fallen tiles within it but not of keepLost (what was
+        // lost before stays lost) come back up. Then every every seconds the next ring in (between
+        // one radius and the next) shakes for warn seconds and falls for good; the last of radii
+        // is the arena's middle itself (its slab, solid till then), and when that's due the run's
+        // lost to cause (Sim.endCause). A drag-down (lift) puts the ring last taken back.
+        rings?: {
+            radii: number[];
+            every: number;
+            warn: number;
+            obliterate: number;
+            keepLost: string[];
+            cause: string;
+            spotAnim?: number;
+            message?: string;
+            // every on hard mode
+            hardEvery?: number;
+        };
+        // Up in the air through this phase (BossState.lift): drawn height tiles higher, and taking
+        // share of every hit. An anchor (FightAbilityDef.anchor) thrown within reach tiles of the
+        // point under it drags it down for seconds: on the ground, its guard down (BossDef.guard),
+        // and the floor's last ring back (rings)
+        lift?: {
+            height: number;
+            share: number;
+            reach: number;
+            seconds: number;
+            message?: string;
+            shout?: string;
+            spotAnim?: number;
+            // H9: up, it drifts round the floor at speed tiles a second, not still over the arena's
+            // middle: towards a point radius (or half that) from the middle, of turns evenly
+            // round, the one farthest from the nearest hero that's over floor standing and staying,
+            // and the floor margin out from it every way too (so it's never over the void, nor
+            // drags anyone off the floor as it's brought down); chosen afresh every every seconds.
+            // Not while it winds up a swing (the Beam's from under it).
+            drift?: { speed: number; radius: number; every: number; margin: number; turns: number };
+            // H9: dragged down, it hits back: this attack of its (by name, a discharge: a ring out
+            // from where it's landed, its gaps evenly round, the nearest hero halfway between two),
+            // shown on the floor its windup first
+            land?: string;
+        };
+        // Fought in another of its map's places from this phase's threshold (ArenaFeatures.places,
+        // by id): everyone's moved there as it begins (Sim.moveToPlace)
+        place?: string;
+        // Its map's gates (ArenaFeatures.gates) are open through this phase
+        gates?: boolean;
+        // An enemy that stands at the arena's middle (ArenaFeatures.rise) through this phase, rising
+        // there at its threshold, gone when a phase without it begins (Ocellus's Blade)
+        stands?: string;
+        // Its hands (BossAttackDef.hand, by name), there from its threshold's end, each turn
+        // degrees round from the first; one with below comes once its hitpoints are down to
+        // that share of its most
+        hands?: { attack: string; turn?: number; below?: number }[];
+        // An island (a floor group of these) a hero stays on for after seconds, it devours: the
+        // group shakes for warn seconds, spotAnim scattered over it, and drops; message the first
+        // time (Ocellus's islands)
+        devours?: {
+            groups: string[];
+            after: number;
+            warn: number;
+            spotAnim?: number;
+            message?: string;
+        };
+        // Its boss put this far from what stands for it (stands) as it rises there, and as it's
+        // thrown off it (EnemyDef.charge), rather than beside it: Ocellus kept off the pinned
+        // Guardian the Blade's in
+        standsBeside?: number;
+        // The place falling apart through this phase (Ocellus's Archive, phase 2: BossCollapseDef)
+        collapse?: BossCollapseDef;
+        // Reached by a chase (BossChaseDef), between the last phase's end and this one's threshold
+        chase?: BossChaseDef;
+        // Its way in after the last phase (or the chase): a cut-scene in its place, then a pull,
+        // before its threshold (BossArrivalDef: Ocellus's arrival in the Vault and the Pull)
+        arrival?: BossArrivalDef;
     }[];
     // After the last blast (or, without totems, at no hitpoints left) it stands for seconds more
     // before it falls, using only these attacks (by name) interval seconds apart, opener first,
@@ -1551,6 +1918,219 @@ export type BossPhasesDef = {
 };
 
 // How a boss fights, after the real fight in OSRS
+// Something in a boss's fight that isn't a target and makes havoc (Ocellus's Archive Guardian):
+// bolts pass through it and it has no bar; it's drawn as its map's prop (MapPropDef, by id), posed
+// as it acts. Through each of its boss's phases it names (counting from 1) it's flying or pinned
+// (a state for its look and what it does) and uses some of its boss's attacks (by name, each
+// marked as its boss's, landing where its own says), each on its own clock (BossAmbientDef:
+// interval seconds apart, its first after delay), from where it is. Its clocks stand still while
+// its boss kneels (its intro, a threshold) or is stunned: nothing of its starts then. Gone once
+// its boss is in none of its phases. pin: as its boss's threshold into that phase begins, the Blade
+// (its stands enemy) falls out of the sky onto it, fall seconds after the threshold begins, over
+// drop seconds from height tiles up, and it's slammed to the ground into pose (played from then);
+// spotAnims there as it lands, shake the camera's.
+export type BossHazardActorDef = {
+    name: string;
+    prop: string;
+    // Its eye's height, tiles (where its beam's drawn from)
+    eye: number;
+    // Its boss is never nearer it than this (tiles, middle to middle) while it's in the fight: the
+    // Guardian's centre is its own (Ocellus kept off it, wherever he's put or steps)
+    keepsOff?: number;
+    phases: {
+        phase: number;
+        state: "flying" | "pinned";
+        pose: string;
+        attacks: BossAmbientDef[];
+    }[];
+    pin?: {
+        phase: number;
+        fall: number;
+        drop: number;
+        height: number;
+        pose: string;
+        spotAnims?: number[];
+        shake?: number;
+        message?: string;
+        // Heard as it lands
+        sound?: number;
+    };
+};
+
+// A place falling apart through a boss's phase (BossPhasesDef collapse: Ocellus's Archive in phase
+// 2), one of its floor's pieces (FloorDef.pieces, by group) at a time, playing its fall (and the
+// warning of its drop), every every seconds from first seconds into the phase, most in all, and
+// sooner, never closer than apart seconds, as its boss's hitpoints go: by the phase's end about
+// most of them have gone. Each is picked so the player has to move: the one they stand on first,
+// then the one its boss is over, then one beside theirs; never one whose fall would cut the rest
+// of the floor off from the place's middle (the never-cut-off rule, kept here as a group's drop
+// doesn't check it), nor one they couldn't walk off in its warning with a person's reaction to
+// spare; floor left cut off by it falls with it. attack: its hazard actor's (BossHazardActorDef,
+// by name), begun as each piece goes (the Guardian's Thrash). shake: the camera's (0 to 1) every
+// shakeEvery seconds through the phase, the room trembling; message: the first time one goes.
+export type BossCollapseDef = {
+    pieces: string[];
+    first: number;
+    every: number;
+    apart: number;
+    most: number;
+    attack?: string;
+    attackAt?: number;
+    shake?: number;
+    shakeEvery?: number;
+    message?: string;
+};
+
+// A chase between two of a boss's phases (BossPhasesDef phases' chase, on the phase it leads to:
+// Ocellus's Rift, before Unbound). At the last one's end the boss opens a portal behind it (its
+// rift's look, BossAttackDef.rift: a Portal only shown) and steps through (exit: so many seconds;
+// its seq and spotAnim at), and the heroes are taken after it into place (ArenaFeatures.places, by
+// id) in a flash. There it's timed, not fought: nothing hurts the boss, and its bar reads status, held.
+// The place's floor is the way its carve laid this run (FloorDef.carve: its tags the ways, its
+// points the perches). Behind them a wave takes it tile by tile (wave: from the start's back, delay
+// seconds in, its front at speed tiles a second along the way as it's walked, quicker by accel
+// each second up to top; hard mode's own; each tile shaking shake seconds before the front gets
+// there, then gone for good). Debris falls ahead of them (debris: its attack, a ground mark of its
+// boss's, by name, its shadow growing over the attack's windup; most at once, a new lot every so
+// often, shortRubble times as often on a short way, never on a fork, a bend or a meeting; each
+// ahead tiles nearer the portal than the hero, a tile they can get round: never one that'd cut
+// them off from the portal), and the tile it lands on falls fall seconds later, for good. The
+// boss stands at its perches ahead of them in turn, going on to the next (its teleport: out,
+// unseen, in) once a hero's within leave tiles of it, and now and then throws volley (its attack,
+// by name) back at them from there, every seconds, within range. An anchor (FightAbilityDef.anchor)
+// thrown in it holds the way within holdRadius of it against the wave hold seconds (what's
+// shaking there stops), then that shakes again its full time. A hero on floor as it falls is lost
+// to the void: the run's lost to cause once none is left (Sim endCause). A hero within reach of
+// portal (its rift's look again, facing nx, ny) takes everyone on: a flash, and the phase begins
+// (its threshold) in its own place.
+// A phase's way in (BossPhasesDef phases' arrival: Ocellus's in the Vault, after the chase): as the
+// last phase ends (or its chase), the fight's in the phase's place (place) and the phase begun, its
+// bar and its music (from the crash), but its threshold waits. First a cut-scene, seconds long:
+// the heroes held where they arrive, untouchable, the camera leaning pan.scene of the way to the
+// place's middle (pan.pull through the pull, so its boss is in view on a phone). Its props (MapPropDef, by id, unseen till then) fall out of the sky onto the middle
+// (fall: at seconds in, over seconds, from height tiles up, in pose); as they land (crash) the
+// first plays its pose, spotAnims at the middle, debris round it, shake, and the phase's bar and
+// music begin (its stage); at explode.at it plays its pose (from so many seconds into it), its
+// spot animations at the middle (each turned yaw, height up, fit its radius), shake and a flash,
+// its bursts again after (explode.again), and it's gone at goneAt. Its boss steps out of a portal (appear: opened at open, seen at at,
+// from tiles from the middle toward the heroes and a little aside; its seq and spotAnim) and walks
+// walk tiles a second to beside tiles from the middle, toward them. Then the
+// pull: pull.seconds of its boss dragging what's left (pull.prop) out of it, playing seq, its guard
+// down (BossDef.guard's damage) and nothing of its own; an anchor (FightAbilityDef.anchor) that
+// binds it then binds it bind seconds more, the pull that much longer, stunned through; and
+// without one, its first unleash of the phase (BossAttackDef.unleash) is wound up in quick
+// seconds, not its own. Then its threshold, the prop gone as its new look comes (or at its end).
+export type BossArrivalDef = {
+    seconds: number;
+    // The camera's lean to the middle (a share of the way): through the cut-scene, and the pull
+    pan: { scene: number; pull: number };
+    props: string[];
+    fall: { at: number; seconds: number; height: number; pose: string };
+    crash: {
+        pose: string;
+        spotAnims?: number[];
+        // Debris thrown off round it (spot animations, so many, out tiles from the middle)
+        debris?: { spotAnim: number; count: number; out: number };
+        shake?: number;
+        // Said as it lands: the phase's own toast (its name's on the bar), not one more
+        message?: string;
+        sound?: number;
+    };
+    explode: {
+        at: number;
+        pose: string;
+        from?: number;
+        spotAnims: { spotAnim: number; yaw?: number; height?: number; fit?: number }[];
+        shake?: number;
+        flash?: string;
+        goneAt: number;
+        sound?: number;
+        // Its floor's rubble thrown out as it goes (FloorDef.rubble)
+        rubble?: boolean;
+        // More bursts after it (at seconds into the cut-scene, each its spot animations and
+        // shake), so the blast holds as long as the wreck takes to go
+        again?: {
+            at: number;
+            spotAnims: { spotAnim: number; yaw?: number; height?: number; fit?: number }[];
+            shake?: number;
+            sound?: number;
+        }[];
+    };
+    appear: {
+        open: number;
+        at: number;
+        from: number;
+        seq: number;
+        spotAnim: number;
+        walk: number;
+        beside: number;
+        sound?: number;
+    };
+    pull: {
+        prop: string;
+        seconds: number;
+        seq: number;
+        spotAnim?: number;
+        // Heard as it begins (what it's dragging out coming loose)
+        sound?: number;
+        shout?: string;
+        message?: string;
+        bind: number;
+        boundMessage?: string;
+        quick: number;
+    };
+};
+
+export type BossChaseDef = {
+    place: string;
+    status: string;
+    message?: string;
+    shout?: string;
+    exit: {
+        seconds: number;
+        seq: number;
+        at: number;
+        spotAnim: number;
+        flash?: string;
+    };
+    wave: {
+        delay: number;
+        speed: number;
+        accel: number;
+        top: number;
+        shake: number;
+        // Most tiles along the way the front's ever behind the hero furthest on (pulled up to
+        // there each tick, H8): it can't be outrun, and stopping long is falling
+        behind?: number;
+        hard: { speed: number; top: number; behind?: number };
+    };
+    debris: {
+        attack: string;
+        every: number;
+        most: number;
+        ahead: [number, number];
+        fall: number;
+        shortRubble: number;
+        // Falling into its shadow: played so its spotTicks end as it lands
+        spotAnim?: number;
+        spotTicks?: number;
+    };
+    leave: number;
+    teleport: {
+        outSeq: number;
+        inSeq: number;
+        out: number;
+        in: number;
+        seconds: number;
+        sound?: number;
+    };
+    volley: { attack: string; every: number; first: number; range: [number, number] };
+    hold: number;
+    holdRadius: number;
+    portal: { x: number; y: number; nx: number; ny: number; reach: number; flash: string };
+    cause: string;
+};
+
 export type BossDef = {
     // Seconds between attacks
     attackInterval: number;
@@ -1630,6 +2210,9 @@ export type BossDef = {
     };
     intro?: BossIntroDef;
     phases?: BossPhasesDef;
+    // What else is in its fight to make havoc, never a target (BossHazardActorDef: Ocellus's
+    // Archive Guardian)
+    hazardActor?: BossHazardActorDef;
     // Seconds after one of its bullets hits a player before another can (a
     // second when unset): what a bullet hell's worth of petals can do to
     // someone stood in them
@@ -1642,6 +2225,10 @@ export type BossDef = {
     // victory screen, with the run standing still (Sim.falling; the run's time
     // is to the fall)
     fallSeconds?: number;
+    // As it falls (fallSeconds), the floor (MapDef.floor) comes back, all of it, from the arena's
+    // middle outwards over these seconds; spotAnims played on it as it falls (Ocellus's death)
+    fallRebuild?: number;
+    fallSpotAnims?: number[];
     // On a raid's expert mode, once enraged, it stares one way every `every` seconds, a quarter
     // turn at a time: a weapon's hit from within arc radians of that way does nothing to it and
     // hurts its wielder for damage instead, a hit every half second at most (Xarpus)
@@ -1773,6 +2360,11 @@ export type BossLookDef = {
     dark?: [number, number, number];
 };
 
+// A portal's mouth, in world tiles: its middle, the way its front faces (a unit vector, out of
+// it) and how far it reaches either side. Crossed from in front, what's crossing comes out of its
+// twin's front (Sim portals).
+export type PortalMouthDef = { x: number; y: number; nx: number; ny: number; half: number };
+
 // A statue a fight draws, and animates (BossAttackDef.statues), in world tiles:
 // its south-west tile, how many tiles across, and how the map turns it (rotation, 0 to 3).
 export type ArenaStatue = { x: number; y: number; size?: number; rotation?: number };
@@ -1806,7 +2398,81 @@ export type ArenaFeatures = {
     // rotation quarter turns, playing its own animation; glows: drawn unlit, a fire (the Awakened
     // Leviathan's broken boats and pillars, and a fire or two in them, which LightingDef lights).
     wreckage?: { x: number; y: number; locId: number; rotation?: number; glows?: boolean }[];
+    // Pairs of portals (PortalMouthDef), open in the phases that say so (BossPhasesDef gates): a
+    // hero walking into one mouth comes out of the other, and bolts and bullets crossing one come
+    // out of the other, turned with it. island: the floor group behind b, whose pair is shut
+    // while b's tile is gone; spotAnim: drawn at each mouth while it's open (Ocellus's gates to
+    // the islands)
+    gates?: {
+        a: PortalMouthDef;
+        b: PortalMouthDef;
+        island?: string;
+        spotAnim?: number;
+        // Played at both mouths as a hero goes through
+        passSpotAnim?: number;
+    }[];
+    // Artefacts on plinths (Ocellus's islands, ArenaArtefactDef): walked onto, one's the hero's
+    // for the rest of the run, its boon with it. One whose floor group goes first (a boss
+    // devouring it, BossPhasesDef devours) is lost with it, healing that boss heal of its
+    // hitpoints, with shout. None on hard mode unless hard. takenSpotAnim: played where one's
+    // taken
+    artefacts?: {
+        list: ArenaArtefactDef[];
+        heal?: number;
+        shout?: string;
+        hard?: boolean;
+        takenSpotAnim?: number;
+    };
+    // Places far apart on the map that its fight moves between (Ocellus's Archive, Rift and Vault,
+    // ArenaPlaceDef), the first where it begins: a phase's (BossPhasesDef place) or a dev's move
+    // takes everyone there (Sim.moveToPlace), and from then the place's middle and square are the
+    // fight's (rise, MapDef.bossArena)
+    places?: ArenaPlaceDef[];
 };
+
+// A place on a map of several (ArenaFeatures.places): its middle (as ArenaFeatures.rise), its boss
+// square (as MapDef.bossArena), where heroes are put as the fight moves there (arrive) and the
+// bosses (boss; its middle when unset), all in world tiles; and the floor group of all its tiles
+// (FloorDef), for what acts on the place as a whole
+export type ArenaPlaceDef = {
+    id: string;
+    name: string;
+    rise: { x: number; y: number };
+    bossArena: { baseX: number; baseY: number; size: number };
+    arrive: { x: number; y: number };
+    boss?: { x: number; y: number };
+    group?: string;
+};
+
+// An artefact of a fight's (ArenaFeatures.artefacts): its loc drawn at x, y (a tile's middle)
+// until it's taken or lost, taken by a hero within reach of it, on the floor group it's lost with.
+// iconObjId: the HUD's icon for it, an item's
+export type ArenaArtefactDef = {
+    id: string;
+    name: string;
+    description: string;
+    locId: number;
+    iconObjId: number;
+    x: number;
+    y: number;
+    group: string;
+    reach: number;
+    // Turned so many quarter turns, as a map's locs are
+    rotation?: number;
+    boon: ArtefactBoon;
+};
+
+// What an artefact gives the hero who takes it, for the rest of the run
+export type ArtefactBoon =
+    // Every warning a boss gives this much longer (Ocellus's Lantern: its light on the void)
+    | { kind: "warn"; seconds: number }
+    // The next hit that would leave them dead leaves them at 1, once (the Mask)
+    | { kind: "spare" }
+    // Their next count shots of their weapons hit times as hard (the Fresnel casing)
+    | { kind: "shots"; count: number; times: number }
+    // The fight's anchor (FightAbilityDef.anchor) reaches reach further and binds stun seconds
+    // longer (the Chainlinks)
+    | { kind: "chain"; reach: number; stun: number };
 
 // How a character fights, for the weapons only their class can find
 export type CombatStyle = "melee" | "ranged" | "magic";
@@ -1888,6 +2554,9 @@ export type WeaponDef = {
     iconObjId: number;
     // Player animation when used (played while standing still)
     playerSeq: number;
+    // A second animation it takes turns with, attack by attack (the Ascension crossbows' right hand
+    // after the left): playerSeq first. It shares the run pose's frame (runPose).
+    alternateSeq?: number;
     // A frame of playerSeq (its aim) that the upper body takes for a moment
     // after each attack on the move, over the run's legs, while it's the
     // weapon in hand: so a shot can be seen while kiting. One frame, baked
@@ -2274,6 +2943,9 @@ export type CombatGoal =
     // In one run, the fight's button (MapDef.fight.ability) landed on its boss count times;
     // opened: only while the boss's guard was down (BossDef.guard)
     | { kind: "abilityHits"; abilityId: string; count: number; opened?: boolean }
+    // In one run, this many of the map's artefacts (ArenaFeatures.artefacts) taken: never on a
+    // run without them (hard mode's Ocellus)
+    | { kind: "artefacts"; count: number }
     // The Tombs of Amascut: this path cleared, its room and its boss (any of them, without one)
     | { kind: "clearPath"; path?: string }
     // The Tombs of Amascut: this path's puzzle room beaten without a mistake in it (Sim's
@@ -2580,14 +3252,15 @@ export type MapDef = {
     // One boss fight and nothing else (Phosani's Nightmare): no waves, no
     // picks and no items, and its final boss rises as the run begins. Outside
     // the campaign's chain like a seasonal map, and open once requires (a map
-    // id) has been beaten; it can't be endless. Everyone plays character there,
+    // id) has been beaten, or from the start without one; it can't be endless. Everyone plays character there,
     // an adventurer made for the fight, whose starting weapon begins at
     // weaponLevel: that's the whole kit, and the fight's balanced to it.
     // strikeReach: tiles a strike (WeaponDef kind strike) finds its targets
     // within, when it isn't the usual 12 (the boss has to be close to be hit)
     // ability: the fight's own button (FightAbilityDef).
     fight?: {
-        requires: string;
+        // Open from the start when unset (Ocellus)
+        requires?: string;
         character: string;
         weaponLevel: number;
         strikeReach?: number;
@@ -2599,6 +3272,10 @@ export type MapDef = {
         stats?: Partial<Stats>;
         // Played on your own only (a quest's fights): never a co-op room's map
         solo?: boolean;
+        // What its adventurer's weapons hit for here, of what they do in other runs: a fight
+        // tuned to a weapon that's since been strengthened as a reward for other runs keeps its
+        // numbers (Ocellus's Ascension crossbows, half)
+        weaponDamage?: number;
     };
     // How the map's drawn, 1 as the game is and lower darker
     brightness?: number;
@@ -2928,8 +3605,10 @@ export type LightingDef = {
     // can change it for a while (BossPhasesDef light, Sim.dimTo).
     ambient?: number;
     ambientColor?: number;
-    // Lights that stay put, world tiles. Sim lights: weapons aim by them (litTargetsOnly).
-    lights?: (LightLook & { x: number; y: number })[];
+    // Lights that stay put, world tiles. Sim lights: weapons aim by them (litTargetsOnly). rides:
+    // a floor's tile (world tiles) it's out while gone, the light of what stands on it
+    // (FloorDef.riders: a brazier falling with its floor)
+    lights?: (LightLook & { x: number; y: number; rides?: { x: number; y: number } })[];
     // A light round each player. A sim light.
     player?: LightLook;
     // Scenery that lights itself, by loc id: every one on the map. Only drawn: weapons don't aim
@@ -3344,6 +4023,15 @@ export type MapPropDef = {
     y: number;
     yaw?: number;
     scale?: number;
+    // A prop that acts (Ocellus's Archive Guardian): its name (Sim.setPropPose), and its poses by
+    // name, each an animation played from when it's set, then on into then (looped when unset);
+    // seq is its pose till one's set. Drawn only while the fight's in place (ArenaFeatures.places)
+    id?: string;
+    poses?: Record<string, { seq: number; then?: string }>;
+    place?: string;
+    // Not drawn till the sim poses it (Ocellus's Guardian and Blade falling into the Vault,
+    // BossArrivalDef), nor once it's hidden it (Sim.hideProp)
+    unseen?: boolean;
     // A lair's boss, asleep (MapDef.lairs, by LairDef.id): from its fight's start drawn as awake
     // instead (his throne, empty), or not at all without it, as it's up and fighting; and so once
     // it's beaten.
@@ -3528,6 +4216,19 @@ export type CinematicShotDef =
 // those and nothing else. To make it your own (scaperune/CLAUDE.md, "Floors that fight back"):
 // shape or ascii for which tiles there are, skins for what they look like, tiles for which skin,
 // type and slab size goes where.
+// The void laid over something (BossAttackDef.voids, FloorDef.voids): a loc every tiles apart,
+// fitted so its model reaches fit tiles from its middle (the void pool's black is about half
+// that across each way), no more than most of them (the nearest the hero)
+export type VoidPoolsDef = { locId: number; every: number; fit: number; most?: number };
+
+// What a floor's carve keeps (FloorDef.carve): its tiles (world), each's skin and tag (a number
+// of the fight's: the Rift's ways), and points the fight reads (the Rift's perches, world)
+export type FloorCarving = {
+    tiles: { x: number; y: number; skin?: number; tag?: number; junction?: boolean }[];
+    points: { x: number; y: number }[];
+};
+export type FloorCarveDef = { group: string; lay: (random: () => number) => FloorCarving };
+
 export type FloorDef = {
     // World tiles, both ends in: the box the floor's in. Its tiles are counted from its south-west
     // corner (floor tiles) by everything below.
@@ -3583,8 +4284,10 @@ export type FloorDef = {
         // Rows a script's dropRows never takes: the last in front of the boss (a fight's own
         // dropRows can say otherwise, with keep)
         keepRows: number;
-        // As tiles fall, and as the player's hurt by one
+        // As tiles fall, and as the player's hurt by one; heard at most once every soundGap
+        // seconds (H8: the Rift's wave, a few tiles every tick, played it all the time)
         sound: number;
+        soundGap?: number;
         // A fragile tile's warning is this much of warn (default 0.5), and it falls by itself
         // after it's risen this many times (default 2)
         fragile?: { warn?: number; hits?: number };
@@ -3599,6 +4302,77 @@ export type FloorDef = {
     // regular grid): pillars holding it up, beams between them, and the arena's wall going down
     // round its edge, over a glow far below
     under?: { pillar: number; beam: number; wall: number };
+    // What's far down under a floor, seen through its holes (client/FloorView.ts): one of locs in
+    // each every-by-every cell of the floor, picked and placed in it by the floor's seed, depth
+    // tiles down (between the two), turned any way, tinted (Ocellus's lower Archive: its roots
+    // and fallen shelves). Only near a hole, as under is.
+    // round: drawn too in the void within this many tiles of the floor's edge, whole or not, so
+    // what's far below shows past the floor from the start
+    below?: {
+        locs: number[];
+        every: number;
+        depth: [number, number];
+        tint: number;
+        round?: number;
+    };
+    // What floats in the void round the floor (client/FloorView.ts), drawn all the time: one of
+    // locs in each every-by-every cell of the box that's void within reach tiles of the floor,
+    // depth tiles down, scaled, turned and bobbing slowly, all by the floor's seed (the Archive's
+    // rubble)
+    drift?: {
+        locs: number[];
+        every: number;
+        reach: number;
+        depth: [number, number];
+        scale: [number, number];
+        tint?: number;
+    };
+    // Each tile's height and ramp drawn by hand, as ascii is (a row a string, the north row first):
+    // a character a tile in ascii, its height in tiles in heights; in ramps, "^", ">", "v" and
+    // "<" are ramps up north, east, south and west. Laid before the tiles rules, which can say
+    // otherwise. A ramp's height is its middle's: ramps one after another the same way make one
+    // long slope (FloorTileRuleDef.ramp).
+    levels?: { ascii: string[]; heights: Record<string, number>; ramps?: string[] };
+    // Heights closer than this many tiles are a step anyone walks up, not a ledge (where ramps
+    // that don't line up meet)
+    step?: number;
+    // Its pillars stop a boss's bullets too (BulletPatternDef: a rift's bolts), as they stop
+    // everyone's shots
+    pillarsStopBullets?: boolean;
+    // How it breaks up as it falls, the Fractured Archive's way (FloorCollapseDef,
+    // client/FloorView.ts): drawn only, the floor's rules are the same without it
+    collapse?: FloorCollapseDef;
+    // Big pieces of scenery that are the floor's look over some of its groups (FloorPieceDef,
+    // client/FloorView.ts): the real Archive's slices and straights. Drawn only: the tiles they
+    // cover aren't drawn, and the floor's rules are the same without them
+    pieces?: FloorPieceDef[];
+    // The pieces' faces wholly more than this many tiles under the floor left out (the slices'
+    // rock hangs 12 tiles down), for a phone
+    piecesCut?: number;
+    // How many slabs deep a hole's edge is drawn (FloorView's EDGE_TINTS, all four when unset)
+    edgeLayers?: number;
+    // Seconds a piece is still drawn falling after its last tile's gone (the Archive's fall on
+    // down 12 tiles, out of sight, several thousand triangles each), and as long before it's
+    // together again as it comes back; all of its animation without
+    piecesFall?: number;
+    // Groups that go as one (FloorUnitDef): the Archive's slices and straights, which can't be
+    // seen to break in pieces of their own
+    units?: FloorUnitDef[];
+    // Scenery that stands on the floor and goes with it (FloorRiderDef, client/FloorView.ts): the
+    // Archive's and the Rift's braziers. Drawn only
+    riders?: FloorRiderDef[];
+    // What's left of something blown apart, lying on it (FloorRubbleDef: the Guardian's wreckage
+    // in Ocellus's Vault): nothing till it's thrown (BossArrivalDef explode.rubble), then each
+    // piece blocks exactly the footprint it's drawn over while every tile under it stands
+    rubble?: FloorRubbleDef;
+    // The void coming up through its tiles as they're warned to go, in these groups (a place's):
+    // a loc on every so many tiles of what's warned, the nearest few (BossFightView, Ocellus's
+    // Vault and Rift)
+    voids?: VoidPoolsDef & { groups: string[] };
+    // A group of its tiles laid afresh for each run (Ocellus's Rift): what lay keeps of it, from
+    // the run's own random numbers (the same seed, the same tiles); the rest are taken out as the
+    // run begins, never floor (ArenaFloor.carve)
+    carve?: FloorCarveDef;
     // The light under the floor, in its cracks as tiles tremble and far below (0xRRGGBB)
     glow?: number;
     // How a pattern shows every tile it'll hit from the moment it starts, unless it says
@@ -3620,6 +4394,113 @@ export type FloorDef = {
     triggers?: Record<string, FloorTriggerDef>;
     // The floor's phases by name (FloorActionDef "phase"): another script, and skins swapped
     phases?: Record<string, FloorPhaseDef>;
+};
+
+// Rubble thrown out over a floor (FloorDef.rubble), from a point (world tiles, height tiles up) on
+// an arc peak tiles high, each piece over flight seconds after its own delay, to lie where it
+// lands. A piece is a loc's model fitted to its footprint (world tiles, x0 to x1 and y0 to y1: the
+// model's own extent, unturned, in model tiles from its origin, stretched to it), and blocks
+// exactly that box (Sim.rubbleBoxes) while it lies there: its tiles drawn scorched dark (scorch, a
+// tint), so its edge reads. It goes as the first tile under it goes, falling with it, and is back
+// once they all are (the floor's riders', client/FloorView.ts). Bolts and spells pass over it.
+export type FloorRubbleDef = {
+    from: { x: number; y: number; height: number };
+    peak: number;
+    flight: number;
+    scorch: number;
+    // Its models drawn this many times taller than they are (their footprint's still exact)
+    tall?: number;
+    pieces: FloorRubblePieceDef[];
+};
+export type FloorRubblePieceDef = {
+    loc: number;
+    x0: number;
+    y0: number;
+    x1: number;
+    y1: number;
+    extent: { x0: number; z0: number; x1: number; z1: number };
+    turn?: number;
+    delay?: number;
+};
+
+// A loc standing on a floor (FloorDef.riders), drawn by client/FloorView.ts rather than laid with
+// the map, so it goes with the floor: it rattles as the tile it's on is warned, falls with it,
+// turning over and fading, and comes back with it. Its middle in world tiles (x, y), turned
+// (0 to 3, as a loc's rotation), playing its own animation if animated (a brazier's flame). on:
+// the world tile it stands on, when that isn't the one under it (a brazier over the void beside
+// an island, which falls with the island's tile). Its light, if it has one (LightingDef lights,
+// rides), goes out as it falls.
+export type FloorRiderDef = {
+    locs: { loc: number; animated?: boolean }[];
+    x: number;
+    y: number;
+    turn?: number;
+    on?: { x: number; y: number };
+};
+
+// A floor that breaks up in blocks as it falls (FloorDef.collapse), as the Fractured Archive's
+// does, drawn by client/FloorView.ts from the floor's own falls (the sim never reads it). Blocks
+// are size by size tiles, laid from origin (world tiles, a block's south-west corner) both ways.
+// At least least of a block's tiles going together (in the same half second) go as a block:
+// - through their warning, a crack (one of cracks, locs) opens across the block's middle;
+// - one of bursts (spot animations, played once) grows over it, timed to be full as the tiles go
+//   (bigBursts instead when big or more tiles go in that tick, far and wide);
+// - as they go, rubble (a spot animation) kicks up at its middle and debris falls with it.
+// Scaled to what's going (a full block at 1). Only the most blocks nearest the player are
+// drawn so, each within near tiles; the rest fall tile by tile, as any floor's do.
+export type FloorCollapseDef = {
+    size: number;
+    origin: { x: number; y: number };
+    least: number;
+    cracks?: number[];
+    bursts: number[];
+    bigBursts?: number[];
+    big?: number;
+    rubble?: number;
+    debris?: number[];
+    near: number;
+    most: number;
+};
+
+// A piece of the floor that's one big model over a group of its tiles (FloorDef.pieces), as the
+// Fractured Archive's floor is its slices and straights, drawn by client/FloorView.ts from the
+// floor's own falls (the sim never reads it). Its tiles (group) aren't drawn as tiles: whole is
+// drawn while none of them is going. Once one is, parts are drawn instead, each over its own
+// tiles (its group): while they're warned, its warning loc on its seq (held at its last frame),
+// starting so it ends as its fall loc starts; then its fall loc on its seq once, starting at
+// seconds before its tiles go, so they go as it's seen to break away; gone once that's played.
+// A part whose tiles aren't going yet is its fall loc at its first frame, whole.
+// Locs are at world tiles, their footprint's south-west corner as the map places one, turned
+// quarter turns (as a map's loc: its size, unturned, swapped on odd turns), at the group's height.
+export type FloorPieceDef = {
+    group: string;
+    // Tiles up (or down) it's drawn, over the floor's base: its tiles' height
+    height?: number;
+    whole: FloorPieceLocDef[];
+    parts: FloorPiecePartDef[];
+    // What a dev button does to make it fall (?devtools), and its name there
+    fall?: FloorActionDef[];
+    name?: string;
+};
+export type FloorPieceLocDef = {
+    loc: number;
+    size: [x: number, y: number];
+    x: number;
+    y: number;
+    turn?: number;
+    seq?: number;
+};
+// A group of the floor that goes as one (FloorDef.units): what takes some of its tiles for good
+// in pieces (a phase's rings as they obliterate the floor from the edge in) takes it all, none
+// sooner than it would have, each stage after seconds after the first (its pieces' fall, staged)
+export type FloorUnitDef = {
+    group: string;
+    stages: { group: string; after: number }[];
+};
+export type FloorPiecePartDef = {
+    group: string;
+    warn?: FloorPieceLocDef;
+    fall: FloorPieceLocDef & { seq: number; at: number };
 };
 
 export type FloorBeatDef = {
@@ -3672,7 +4553,9 @@ export type FloorTriggerDef = {
 // aimed at falls (a boss's). arm: a trigger armed or disarmed. phase: one of FloorDef.phases.
 export type FloorActionDef = (
     | { kind: "pattern"; pattern: FloorPatternDef | string }
-    | { kind: "drop"; group: string }
+    // whole: all of the group at once or none of it, by the never-split rule (an island going)
+    // forever: all of it, whatever it splits, never to rebuild by itself
+    | { kind: "drop"; group: string; whole?: boolean; forever?: boolean }
     | { kind: "raise"; group: string }
     | { kind: "slam"; group: string }
     | { kind: "dropUnder" }

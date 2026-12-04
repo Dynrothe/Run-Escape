@@ -412,6 +412,65 @@ describe("raised tiles and ramps", () => {
         expect(side.player.x).toBeLessThan(RECT.x0 + 10);
     });
 
+    // A slab 1 up across rows 12 and up, reached by a ramp two tiles long at column 5 (rows 10
+    // and 11), drawn by hand (FloorDef.levels)
+    const terrace = () => {
+        const ascii: string[] = [];
+        const ramps: string[] = [];
+        for (let y = SIZE_Y - 1; y >= 0; y--) {
+            let row = "";
+            let rampRow = "";
+            for (let x = 0; x < SIZE_X; x++) {
+                const ramp = x === 5 && (y === 10 || y === 11);
+                row += y >= 12 ? "h" : ramp ? (y === 10 ? "q" : "t") : "l";
+                rampRow += ramp ? "^" : ".";
+            }
+            ascii.push(row);
+            ramps.push(rampRow);
+        }
+        return quiet({
+            levels: { ascii, heights: { l: 0, q: 0.25, t: 0.75, h: 1 }, ramps },
+        });
+    };
+
+    test("levels by hand: a ramp two tiles long is one slope, its sides ledges", () => {
+        const floor = new ArenaFloor(terrace(), field(), new Rng(1), T);
+        const steps = floor["grid"].steps;
+        const x = RECT.x0;
+        const y = RECT.y0;
+        expect(floor.liftAt(x + 5.5, y + 10)).toBeCloseTo(0, 5);
+        expect(floor.liftAt(x + 5.5, y + 11)).toBeCloseTo(0.5, 5);
+        expect(floor.liftAt(x + 5.5, y + 11.5)).toBeCloseTo(0.75, 5);
+        expect(floor.liftAt(x + 5.5, y + 12.5)).toBe(1);
+        // Up it, and up the slab's edge beside it: yes, then no
+        expect(steps.can(x + 5, y + 10, 0)).toBe(true);
+        expect(steps.can(x + 5, y + 11, 0)).toBe(true);
+        expect(steps.can(x + 6, y + 11, 0)).toBe(false);
+        expect(steps.can(x + 5, y + 11, 1)).toBe(false);
+    });
+
+    test("a floor's ledges keep it apart: only its ramp joins its heights", () => {
+        const floor = new ArenaFloor(terrace(), field(), new Rng(1), T);
+        const pieces = () => floor["pieces"]([]).pieces;
+        expect(pieces()).toBe(1);
+        // Without the ramp, the slab's a piece of its own
+        const ramp = [
+            floor.index(RECT.x0 + 5, RECT.y0 + 10),
+            floor.index(RECT.x0 + 5, RECT.y0 + 11),
+        ];
+        expect(floor.wouldSplit(ramp)).toBe(true);
+        expect(floor.cutOff(ramp, [floor.index(RECT.x0, RECT.y0)]).length).toBe(
+            SIZE_X * (SIZE_Y - 12),
+        );
+        // and a tile beside a ledge isn't beside floor it can rebuild onto
+        expect(
+            floor.ledgeBetween(
+                floor.index(RECT.x0 + 6, RECT.y0 + 11),
+                floor.index(RECT.x0 + 6, RECT.y0 + 12),
+            ),
+        ).toBe(true);
+    });
+
     test("a run on another map starts with no ledges left over", () => {
         const grid = field();
         new ArenaFloor(platform(), grid, new Rng(1), T);

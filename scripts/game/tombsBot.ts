@@ -13,10 +13,8 @@ import {
     WARDENS,
     ZEBAK,
 } from "../../src/game/content/tombs";
-import { getWeapon, getWeaponStyle } from "../../src/game/content/weapons";
-import { ChestAction, shouldWear } from "../../src/game/core/Loot";
+import { getWeaponStyle } from "../../src/game/content/weapons";
 import { PLAYER_SPEED, type Sim, wardenFrontRow } from "../../src/game/core/Sim";
-import { type UpgradeChoice } from "../../src/game/core/Upgrades";
 import { isCircleFree } from "../../src/game/core/world/Collision";
 import { FlowField, canStep } from "../../src/game/core/world/FlowField";
 import {
@@ -198,27 +196,6 @@ export function setSmites(on: boolean): void {
 // In to the boss whose guard is down while the button's ready (bossReads), if it uses it
 function punishMove(sim: Sim): Point | undefined {
     return SMITES ? buttonMove(sim) : undefined;
-}
-
-// Wears gear unless what's worn is better (counting sets, like the casket's
-// advice), keeps utility items when they fit
-export function chestAction(sim: Sim): ChestAction {
-    const chest = sim.chest!;
-    const item = getItem(chest.itemId);
-    if (item.kind === "utility") {
-        return sim.canStash(item.id) ? "take" : "use";
-    }
-    return shouldWear(sim.gear, sim.gearUpgrades, item, chest.upgrades) ? "take" : "alch";
-}
-
-// For both bots' level ups: a keris pick's place in its list (the plain one 0, Amascut's last), so
-// the bot sets the best jewel it has, as a player would. 0 for anything else, so the Ancient spell
-// and hilt picks go as they always have.
-export function kerisPickRank(choice: UpgradeChoice): number {
-    if (choice.kind !== "hilt" || getWeapon(choice.into).family !== "keris") {
-        return 0;
-    }
-    return getWeapon(choice.weaponId).hilts?.into.findIndex((i) => i.weaponId === choice.into) ?? 0;
 }
 
 // Eats when hurt, throws chinchompas into crowds, drinks antidotes when

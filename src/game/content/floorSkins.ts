@@ -135,4 +135,12 @@ export const FLOOR_SKINS = {
         light: 0xff6a1a,
         idle: { spotAnim: 2246, every: 3.2, share: 3, scale: 0.6 },
     },
+    // The Fractured Archive's (Ocellus's Archive's Heart, content/archiveHeart.ts): its Guthixian
+    // floor tile, grey-green, 16 triangles; the same with a lighter inset; the jump platform's rock
+    // (a tile's, with gaps between: give it a tile under it); and Ocellus's room's centre piece, a
+    // 5 by 5 octagonal dais on a column six tiles deep (lower it that far, with a tile under it)
+    archiveTile: { loc: 63207 },
+    archiveInsetTile: { loc: 63214 },
+    archiveRock: { loc: 62686, height: 0.06 },
+    archiveDais: { loc: 62955, size: 5, height: -5.9 },
 } satisfies Record<string, FloorSkinDef>;

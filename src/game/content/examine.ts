@@ -95,6 +95,8 @@ export const WEAPON_EXAMINE: Record<string, string> = {
         "A crossbow made to slay dragons. Heavy bolts that pass through, and hit bosses again.",
     armadyl_crossbow:
         "A crossbow of Armadyl's order. Its bolts pass through, and some are enchanted.",
+    ascension_crossbows:
+        "A pair of crossbows from the Fractured Archive, loosed left and right in turn.",
     crystal_bow: "A bow grown from crystal. Its arrows split into three where they first strike.",
     corrupted_bow:
         "A crystal bow, corrupted and perfected. Its arrows split into five where they strike.",
