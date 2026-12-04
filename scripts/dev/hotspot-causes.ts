@@ -1,5 +1,6 @@
 // Why enemies got stuck, map by map: reads a sim-report.ts --json file and, for each stuck
-// episode (with where the nearest hero stood), works out which of three it was:
+// episode (with where the nearest hero stood), works out which of four it was (or unknown, for
+// an episode that doesn't say where the hero was):
 //   beyond  the hero can be reached, but only by a way round longer than the flow field's window,
 //           so the enemy walks straight at them into whatever's between (Sim's fallback)
 //   sealed  the enemy's somewhere that doesn't connect to the hero at all
@@ -17,7 +18,7 @@ import { readFileSync } from "node:fs";
 import { getMap } from "../../src/game/content/maps";
 import { ArenaGrid } from "../../src/game/core/world/ArenaGrid";
 import { loadRegionData } from "../game/collision-snapshot";
-import { newField, walkFrom } from "./flow-reach";
+import { fieldTarget, newField, walkFrom } from "./flow-reach";
 import { fail } from "./simRuns";
 
 type Cause = "beyond" | "sealed" | "wall" | "crowd" | "unknown";
@@ -115,8 +116,8 @@ function analyse(r: Report["reports"][number], top: number, sample: number) {
         if (e.heroX === undefined || e.heroY === undefined) {
             return { cause: "unknown" };
         }
-        const hx = Math.floor(e.heroX);
-        const hy = Math.floor(e.heroY);
+        // From the tile the game's field works out from, which isn't the hero's when that's solid
+        const { x: hx, y: hy } = fieldTarget(grid, e.heroX, e.heroY);
         const ex = Math.floor(e.x);
         const ey = Math.floor(e.y);
         const key = `${hx},${hy}`;

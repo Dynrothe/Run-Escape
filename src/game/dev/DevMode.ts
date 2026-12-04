@@ -9,7 +9,7 @@
 import type { Overlay } from "../client/Overlay";
 import type { ChestAction } from "../core/Loot";
 import type { Sim } from "../core/Sim";
-import type { SaveData } from "../core/save";
+import { NewerSaveError, type SaveData } from "../core/save";
 import { findFreeSpot } from "../core/world/Collision";
 import { chestAction, eventChoice, pickChoice } from "./autoPick";
 import { AutoPlay } from "./autoPlay";
@@ -17,7 +17,7 @@ import { DevMenu } from "./devMenu";
 import { Hotspot, SimHotspots } from "./simHotspots";
 import { StuckView, drawLines } from "./stuckView";
 import { StuckWatch, summarise } from "./stuckWatch";
-import { forgetKeptSave, keepSave, keptSave, unlockEverything } from "./unlockAll";
+import { forgetKeptSave, hasKeptSave, keepSave, keptSave, unlockEverything } from "./unlockAll";
 
 // What the tools need of the game, and nothing more
 export type DevHost = {
@@ -29,9 +29,11 @@ export type DevHost = {
     resolveChest(action: ChestAction): void;
     chooseEvent(index: number): void;
     leaveEvent(): void;
-    // The save, and replacing it through GameClient's own save path (Unlock everything)
+    // The save, and replacing it through GameClient's own save path (Unlock everything), with the
+    // game's version for keeping a copy as an export is kept
     save(): SaveData;
     setSave(save: SaveData): void;
+    gameVersion(): string;
 };
 
 export const SPEEDS = [1, 2, 4, 8];
@@ -138,16 +140,27 @@ export class DevMode {
 
     // Unlock everything is on while a save's kept to go back to (unlockAll.ts), across reloads
     get unlocked(): boolean {
-        return keptSave() !== undefined;
+        return hasKeptSave();
     }
 
     setUnlocked(on: boolean): void {
+        const version = this.host.gameVersion();
         if (on && !this.unlocked) {
             const save = this.host.save();
-            keepSave(save);
+            keepSave(save, version);
             this.host.setSave(unlockEverything(save));
         } else if (!on) {
-            const kept = keptSave();
+            let kept: SaveData | undefined;
+            try {
+                kept = keptSave(version);
+            } catch (error) {
+                if (!(error instanceof NewerSaveError)) {
+                    throw error;
+                }
+                // Kept by a newer game (another branch's): it stays on, to put back from there
+                console.warn("Unlock everything: the kept save is from a newer game", error);
+                return;
+            }
             if (kept) {
                 this.host.setSave(kept);
                 forgetKeptSave();

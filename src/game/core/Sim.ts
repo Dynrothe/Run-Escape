@@ -5553,13 +5553,17 @@ export class Sim {
                     }
                     // No way to them in the field's window: straight at them for a moment, as
                     // ever, then brought round (UNREACHABLE_RELOCATE_TICKS)
-                    if (!flight && this.relocatesWhenUnreachable(enemy, stationary)) {
+                    if (!flight && this.relocatesWhenUnreachable(enemy, stationary, distance)) {
                         enemy.unreachable = (enemy.unreachable ?? 0) + 1;
                         if (enemy.unreachable >= UNREACHABLE_RELOCATE_TICKS) {
                             enemy.unreachable = 0;
                             this.relocate(enemy);
                             continue;
                         }
+                    } else {
+                        // Not one that's brought round, or not now (it's in a brawl, or in
+                        // range to shoot): its time starts over
+                        enemy.unreachable = 0;
                     }
                 }
 
@@ -6008,18 +6012,28 @@ export class Sim {
         out.y = y / size;
     }
 
-    // Ahead of the player if they're moving, so they keep running into things,
-    // or behind them
     // Whether an enemy with no way to the player is brought back near them after a while: one
-    // that's after the player, not a boss (which stays where its fight is), one that keeps to its
-    // spot or pocket, or one going somewhere else (to heal, away, round a boss)
-    private relocatesWhenUnreachable(enemy: Enemy, stationary: boolean): boolean {
+    // that's after the player and can't get at them from where it is. Not a boss (which stays
+    // where its fight is), one that keeps to its spot or pocket, one going somewhere else (to
+    // heal, away, round a boss), one fighting another army (at its foe, as it's meant to), or a
+    // ranger or mage in range, as its shots go over what's between
+    private relocatesWhenUnreachable(enemy: Enemy, stationary: boolean, distance: number): boolean {
         const def = enemy.def;
+        const foe = enemy.foe;
         return (
-            !enemy.boss && !stationary && !enemy.pocket && !def.heals && !def.flees && !def.circles
+            !enemy.boss &&
+            !stationary &&
+            !enemy.pocket &&
+            !def.heals &&
+            !def.flees &&
+            !def.circles &&
+            !(foe && !foe.dead) &&
+            !(def.shot && distance <= def.shot.range)
         );
     }
 
+    // Ahead of the player if they're moving, so they keep running into things,
+    // or behind them
     private relocate(enemy: Enemy, behind = false): void {
         const player = this.player;
         const side = behind ? -1 : 1;

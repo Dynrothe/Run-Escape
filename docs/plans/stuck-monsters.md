@@ -218,3 +218,14 @@ Agreed before any were written:
   comes from its own side, so one queues behind its own front line. The watch leaves out one
   touching the other team, not one queued behind it, so those still count; that's expected, and
   isn't a bug to fix. Read Castle Wars' (and God Wars') stuck numbers with that in mind.
+- 2026-12-04: **Merged into release-0.40.0, with two more left where they are.** An enemy
+  fighting another army (`faction`, at its `foe`) and a ranger or mage in range of the hero
+  (shots go over walls) are busy where they are, as the stuck watch already counts them, so their
+  time starts over instead of their being brought round mid-fight (`relocatesWhenUnreachable`;
+  `unreachable.test.ts` has both). `hotspot-causes.ts` and `flow-reach.ts` now work the field
+  out from the tile the game's does (`fieldTarget`, the nearest open one when the hero stands on
+  a solid tile). Sims on release-0.40.0 (`sim-report.ts`, warrior, wizard and ranger, 4 seeds,
+  `META=max ARMOURY=max`), before, the PR as written and fixed: enemies' stuck seconds a run
+  Barrows 1,417 → 760, the Desert 3,482 → 681, Kourend 4,014 → 1,971 (wins 12, 10 and 5 of 12
+  → 12, 10 and 4); God Wars and Castle Wars exactly as before (relocation never fired there). The
+  fix came out the same as the PR as written on all five: neither case came up in these runs.

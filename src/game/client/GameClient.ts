@@ -4078,6 +4078,7 @@ export class GameClient implements GameFrameHandler {
                         this.useSave(save);
                         this.persist();
                     },
+                    gameVersion: () => this.saveStore.gameVersion,
                 });
                 this.devMode.menu.toggle();
                 (window as any).devMode = this.devMode;

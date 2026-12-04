@@ -196,7 +196,7 @@ export class DevMenu {
                 kind: "toggle",
                 label: "Unlock everything",
                 hint: dev.unlocked
-                    ? "Every map, adventurer and item. Off puts your save back"
+                    ? "Every map, adventurer and item. Off puts your save back as it was: what's earned since goes"
                     : "Every map, adventurer and item; your save's kept to put back",
                 on: dev.unlocked,
                 set: (on) => dev.setUnlocked(on),

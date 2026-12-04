@@ -31,33 +31,36 @@ const ARROWS: Record<string, string> = {
     "-1,1": "7",
 };
 
-export type Reach = {
-    // The flow field from the hero's tile reaches the enemy's
-    reached: boolean;
-    // Steps between them anywhere in the arena, or undefined when they don't connect
-    walk?: number;
-    // "field": the field reaches it, so whatever holds it is something the field steps past;
-    // "beyond": they connect, but past the field's window; "sealed": they don't connect
-    cause: "field" | "beyond" | "sealed";
-};
-
-// Why an enemy at (ex, ey) isn't getting to a hero at (hx, hy), in world tiles. The field is
-// worked out again for each hero tile, so a caller with many enemies by one hero should group them.
-export function reach(
-    grid: ArenaGrid,
-    arena: { baseX: number; baseY: number; sizeX: number; sizeY: number },
-    field: FlowField,
-    hx: number,
-    hy: number,
-    ex: number,
-    ey: number,
-): Reach {
-    if (field.targetX !== hx || field.targetY !== hy) {
-        field.update(grid, hx, hy);
+// The tile the game's flow field works out from, for a hero standing at (x, y), as
+// Sim.updateFlowField picks it: theirs, or when that's solid (standing on part of an object's,
+// or pressed into scenery) the nearest open one within 3. From a solid tile the field would
+// reach nothing, and every enemy would look past its reach.
+export function fieldTarget(grid: ArenaGrid, x: number, y: number): { x: number; y: number } {
+    const fromX = Math.floor(x);
+    const fromY = Math.floor(y);
+    if (!grid.isSolid(fromX, fromY)) {
+        return { x: fromX, y: fromY };
     }
-    const reached = field.isReachable(ex, ey);
-    const walk = walkSteps(grid, arena, hx, hy, ex, ey);
-    return { reached, walk, cause: reached ? "field" : walk === undefined ? "sealed" : "beyond" };
+    let best = Infinity;
+    let target = { x: fromX, y: fromY };
+    for (let d = 1; d <= 3 && best === Infinity; d++) {
+        for (let ty = fromY - d; ty <= fromY + d; ty++) {
+            for (let tx = fromX - d; tx <= fromX + d; tx++) {
+                if (
+                    Math.max(Math.abs(tx - fromX), Math.abs(ty - fromY)) !== d ||
+                    grid.isSolid(tx, ty)
+                ) {
+                    continue;
+                }
+                const distance = Math.hypot(tx + 0.5 - x, ty + 0.5 - y);
+                if (distance < best) {
+                    best = distance;
+                    target = { x: tx, y: ty };
+                }
+            }
+        }
+    }
+    return target;
 }
 
 export function newField(): FlowField {
@@ -76,11 +79,12 @@ function main(): void {
     const map = getMap(mapId);
     const grid = new ArenaGrid(loadRegionData(map));
     const field = new FlowField(FLOW_FIELD_SIZE);
-    field.update(grid, hx, hy);
+    const target = fieldTarget(grid, hx + 0.5, hy + 0.5);
+    field.update(grid, target.x, target.y);
     const step = { x: 0, y: 0 };
     const reached = field.isReachable(ex, ey);
     const fieldStep = field.getStep(grid, ex, ey, step) ? { ...step } : undefined;
-    const walk = walkSteps(grid, map.arena, hx, hy, ex, ey);
+    const walk = walkSteps(grid, map.arena, target.x, target.y, ex, ey);
     const verdict = reached
         ? "the flow field reaches it: if it's stuck, it's on something the field steps past"
         : walk === undefined
@@ -90,7 +94,17 @@ function main(): void {
     if (json) {
         console.log(
             JSON.stringify(
-                { map: mapId, hero: [hx, hy], enemy: [ex, ey], reached, fieldStep, walk, verdict },
+                {
+                    map: mapId,
+                    hero: [hx, hy],
+                    // Where the field works out from (the hero's tile, or the nearest open one)
+                    fieldFrom: [target.x, target.y],
+                    enemy: [ex, ey],
+                    reached,
+                    fieldStep,
+                    walk,
+                    verdict,
+                },
                 null,
                 2,
             ),
@@ -98,6 +112,11 @@ function main(): void {
         return;
     }
     console.log(`${mapId}: hero ${hx}, ${hy}; enemy ${ex}, ${ey}`);
+    if (target.x !== hx || target.y !== hy) {
+        console.log(
+            `  the hero's tile is solid: the field's from ${target.x}, ${target.y}, as the game's is`,
+        );
+    }
     console.log(`  flow field reaches the enemy: ${reached ? "yes" : "no"}`);
     console.log(`  connected in the arena: ${walk === undefined ? "no" : `yes, ${walk} steps`}`);
     console.log(`  so ${verdict}\n`);
@@ -180,7 +199,7 @@ function walkSteps(
     return walkFrom(grid, arena, ax, ay)(bx, by);
 }
 
-// Only as a script: hotspot-causes.ts imports reach()
+// Only as a script: hotspot-causes.ts imports fieldTarget, newField and walkFrom
 if (process.argv[1]?.endsWith("flow-reach.ts")) {
     main();
 }

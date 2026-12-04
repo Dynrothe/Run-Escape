@@ -3156,8 +3156,10 @@ touch the menu. Keep it that way: no dev tool behind a URL flag alone, and nothi
   speed and god mode on, a run in the browser plays as the bot's sims do, to watch.
 - **Unlock everything** opens every map (each beaten once, so endless and hard mode too), every
   adventurer and every item a task brings in, to try any of them (`dev/unlockAll.ts`). The save
-  as it was is kept in localStorage (`run-escape-dev-unlock-backup`) and put back when it's
-  turned off, through `GameClient`'s own save path; it stays on across reloads until then.
+  as it was is kept in localStorage (`run-escape-dev-unlock-backup`) as an export is, and put back
+  when it's turned off as an import is (`importSave`: brought up to date if another branch kept
+  it, and left kept if a newer game did), through `GameClient`'s own save path. What's earned
+  while it's on goes with it. It stays on across reloads until then.
 - **Sim hotspots** draws the map's hotspots from the latest `sim-report.ts` (red squares where
   enemies were stuck, yellow where the bot was, with the seconds lost), lists the worst with a Go
   button that puts the hero there (beside it if it's in a wall), to turn on the Stuck monsters view
