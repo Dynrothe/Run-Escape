@@ -119,6 +119,7 @@ export function GameApp(): JSX.Element {
     // Read again once this tab has the save lock
     const store = useMemo(() => new GameStore(saveStore.load().save), [saveStore]);
     const [errorMessage, setErrorMessage] = useState<string>();
+    // What was going on when the graphics went (GameClient.onGraphicsLost), for the loss screen
     const [graphicsLost, setGraphicsLost] = useState<GraphicsLossReport>();
     const [loaded, setLoaded] = useState<Loaded>();
     const [client, setClient] = useState<GameClient>();
@@ -298,9 +299,7 @@ export function GameApp(): JSX.Element {
         <div className="game-root">
             {loaded && <RendererCanvas renderer={loaded.renderer} focusable={false} />}
             <canvas className="game-overlay" ref={overlayRef} />
-            {graphicsLost ? (
-                <GraphicsLossScreen report={graphicsLost} onReload={reloadAfterLoss} />
-            ) : errorMessage ? (
+            {errorMessage ? (
                 <div className="game-status game-status-lost content-text">
                     <p>{t("canvas.start_failed")}</p>
                     <p>{errorMessage}</p>
@@ -308,6 +307,8 @@ export function GameApp(): JSX.Element {
                         {t("save.reload")}
                     </button>
                 </div>
+            ) : graphicsLost ? (
+                <GraphicsLossScreen report={graphicsLost} onReload={reloadAfterLoss} />
             ) : (
                 <GameUi store={store} client={client} />
             )}
