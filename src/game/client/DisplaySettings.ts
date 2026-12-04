@@ -1,3 +1,4 @@
+import { SCREEN_FILTERS, ScreenFilter } from "../render/ScreenFilters";
 import { CHAT_MODES, ChatMode } from "./coop/chat";
 
 // Settings for how the game looks and behaves, kept in the browser like the
@@ -37,6 +38,11 @@ export type DisplaySettings = {
     runStats: boolean;
     // Frames a second at most (frameCap)
     frameRate: FrameRate;
+    // Looks over the whole 3D view, a CRT's or a comic's, as many as are on (ScreenFilters.ts)
+    screenFilters: ScreenFilter[];
+    // Everyone's drawn as flat sprites baked from their models (ActorSprites.ts), unless the URL
+    // says otherwise (?sprites)
+    spriteMode: boolean;
 };
 
 // auto: 60 on a touch screen, every frame the screen shows otherwise
@@ -86,6 +92,8 @@ export function getDefaultDisplaySettings(): DisplaySettings {
         coopChat: "all",
         runStats: true,
         frameRate: "auto",
+        screenFilters: [],
+        spriteMode: false,
     };
 }
 
@@ -143,6 +151,15 @@ export function loadDisplaySettings(): DisplaySettings {
             // Saved before there was a choice: auto
             if (FRAME_RATES.includes(data.frameRate)) {
                 settings.frameRate = data.frameRate;
+            }
+            // Each once, leaving out any that a later game has and this one hasn't
+            if (Array.isArray(data.screenFilters)) {
+                settings.screenFilters = SCREEN_FILTERS.filter((filter) =>
+                    data.screenFilters.includes(filter),
+                );
+            }
+            if (typeof data.spriteMode === "boolean") {
+                settings.spriteMode = data.spriteMode;
             }
         }
     } catch (e) {}

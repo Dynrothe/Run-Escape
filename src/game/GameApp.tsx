@@ -6,6 +6,7 @@ import { reportStartupError } from "../errorReporting";
 import { fetchCacheList, loadCacheFiles } from "../mapviewer/Caches";
 import { MapViewer } from "../mapviewer/MapViewer";
 import { WEBGL } from "../mapviewer/MapViewerRenderers";
+import { DEFAULT_SPRITES } from "../mapviewer/webgl/actor/SpriteAtlas";
 import { RenderDataWorkerPool } from "../mapviewer/worker/RenderDataWorkerPool";
 import { DownloadProgress } from "../rs/cache/CacheFiles";
 import { formatBytes } from "../util/BytesUtil";
@@ -156,6 +157,17 @@ export function GameApp(): JSX.Element {
         let disposed = false;
         let created: GameClient | undefined;
         const params = new URLSearchParams(window.location.search);
+        // ?sprites draws everyone as sprites baked from their models (sprite mode), whatever
+        // Settings says; its number is the texels a tile, and &spriteDirections= and &spriteRim=
+        // (a colour, rrggbb) set the rest of its look
+        if (params.has("sprites")) {
+            const rim = params.get("spriteRim");
+            loaded.renderer.urlSprites = {
+                texelsPerTile: Number(params.get("sprites")) || DEFAULT_SPRITES.texelsPerTile,
+                directions: Number(params.get("spriteDirections")) || DEFAULT_SPRITES.directions,
+                rimColor: rim ? parseInt(rim, 16) : undefined,
+            };
+        }
         GameClient.create(
             loaded.mapViewer,
             loaded.renderer,

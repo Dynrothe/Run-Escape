@@ -12,6 +12,8 @@ import { Frustum } from "../../Frustum";
 import { readsLightMap } from "../shaders/ShaderUtil";
 import { POSITIONS_WIDTH } from "./ActorBakeFrames";
 import { ActorBakeResult, BakedAnim } from "./ActorBakeTypes";
+import { ActorSpritePrograms, ActorSprites, SpriteLook } from "./ActorSprites";
+import { ActorSpriteSettings } from "./SpriteAtlas";
 
 const DATA_WIDTH = 512;
 const TEXELS_PER_INSTANCE = 5;
@@ -49,6 +51,8 @@ export class ActorAnim {
         readonly runPose: boolean = false,
         // Where each frame's positions start in its page's (BakedAnim.positionStarts)
         readonly positionStarts: Int32Array = new Int32Array(frameLengths.length).fill(-1),
+        // Each frame's bounds (BakedAnim.bounds), which sprite mode cuts its cells to
+        readonly bounds?: Float32Array,
     ) {
         this.frameCount = frameLengths.length;
         this.frameStarts = new Uint32Array(this.frameCount);
@@ -412,6 +416,70 @@ export class ActorRenderer {
         this.dataArray = new Float32Array(DATA_WIDTH * 4 * 4);
         this.dataTexture = this.createDataTexture(this.dataArray);
         this.noPositions = this.createPositionsTexture(new Int16Array(3), 1, 1);
+        this.unlitProgram = program;
+    }
+
+    // The program it was made with, every map's, which bakes sprites
+    private readonly unlitProgram: Program;
+
+    // Sprite mode (ActorSprites, a prototype), when it's on: what a sprite can show is drawn
+    // as one
+    sprites?: ActorSprites;
+    // What a draw's sprite is drawn with, filled in for each (draw)
+    private readonly spriteLook: SpriteLook = {
+        scale: 1,
+        flash: 0,
+        tint: NO_TINT,
+        alpha: 1,
+        unlit: 0,
+        silhouette: false,
+        silhouetteBias: SILHOUETTE_DEPTH_BIAS,
+        groundRise: -1,
+        outline: 0,
+        glow: undefined,
+        glowColor: NO_TINT,
+        glowAlpha: 0.5,
+    };
+
+    // Turns sprite mode on with these settings and its programs (actor-sprite*.glsl), or off.
+    // Every sprite's baked again.
+    setSprites(settings: ActorSpriteSettings | undefined, programs?: ActorSpritePrograms): void {
+        this.sprites?.delete();
+        this.sprites = undefined;
+        if (settings && programs) {
+            this.sprites = new ActorSprites(
+                this.app,
+                settings,
+                programs,
+                this.unlitProgram,
+                this.sceneUniformBuffer,
+                this.textureArray,
+                this.textureMaterials,
+                this.noPositions,
+                this.hasMultiDraw,
+                this.silhouetteColor,
+                this.outlineColor,
+                this.glowColor,
+                this.lightMap,
+            );
+        }
+    }
+
+    // Sprite mode's frame (ActorSprites.beginFrame), before the actors are drawn
+    beginSpriteFrame(
+        cameraYaw: number,
+        cameraPitch: number,
+        brightness: number,
+        colorBanding: number,
+        newTextureAnim: number,
+    ): void {
+        this.sprites?.beginFrame(cameraYaw, cameraPitch, brightness, colorBanding, newTextureAnim);
+    }
+
+    // Bakes the sprites this frame's new (ActorSprites.bake). True if it did, leaving the
+    // atlas's framebuffer bound and its viewport set: bind the frame's own again.
+    bakeSprites(): boolean {
+        return !!this.sprites && this.sprites.bake();
     }
 
     // An integer texture of a page's positions, read texel by texel
@@ -499,6 +567,7 @@ export class ActorRenderer {
                         anim.looping,
                         anim.runPose,
                         anim.positionStarts,
+                        anim.bounds,
                     ),
             );
             models.set(
@@ -541,6 +610,7 @@ export class ActorRenderer {
     // Draws the actors with another program from now on (a lit map's, with its lights, or back)
     setProgram(program: Program, lightMap?: Texture): void {
         this.lightMap = lightMap;
+        this.sprites?.setLightMap(lightMap);
         if (program === this.program) {
             return;
         }
@@ -623,6 +693,36 @@ export class ActorRenderer {
         const roll = options?.roll ?? 0;
         const segment = model.page.segments[anim.segments[frame]];
         const positionStart = anim.positionStarts[frame];
+        const unlit = Math.max(options?.unlit ?? 0, this.unlitAtLeast);
+        // Sprite mode: what a sprite can't show (tipped, stretched, edge lit, drawn early: a
+        // floor's tiles, a thrown axe) stays a model, as does one whose sprite isn't baked yet
+        // and can't be this frame
+        if (
+            this.sprites &&
+            !options?.early &&
+            !pitch &&
+            !roll &&
+            !edge &&
+            stretchX === 1 &&
+            stretchZ === 1
+        ) {
+            const look = this.spriteLook;
+            look.scale = scale;
+            look.flash = flash;
+            look.tint = tint;
+            look.alpha = alpha;
+            look.unlit = unlit;
+            look.silhouette = !!options?.silhouette;
+            look.groundRise = options?.silhouetteGroundRise ?? -1;
+            look.outline = options?.outline ?? 0;
+            look.glow = options?.glow;
+            look.glowColor = options?.glowColor ?? NO_TINT;
+            look.glowAlpha = options?.glowAlpha ?? 0.5;
+            const layerDepth = model.layered ? LAYER_DEPTH : 0;
+            if (this.sprites.draw(model, anim, frame, segment, x, y, z, yaw, layerDepth, look)) {
+                return;
+            }
+        }
         (options?.early ? segment.early : segment.instances).push(
             anim.ranges,
             positionStart,
@@ -642,7 +742,7 @@ export class ActorRenderer {
             stretchZ,
             pitch,
             roll,
-            Math.max(options?.unlit ?? 0, this.unlitAtLeast),
+            unlit,
             model.layered ? LAYER_DEPTH : 0,
         );
         if (options?.silhouette) {
@@ -726,6 +826,7 @@ export class ActorRenderer {
     }
 
     upload(): void {
+        this.sprites?.upload();
         let total = 0;
         for (const page of this.pages) {
             for (const segment of page.segments) {
@@ -822,6 +923,7 @@ export class ActorRenderer {
                 this.drawList(segment.drawCall, list, list.opaqueOffsets, list.opaqueCounts);
             }
         }
+        this.sprites?.renderOpaque();
     }
 
     // Expects depth test on, blending off: what's drawn early (ActorDrawOptions.early), before
@@ -846,6 +948,7 @@ export class ActorRenderer {
                 }
             }
         }
+        this.sprites?.renderAlpha();
     }
 
     // Draw after the opaque world and before the actors themselves: the
@@ -853,6 +956,7 @@ export class ActorRenderer {
     // the actors drawn over them leave a rim of it showing. Leaves the depth
     // state as LEQUAL with writes on.
     renderOutlines(): void {
+        this.sprites?.renderOutlines();
         if (!this.pages.some((page) => page.segments.some((s) => s.outlines.count > 0))) {
             return;
         }
@@ -873,6 +977,7 @@ export class ActorRenderer {
     // drawn over them leave a soft rim of it showing (ActorDrawOptions.glow).
     // Leaves blending off and depth writes on.
     renderGlows(): void {
+        this.sprites?.renderGlows();
         if (!this.pages.some((page) => page.segments.some((s) => s.glows.count > 0))) {
             return;
         }
@@ -892,6 +997,7 @@ export class ActorRenderer {
     // behind world geometry get a flat colour, so the player stays visible under
     // trees. Leaves the depth state as LEQUAL with writes on.
     renderSilhouettes(): void {
+        this.sprites?.renderSilhouettes();
         let any = false;
         for (const page of this.pages) {
             for (const segment of page.segments) {
@@ -927,5 +1033,7 @@ export class ActorRenderer {
         this.pages = [];
         this.dataTexture.delete();
         this.noPositions.delete();
+        this.sprites?.delete();
+        this.sprites = undefined;
     }
 }

@@ -6,7 +6,14 @@ import { MapViewer } from "../../mapviewer/MapViewer";
 import { Interactions } from "../../mapviewer/webgl/Interactions";
 import { WebGLMapViewerRenderer } from "../../mapviewer/webgl/WebGLMapViewerRenderer";
 import { ActorRenderer } from "../../mapviewer/webgl/actor/ActorRenderer";
+import { ActorSpritePrograms } from "../../mapviewer/webgl/actor/ActorSprites";
+import { ActorSpriteSettings, DEFAULT_SPRITES } from "../../mapviewer/webgl/actor/SpriteAtlas";
 import actorSilhouetteFragShader from "../../mapviewer/webgl/actor/actor-silhouette.frag.glsl";
+import actorSpriteBakeVertShader from "../../mapviewer/webgl/actor/actor-sprite-bake.vert.glsl";
+import actorSpriteResolveFragShader from "../../mapviewer/webgl/actor/actor-sprite-resolve.frag.glsl";
+import actorSpriteSolidFragShader from "../../mapviewer/webgl/actor/actor-sprite-solid.frag.glsl";
+import actorSpriteFragShader from "../../mapviewer/webgl/actor/actor-sprite.frag.glsl";
+import actorSpriteVertShader from "../../mapviewer/webgl/actor/actor-sprite.vert.glsl";
 import actorVertShader from "../../mapviewer/webgl/actor/actor.vert.glsl";
 import { prependDefines } from "../../mapviewer/webgl/shaders/ShaderUtil";
 import {
@@ -15,7 +22,10 @@ import {
     createProgram,
 } from "../../mapviewer/webgl/shaders/Shaders";
 import mainFragShader from "../../mapviewer/webgl/shaders/main.frag.glsl";
+import { pixelRatio } from "../../util/DeviceUtil";
 import { LIGHT_MAP_SIZE, LIGHT_MAP_TILES, LightMap } from "./LightMap";
+import { ScreenFilterPass } from "./ScreenFilterPass";
+import { ScreenFilter, drawOrder } from "./ScreenFilters";
 
 // The programs a map's drawn with: every map's, or a lit map's with its lights (setLighting)
 type ProgramSet = { main: Program; mainAlpha: Program; npc: Program; actor: Program };
@@ -259,11 +269,76 @@ export class GameWebGLRenderer extends WebGLMapViewerRenderer {
         return this.actorRendererReady;
     }
 
+    // Sprite mode (a prototype, ActorSprites; ?sprites): actors drawn as flat sprites baked from
+    // their own models, at a fixed number of texels a tile, snapped to so many ways round; or
+    // off (undefined), as the game is unless it's asked for. On a lit map they're lit as they're
+    // drawn. Can be called before the renderer's up.
+    setActorSprites(settings: ActorSpriteSettings | undefined): void {
+        const token = ++this.spriteToken;
+        if (!settings) {
+            this.actorRenderer?.setSprites(undefined);
+            return;
+        }
+        void this.actorRendererReady.then(async (actors) => {
+            this.spritePrograms ??= this.app
+                .createPrograms(
+                    [actorSpriteVertShader, actorSpriteFragShader],
+                    [
+                        prependDefines(actorSpriteVertShader, ["LIGHTS"]),
+                        prependDefines(actorSpriteFragShader, ["LIGHTS"]),
+                    ],
+                    [actorSpriteBakeVertShader, actorSpriteResolveFragShader],
+                    [actorSpriteBakeVertShader, actorSpriteSolidFragShader],
+                )
+                .then(([unlit, lit, resolve, solid]) => ({ unlit, lit, resolve, solid }));
+            const programs = await this.spritePrograms;
+            if (token === this.spriteToken && actors === this.actorRenderer) {
+                actors.setSprites(settings, programs);
+            }
+        });
+    }
+
+    private spriteToken = 0;
+    private spritePrograms?: Promise<ActorSpritePrograms>;
+
+    // Sprite mode as the URL asked for it (?sprites, GameApp), which goes over the setting
+    urlSprites?: ActorSpriteSettings;
+
+    // Sprite mode from Settings (DisplaySettings.spriteMode), with its usual look; called every
+    // frame, it only changes anything when the setting does
+    setSpriteMode(on: boolean): void {
+        const sprites = this.urlSprites ?? (on ? DEFAULT_SPRITES : undefined);
+        if (sprites !== this.sprites) {
+            this.sprites = sprites;
+            this.setActorSprites(sprites);
+        }
+    }
+
+    private sprites?: ActorSpriteSettings;
+
+    // Looks over the whole 3D view (ScreenFilters.ts), as many as are on, drawn in their set
+    // order. With any, the world's drawn into a frame of the filter pass's own and filtered onto
+    // the canvas; with none, and while a filter's program is still being made, it's drawn
+    // straight to the canvas as ever. Called every frame: the list's only sorted when it changes.
+    setScreenFilters(filters: readonly ScreenFilter[]): void {
+        if (filters !== this.pickedFilters) {
+            this.pickedFilters = filters;
+            this.screenFilters = drawOrder(filters);
+        }
+    }
+
+    private pickedFilters: readonly ScreenFilter[] = [];
+    private screenFilters: ScreenFilter[] = [];
+    private filterPass?: ScreenFilterPass;
+    // Whether this frame got as far as drawing the world (render can stop short of it)
+    private worldDrawn = false;
+
     override async init(): Promise<void> {
         await super.init();
         // The game reads input itself; the viewer's input manager would also move
         // the camera and grab the pointer.
         this.mapViewer.inputManager.cleanUp();
+        this.filterPass = new ScreenFilterPass(this.app, this.quadArray!);
     }
 
     override async queueLoadMap(mapX: number, mapY: number): Promise<void> {
@@ -324,7 +399,23 @@ export class GameWebGLRenderer extends WebGLMapViewerRenderer {
             this.game?.update(deltaTime, this.mapViewer.camera);
             return;
         }
+        // The game draws straight to the canvas (drawsToCanvas), so the frame the world's drawn
+        // into is only ever the filters'
+        const filters = this.screenFilters;
+        const pass = this.filterPass;
+        const target =
+            pass && filters.length > 0
+                ? pass.target(filters, this.app.width, this.app.height)
+                : undefined;
+        if (filters.length === 0) {
+            pass?.release();
+        }
+        this.framebuffer = target;
+        this.worldDrawn = false;
         super.render(time, deltaTime, resized);
+        if (target && pass && this.worldDrawn) {
+            pass.draw(filters, time / 1000, pixelRatio);
+        }
     }
 
     override handleInput(deltaTime: number): void {
@@ -341,8 +432,24 @@ export class GameWebGLRenderer extends WebGLMapViewerRenderer {
         const actors = this.actorRenderer;
         if (actors) {
             actors.beginFrame(this.cullActors ? camera.frustum : undefined);
+            actors.beginSpriteFrame(
+                camera.yaw,
+                camera.pitch,
+                this.brightness,
+                this.colorBanding,
+                this.mapViewer.isNewTextureAnim ? 1 : 0,
+            );
             this.game?.submitActors(actors, camera);
             actors.upload();
+            // New sprites are baked into their atlas, then the frame's own target goes back
+            if (actors.bakeSprites()) {
+                if (this.framebuffer) {
+                    this.app.drawFramebuffer(this.framebuffer);
+                } else {
+                    this.app.defaultDrawFramebuffer();
+                }
+                this.app.defaultViewport();
+            }
         }
         this.game?.drawOverlay(camera);
     }
@@ -365,11 +472,16 @@ export class GameWebGLRenderer extends WebGLMapViewerRenderer {
 
     override renderTransparentNpcPass(_index: number, _texture: Texture | undefined): void {
         this.actorRenderer?.renderAlpha();
+        this.worldDrawn = true;
     }
 
     override async cleanUp(): Promise<void> {
+        // The base deletes the frame it draws into, which is the filter pass's
+        this.framebuffer = undefined;
         await super.cleanUp();
         this.actorRenderer?.delete();
         this.actorRenderer = undefined;
+        this.filterPass?.delete();
+        this.filterPass = undefined;
     }
 }

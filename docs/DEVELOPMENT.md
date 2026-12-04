@@ -2815,8 +2815,87 @@ Amascut's testing buttons (god mode, skip to boss, straight to any boss or the W
 act that isn't out yet (`ActDef.released`),
 `?director=battle_for_varrock` (dev only) opens the shot editor on a map's cinematics (see Props
 and opening cinematics), `?wholeFrames` bakes actors' frames as posed copies of their models, not
-as positions (see What gets drawn). F3
+as positions (see What gets drawn), `?sprites` draws actors as 2D sprites (see Sprite mode). F3
 shows collision and stats.
+
+### Sprite mode
+
+Sprite mode (a prototype) draws everyone as flat, chunky sprites made from their own models, as
+RuneScape Classic's were. Settings' Sprite mode (`DisplaySettings.spriteMode`, in the title's
+Settings and the pause menu) turns it on with its usual look (`DEFAULT_SPRITES`):
+`GameClient.update` hands the setting to `renderer.setSpriteMode` every frame, which calls
+`renderer.setActorSprites({ texelsPerTile, directions, rimColor? })` only when it changes, and
+`undefined` turns it off again. `?sprites` goes over the setting (`renderer.urlSprites`, set by
+`GameApp`): the flag's number is the texels a tile (`?sprites=16`, 24 without one),
+`&spriteDirections=` how many ways round a sprite can face (8), and `&spriteRim=000000` a rim of
+that colour round each one.
+
+`ActorSprites` (`src/mapviewer/webgl/actor/`) bakes each (frame, way round from the camera, camera
+pitch in 16-unit steps, scale in steps of an eighth of a doubling) once on the GPU, a few a frame,
+with the unlit actor program and a scene uniform buffer of its own: its solid faces and then its
+see-through ones, at 3 by 3 samples a texel (so a leg thinner than a texel is kept), brought down
+to a cell of a colour and depth atlas, where a texel is solid, see-through or empty. A frame that
+shares a mesh is baked from its positions like any other, and a player's layers are baked in. A
+cell is cut to its frame's bounds (`BakedAnim.bounds`, which the bake keeps for every frame) as
+the camera's pitch sees them, with the model's origin on a whole texel, so an actor's frames
+share a grid. Each actor is then a quad facing the camera that writes the model's depth texel by
+texel, so the world hides it and it hides the world as the model did: its solid texels in the
+opaque pass, its see-through ones (a shadow, a ghost, a spell) blended in the alpha pass. Tint,
+flash, fog, wash and a lit map's light (at the actor's own spot) go on as it's drawn; outlines,
+glows and silhouettes are the quad's solid texels in a flat colour, the silhouette with a model's
+depth bias and ground rise. When the atlas is full, the sprites longest undrawn give their cells
+up a few at a time. What it knows without a GPU is in `SpriteAtlas.ts`, with tests.
+
+Its limits: `pitch`, `roll`, `stretchX/Z`, `edge` and `early` draws stay models (a floor's tiles,
+a thrown axe), as does anything whose sprite isn't baked when the frame's bakes are spent, when
+everything in the atlas is in use, or that's bigger than 1024 texels a side. Animated textures
+are frozen in a sprite, fog and light are the actor's feet's for all of it, and a sprite is drawn
+where a camera looking straight at it would see it, so off the middle of the screen it's a little
+off what the model shows. A 2048 atlas holds some 600 to 750 characters' frames at 24 texels a
+tile. It's been tried on a desktop only: not on a phone, and not without `WEBGL_multi_draw`.
+
+### Screen filters
+
+Settings' Screen filters (`DisplaySettings.screenFilters`, in the title's Settings and the pause
+menu) put looks over the whole 3D view: a CRT, a VHS tape, a handheld's green LCD, 16 colours,
+1-bit, old film, noir, night vision, thermal, a comic, a pencil sketch, an oil painting, ASCII
+art or a miniature, as many at once as the player likes. The setting's a dropdown that picks
+several (`Dropdown`'s `multiple`, in `ScreenFilterSetting`), with None to turn them all off. A
+dropdown's list is fixed to the screen beside its button (`placeList`, the UI's zoom measured),
+not in its panel's flow: in a panel that scrolls, a list positioned inside it made the panel
+longer and scrolled it to show the list. The panel scrolling under it closes it. The
+list is `SCREEN_FILTERS` in `src/game/render/ScreenFilters.ts`, and each filter is a fragment
+shader in `src/game/render/filters/`, with `common.glsl`'s helpers. `GameClient.update` hands the
+setting to `renderer.setScreenFilters` every frame, as it does the frame cap.
+
+However they were picked, they're drawn in one order (`drawOrder`): what's painted, inked or
+blurred first, then how it's coloured, then what it's made of (a palette, characters), and last
+the film or screen it's shown on, so an oil painting played on a CRT comes out as one. A new
+filter needs its place in `DRAW_ORDER` (`ScreenFilters.test.ts` checks every one has one).
+
+The game draws straight to the canvas (`drawsToCanvas`), so with no filter nothing changes and
+nothing's spent. With any, `ScreenFilterPass` gives the renderer a frame of its own to draw the
+world into (`framebuffer`, colour and depth both textures), and each filter then draws over the
+picture the one before it made, with its mipmaps, the last onto the canvas. Those between draw
+into one or two pictures of the pass's own, turn and turn about, never the world's frame, since a
+filter that reads its depth can't draw into it. Each filter's program is made the first time it's
+picked: until all of those on are made, for a moment, the world's drawn as ever. With none on,
+the frames' memory is given back.
+
+- **What a filter gets**: the frame with its mipmaps (`u_frame`, so it can blur for nothing, and
+  its last mipmap is the frame's average brightness), the canvas's size in device pixels,
+  `pixelRatio` (sizes in CSS pixels look the same on any screen), and the time. Comic and Sketch
+  read the depth too (`ScreenFilterDef.depth`, `depth.glsl`): an outline goes where one over the
+  distance has a large second difference, which is nothing along any flat surface.
+- **The world's dim**: OSRS's colours sit low, and a dark map's lower, so a filter of a few shades
+  puts its brightness through `exposed`, which sets the frame's average at about a half.
+- **Nothing bends**: the overlay's hitsplats, bars and bosses' warnings are drawn flat over the
+  world (`Overlay`), and the HUD's React, neither of them filtered, so a filter that moved the
+  world (a CRT's curve, a wobble) would leave a warning off what it marks. VHS's wobble is a
+  pixel or so, and only its tracking band and the bottom strip move further.
+- **What it costs**: a full-screen pass and its mipmaps for each filter on. Oil painting's is the
+  heaviest, 49 samples a pixel. It's been tried in the desktop app's browser only, not on a
+  phone's GPU.
 
 ### A newer cache
 

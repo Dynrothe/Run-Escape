@@ -191,6 +191,7 @@ import { QuestScreen } from "./QuestScreen";
 import { RelicRow } from "./Relics";
 import { RerollButton } from "./RerollButton";
 import { ExportReminder, SaveBlockPanel, UnreadableSavePanel } from "./SavePanels";
+import { ScreenFilterSetting } from "./ScreenFilterSetting";
 import { SkipButton } from "./SkipButton";
 import { SoundOrb } from "./SoundOrb";
 import { StatLine } from "./StatLine";
@@ -582,6 +583,20 @@ function AutoPauseSetting({ ui, client }: ScreenProps): JSX.Element {
                 on={ui.display.pauseOnBlur}
                 label={t("settings.auto_pause.name")}
                 onToggle={() => client.toggleAutoPause()}
+            />
+        </Setting>
+    );
+}
+
+// Everyone drawn as flat sprites baked from their models (ActorSprites.ts); the URL's ?sprites
+// goes over it
+function SpriteModeSetting({ ui, client }: ScreenProps): JSX.Element {
+    return (
+        <Setting name={t("settings.sprite_mode.name")} text={t("settings.sprite_mode.desc")}>
+            <Toggle
+                on={ui.display.spriteMode}
+                label={t("settings.sprite_mode.name")}
+                onToggle={() => client.toggleSpriteMode()}
             />
         </Setting>
     );
@@ -1010,6 +1025,11 @@ export function SettingsPanel({
                         <GearPanelSetting ui={ui} client={client} />
                         <PickupTimerSetting ui={ui} client={client} />
                         <FrameRateSetting ui={ui} client={client} />
+                        <ScreenFilterSetting
+                            filters={ui.display.screenFilters}
+                            onChange={(filters) => client.setScreenFilters(filters)}
+                        />
+                        <SpriteModeSetting ui={ui} client={client} />
                     </SettingsSection>
                 </div>
                 <div className="ui-ps-column">
@@ -5497,6 +5517,11 @@ function PauseSettings({ ui, client }: ScreenProps): JSX.Element {
                     <GearPanelSetting ui={ui} client={client} />
                     <PickupTimerSetting ui={ui} client={client} />
                     <FrameRateSetting ui={ui} client={client} />
+                    <ScreenFilterSetting
+                        filters={ui.display.screenFilters}
+                        onChange={(filters) => client.setScreenFilters(filters)}
+                    />
+                    <SpriteModeSetting ui={ui} client={client} />
                 </SettingsSection>
             </div>
             <div className="ui-ps-column">

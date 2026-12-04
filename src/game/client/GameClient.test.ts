@@ -964,6 +964,57 @@ describe("the frame rate setting", () => {
     });
 });
 
+describe("the screen filters and sprite mode", () => {
+    test("are off for settings saved before them, and keep only filters this game has", () => {
+        const stored = new Map<string, string>();
+        vi.stubGlobal("window", {
+            matchMedia: () => ({ matches: false }),
+            localStorage: {
+                getItem: (key: string) => stored.get(key) ?? null,
+                setItem: (key: string, value: string) => stored.set(key, value),
+            },
+        });
+        expect(loadDisplaySettings().screenFilters).toEqual([]);
+        stored.set("rune-survivors-display", JSON.stringify({ frameRate: "30" }));
+        expect(loadDisplaySettings().screenFilters).toEqual([]);
+        expect(loadDisplaySettings().spriteMode).toBe(false);
+        stored.set(
+            "rune-survivors-display",
+            JSON.stringify({ screenFilters: ["hologram", "crt", "comic", "crt"], spriteMode: 1 }),
+        );
+        // Each once, in Settings' order
+        expect(loadDisplaySettings().screenFilters).toEqual(["crt", "comic"]);
+        expect(loadDisplaySettings().spriteMode).toBe(false);
+        saveDisplaySettings({
+            ...loadDisplaySettings(),
+            screenFilters: ["vhs", "painting"],
+            spriteMode: true,
+        });
+        expect(loadDisplaySettings().screenFilters).toEqual(["vhs", "painting"]);
+        expect(loadDisplaySettings().spriteMode).toBe(true);
+        vi.unstubAllGlobals();
+    });
+
+    test("changed, reach the renderer from the next frame", () => {
+        vi.stubGlobal("window", { localStorage: { setItem() {} } });
+        const sim = createSim();
+        const { client, store } = createClient(sim, false);
+        const renderer = { fpsLimit: 999, setScreenFilters: vi.fn(), setSpriteMode: vi.fn() };
+        Object.assign(client, { renderer });
+        client.setScreenFilters(["crt", "comic"]);
+        client.toggleSpriteMode();
+        expect(store.getSnapshot().display.screenFilters).toEqual(["crt", "comic"]);
+        expect(store.getSnapshot().display.spriteMode).toBe(true);
+        expect(renderer.setScreenFilters).not.toHaveBeenCalled();
+        expect(renderer.setSpriteMode).not.toHaveBeenCalled();
+        // Nothing past them matters here (the client has no input or camera)
+        expect(() => client.update(16, {} as never)).toThrow();
+        expect(renderer.setScreenFilters).toHaveBeenLastCalledWith(["crt", "comic"]);
+        expect(renderer.setSpriteMode).toHaveBeenLastCalledWith(true);
+        vi.unstubAllGlobals();
+    });
+});
+
 describe("the frame cap", () => {
     const stopped = (client: GameClient) =>
         (client as unknown as { isStoppedBehindMenu(): boolean }).isStoppedBehindMenu.call(client);

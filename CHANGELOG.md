@@ -3,6 +3,16 @@
 What's changed in Run Escape, newest first. The game shows this on its title screen too (click
 the version in the corner).
 
+## Unreleased
+
+### Added
+
+- Sprite mode in Settings, a try-out: everyone drawn as chunky 2D sprites made from their own
+  models.
+- Screen filters in Settings, as many at once as you like: play through an old CRT, a VHS tape, a
+  handheld's green screen, 16 colours, 1-bit, old film, noir, night vision, thermal, a comic, a
+  pencil sketch, an oil painting, ASCII art or a miniature.
+
 ## 0.39.0 - 2026-11-29
 
 ### Added

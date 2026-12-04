@@ -1,0 +1,108 @@
+/* Settings' dropdowns: the option picked, and the list over what's below it */
+.ui-dropdown {
+    position: relative;
+}
+
+.ui-dropdown-current {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-width: 200px;
+    max-width: 280px;
+    padding: 4px 10px;
+}
+
+/* Several picked run on into "..." rather than widening the setting */
+.ui-dropdown-text {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ui-dropdown-open {
+    color: var(--ui-yellow);
+    background: var(--ui-card-hover);
+}
+
+/* A small triangle pointing down, up while open */
+.ui-dropdown-caret {
+    flex-shrink: 0;
+    width: 0;
+    height: 0;
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+    border-top: 6px solid currentColor;
+}
+
+.ui-dropdown-open .ui-dropdown-caret {
+    border-top: none;
+    border-bottom: 6px solid currentColor;
+}
+
+/* Fixed to the screen where its button is (placeList), so it doesn't stretch a panel that
+   scrolls. A long list (the screen filters) scrolls rather than running off the screen. */
+.ui-dropdown-list {
+    position: fixed;
+    z-index: 20;
+    max-height: min(360px, 60vh);
+    overflow-y: auto;
+    box-sizing: border-box;
+    padding: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.7);
+}
+
+.ui-dropdown-option {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    width: 100%;
+    padding: 5px 8px;
+    font-family: "OSRS Small", sans-serif;
+    font-size: 16px;
+    color: var(--ui-white);
+    text-shadow: 1px 1px 0 #000;
+    background: rgba(0, 0, 0, 0.25);
+    border: 1px solid transparent;
+    cursor: pointer;
+}
+
+.ui-dropdown-option:hover,
+.ui-dropdown-option:focus-visible {
+    color: var(--ui-yellow);
+    background: var(--ui-card-hover);
+    border-color: var(--ui-edge-light);
+}
+
+/* With several to pick, a box ticked for each that's on */
+.ui-dropdown-tick {
+    flex-shrink: 0;
+    width: 12px;
+    height: 12px;
+    margin-right: 8px;
+    border: 1px solid var(--ui-edge-light);
+    background: rgba(0, 0, 0, 0.5);
+    box-shadow: inset 0 0 0 1px #000;
+}
+
+.ui-dropdown-active .ui-dropdown-tick {
+    background: var(--ui-yellow);
+}
+
+.ui-dropdown-option.ui-dropdown-active {
+    color: var(--ui-yellow);
+    background: rgba(62, 53, 41, 0.95);
+    border-color: var(--ui-edge-light);
+}
+
+@media (pointer: coarse) {
+    .ui-dropdown-current,
+    .ui-dropdown-option {
+        min-height: 40px;
+    }
+}

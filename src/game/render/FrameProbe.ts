@@ -114,8 +114,53 @@ export class FrameProbe {
             }
             elementsInstanced(mode, count, type, offset, instances);
         };
+        // Unindexed: sprite mode's quads (ActorSprites)
+        const arraysInstanced = gl.drawArraysInstanced.bind(gl);
+        gl.drawArraysInstanced = (
+            mode: number,
+            first: number,
+            count: number,
+            instances: number,
+        ) => {
+            if (count > 0 && instances > 0) {
+                this.count((count / 3) * instances, 1);
+            }
+            arraysInstanced(mode, first, count, instances);
+        };
         const multiDraw = gl.getExtension("WEBGL_multi_draw");
         if (multiDraw) {
+            const drawArrays = multiDraw.multiDrawArraysInstancedWEBGL.bind(multiDraw);
+            multiDraw.multiDrawArraysInstancedWEBGL = (
+                mode: number,
+                firsts: Int32Array,
+                firstsOffset: number,
+                counts: Int32Array,
+                countsOffset: number,
+                instances: Int32Array,
+                instancesOffset: number,
+                drawCount: number,
+            ) => {
+                let triangles = 0;
+                let subDraws = 0;
+                for (let i = 0; i < drawCount; i++) {
+                    const vertices = counts[countsOffset + i] * instances[instancesOffset + i];
+                    if (vertices > 0) {
+                        triangles += vertices / 3;
+                        subDraws++;
+                    }
+                }
+                this.count(triangles, subDraws);
+                drawArrays(
+                    mode,
+                    firsts,
+                    firstsOffset,
+                    counts,
+                    countsOffset,
+                    instances,
+                    instancesOffset,
+                    drawCount,
+                );
+            };
             const draw = multiDraw.multiDrawElementsInstancedWEBGL.bind(multiDraw);
             multiDraw.multiDrawElementsInstancedWEBGL = (
                 mode: number,
@@ -200,6 +245,8 @@ export class FrameProbe {
             for (const page of renderer.actorRenderer?.pages ?? []) {
                 totals.actors += page.instanceCount;
             }
+            // Those drawn as sprites aren't in a page's lists
+            totals.actors += renderer.actorRenderer?.sprites?.drawn ?? 0;
             this.frames++;
             this.onFrame?.();
         };

@@ -178,6 +178,7 @@ import {
     getGroundReach,
 } from "../render/CameraRig";
 import { CameraReach, GameFrameHandler, GameWebGLRenderer } from "../render/GameWebGLRenderer";
+import { ScreenFilter } from "../render/ScreenFilters";
 import { getRecipe, installRecipe } from "../scaperune/squares";
 import { BLESSING_COLOR, getBlessingViews } from "./BlessingViews";
 import { OVERHEAD_GAP, OVERHEAD_SCALE } from "./BossFightView";
@@ -2372,6 +2373,17 @@ export class GameClient implements GameFrameHandler {
         this.setDisplay({ frameRate });
     }
 
+    // Takes hold from the next frame (update), or once the filters' programs are made. Drawn in
+    // their set order (ScreenFilters.ts), whatever order they're in here.
+    setScreenFilters(screenFilters: ScreenFilter[]): void {
+        this.setDisplay({ screenFilters });
+    }
+
+    // Takes hold from the next frame (update); the URL's ?sprites goes over it
+    toggleSpriteMode(): void {
+        this.setDisplay({ spriteMode: !this.display.spriteMode });
+    }
+
     // The phone HUD's zoom slider: 0 is as far out as the wheel goes, 100 as close in
     setCameraZoom(zoom: number): void {
         if (this.sim) {
@@ -4055,6 +4067,8 @@ export class GameClient implements GameFrameHandler {
             isCoarsePointer,
             this.isStoppedBehindMenu(),
         );
+        this.renderer.setScreenFilters(this.display.screenFilters);
+        this.renderer.setSpriteMode(this.display.spriteMode);
         this.fps = this.fps * 0.95 + (deltaTimeMs > 0 ? 1000 / deltaTimeMs : 0) * 0.05;
         this.input.pollPads(performance.now(), this.isPlaying() ? "run" : "menu");
         const wheel = this.input.takeWheel();

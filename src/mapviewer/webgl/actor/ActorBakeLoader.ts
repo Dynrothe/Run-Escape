@@ -145,6 +145,31 @@ function getModelReach(model: Model): number {
     return Math.sqrt(reach);
 }
 
+// A frame's bounds (BakedAnim.bounds), written at its three places in `out`
+function setFrameBounds(model: Model, out: Float32Array, frame: number): void {
+    let radius = 0;
+    let lowest = 0;
+    let highest = 0;
+    for (let i = 0; i < model.verticesCount; i++) {
+        const x = model.verticesX[i];
+        const z = model.verticesZ[i];
+        const squared = x * x + z * z;
+        if (squared > radius) {
+            radius = squared;
+        }
+        const up = -model.verticesY[i];
+        if (i === 0 || up < lowest) {
+            lowest = up;
+        }
+        if (i === 0 || up > highest) {
+            highest = up;
+        }
+    }
+    out[frame * 3] = Math.sqrt(radius);
+    out[frame * 3 + 1] = lowest;
+    out[frame * 3 + 2] = highest;
+}
+
 function bakeAnim(
     state: WorkerState,
     frames: FrameAdder,
@@ -170,6 +195,7 @@ function bakeAnim(
     const frameSegments = new Uint16Array(frameCount);
     const frameLengths = new Uint16Array(frameCount);
     const positionStarts = new Int32Array(frameCount).fill(-1);
+    const bounds = new Float32Array(frameCount * 3);
     let firstFrame: Model | undefined;
     let reach = 0;
 
@@ -181,6 +207,7 @@ function bakeAnim(
                 firstFrame = model;
             }
             reach = Math.max(reach, getModelReach(model));
+            setFrameBounds(model, bounds, i);
             const added = frames.add(model, frameCount - i);
             ranges.set(added.ranges, i * 4);
             frameSegments[i] = added.segment;
@@ -203,6 +230,7 @@ function bakeAnim(
             frameLengths,
             positionStarts,
             looping: seqType ? seqType.looping || seqType.frameStep !== -1 : true,
+            bounds,
         },
         firstFrame,
         reach,
@@ -244,9 +272,11 @@ export function bakeRunPose(
     const frameSegments = new Uint16Array(count);
     const frameLengths = new Uint16Array(count);
     const positionStarts = new Int32Array(count);
+    const bounds = new Float32Array(count * 3);
     let reach = 0;
     models.forEach((model, i) => {
         reach = Math.max(reach, getModelReach(model));
+        setFrameBounds(model, bounds, i);
         const added = frames.add(model, count - i);
         ranges.set(added.ranges, i * 4);
         frameSegments[i] = added.segment;
@@ -262,6 +292,7 @@ export function bakeRunPose(
             positionStarts,
             looping: true,
             runPose: true,
+            bounds,
         },
         reach,
     };
@@ -579,6 +610,9 @@ export class ActorBakeLoader implements RenderDataLoader<ActorBakeInput, ActorBa
                     anim.frameLengths.buffer,
                     anim.positionStarts.buffer,
                 );
+                if (anim.bounds) {
+                    transferables.push(anim.bounds.buffer);
+                }
             }
         }
 

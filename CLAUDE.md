@@ -120,6 +120,8 @@ go stale. Add anything that cost you time to work out.
 | A long special's count on its HUD slot (Tumeken's)     | `GameClient.getSpecialCounts`, `GameUi.tsx` (`SpecialCount`)           |
 | 3D actors, swooshes, hitsplats                         | `src/game/client/GameView.ts`                                          |
 | Actors' frames, baked as positions on a shared mesh    | `actor/ActorBakeFrames.ts`, `actor.vert.glsl`, `check-actor-frames.ts` |
+| Sprite mode (Settings, `?sprites`): actors as sprites  | `actor/ActorSprites.ts`, `SpriteAtlas.ts`, `docs/DEVELOPMENT.md`       |
+| Screen filters (CRT, comic...), stacked, in order      | `render/ScreenFilters.ts`, `ScreenFilterPass.ts`, `render/filters/`    |
 | Touch screens: the stick, its buttons, phone layouts   | `docs/DEVELOPMENT.md`, Touch screens                                   |
 | A phone's run setup and co-op room: cards, whole lists | `GameUi.tsx` (`PhoneSetup`), `CoopScreen.tsx`, `ui/usePhoneLayout.ts`  |
 | Controllers: which pad, its buttons, menus' highlight  | `docs/DEVELOPMENT.md`, Controllers                                     |
