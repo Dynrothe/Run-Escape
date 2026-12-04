@@ -87,6 +87,10 @@ go stale. Add anything that cost you time to work out.
 | Awakened invasions: who invades, their pockets         | `content/invasions.ts`, `invaders.ts`, `core/rules/invasion.ts`        |
 | Awakener's orbs on a final boss, the weekly Vault      | `AWAKENED` in `Sim.ts`, `canAwaken`, `vault.ts`, `ui/Vault.tsx`        |
 | A floor's preview page and checks (`?floorpreview`)    | `ui/FloorPreview.tsx`, `core/floorLint.ts`                             |
+| The dev menu (F9, dev server only) and its tools       | `src/game/dev/` (`DevMode.ts`), `docs/DEVELOPMENT.md` (The dev menu)   |
+| Enemies stuck on scenery: the tool, findings, options  | `scripts/dev/stuck-monsters.ts`, `docs/plans/stuck-monsters.md`        |
+| Everything the sims did, in one table (and hotspots)   | `scripts/dev/sim-report.ts`, `STUCK=1` in `stuckReport.ts`             |
+| Comparing two versions of the bot, same seeds          | `scripts/dev/compare-bots.ts`, `DEVELOPMENT.md` (Changing the bot)     |
 | How deep or high a map can go, and backdrop recipes    | `docs/design/map-depth.md`                                             |
 | Act II, the Fallen Empire: the campaign's design       | `docs/design/act-2-fallen-empire.md`                                   |
 | Lights, the dark, aiming at what's lit, lanterns       | `docs/DEVELOPMENT.md`, Lights; `content/lights.ts`, `SceneLights.ts`   |
@@ -141,6 +145,7 @@ go stale. Add anything that cost you time to work out.
 | How the player stands and runs with each weapon        | `src/game/content/stances.ts`                                          |
 | Stat names and types                                   | `src/game/content/stats.ts`, `types.ts`                                |
 | Balance bot                                            | `scripts/game/simulate-run.ts`                                         |
+| The bot's steering, and its picks (shared, see below)  | `scripts/game/botSteer.ts`, `src/game/dev/autoPick.ts`                 |
 | How both bots read a boss's shapes                     | `scripts/game/bossReads.ts`                                            |
 | Weapon attack benchmark                                | `scripts/game/measure-weapon-dps.ts`                                   |
 | Co-op: how it works, hosting its relay                 | `docs/DEVELOPMENT.md` (Co-op)                                          |
@@ -264,6 +269,10 @@ PARTY=4 MAP=barrows META=max ARMOURY=max bun run tsx scripts/game/simulate-run.t
 CA=1 MAP=lumbridge META=max ARMOURY=max bun run tsx scripts/game/simulate-run.ts wizard 3
 ```
 
+- **`scripts/dev/sim-report.ts`** runs a map's sims in parallel and prints everything in one table
+  (with `--json` for agents), including where enemies and the bot got stuck on scenery; to change
+  the bot, `scripts/dev/compare-bots.ts` against the commit before. See Changing the balance bot in
+  `docs/DEVELOPMENT.md`.
 - **Use at least 3 seeds.** A single seed can move a whole group's results by a lot with no real
   change behind it, and any code change sends the RNG down a new path.
 - **Compare like with like**: the same adventurers, maps, seeds and `META`/`ARMOURY` settings, on
@@ -378,7 +387,10 @@ desktop build.
   (or the rolled item's stay), then call `game.syncOverlay()` (private, but callable there), or
   its window never shows (nothing in a run's tick asks for it).
 - `?autostart=wizard` starts a run right away, `?stress=300` adds goblins, and F3 shows collision.
-- `?devtools` shows the Tombs of Amascut's testing buttons (god mode, skip to boss, straight to
+- F9 opens the dev menu (stuck monsters view, speed, god mode, auto play, auto picker, raid room). It's never in a build:
+  add tools to it, never behind a URL flag, and run `scripts/dev/check-dev-leaks.ts` after
+  `bun run build`. See The dev menu in `docs/DEVELOPMENT.md`.
+- `?devtools` shows the Tombs of Amascut's testing buttons (skip to boss, straight to
   any boss or the Wardens), and an act that isn't out yet (`ActDef.released`). Without it the
   dev server plays as players will, the tunnel included.
 - `await frameProbe.sample(60)` gives a frame's triangles, draws and CPU time. Compare those rather

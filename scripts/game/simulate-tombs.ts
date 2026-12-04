@@ -40,12 +40,11 @@ import { Sim, TICKS_PER_SECOND } from "../../src/game/core/Sim";
 import { UpgradeChoice } from "../../src/game/core/Upgrades";
 import { createSave } from "../../src/game/core/save";
 import { ArenaGrid } from "../../src/game/core/world/ArenaGrid";
+import { chestAction, kerisPickRank } from "../../src/game/dev/autoPick";
 import { loadRegionData } from "./collision-snapshot";
 import {
     DEFAULT_PATH_ORDER,
     TombsLog,
-    chestAction,
-    kerisPickRank,
     kite,
     setPathOrder,
     setSmites,

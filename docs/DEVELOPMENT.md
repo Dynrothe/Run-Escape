@@ -1643,7 +1643,7 @@ adventurer can have:
       held one, dropping the game's food for `heal`. The square aims at a flare first
       (`nearestFlare`). `summon.toward` brings summons out on the boss's side towards the hero
       it's after, so a flare comes from his hands rather than behind him.
-    - The balance bot plays it with the hero's own buttons (`kitPlan` in `simulate-run.ts`).
+    - The balance bot plays it with the hero's own buttons (`kitPlan` in `scripts/game/botSteer.ts`).
       `GAZE=never` and `GAZE=waste` check that the meteor is fair. With `LAIR=<id>` it farms the
       hordes for `FARM` seconds, kept out of every lair (`lairsToAvoid`), then fights that lair,
       `EMPOWERED=1` as if its rival fell first; Yama's generals are beaten for him.
@@ -2794,6 +2794,25 @@ scripts/dev/icon-test.ts 1321            draw an item icon as ASCII
 scripts/dev/render-stats.ts lumbridge    what a map costs to draw, without a browser: triangles,
                                          draw ranges, bytes (--cull=8 checks the culling boxes and
                                          counts what spots draw, --bake is memory per map's actors)
+scripts/dev/stuck-monsters.ts --room 4   enemies that stop short of a hero who stands still, room by
+                                         room or on any map (--map, --seconds, --seeds, --stand x,y,
+                                         --json for agents; see The dev menu)
+scripts/dev/sim-report.ts --maps barrows     everything the balance bot's runs did, in parallel: by map
+                                         and adventurer, wins, survival, level, kills, drops (each
+                                         ± its standard error), what killed it, how long it and the
+                                         enemies were stuck on scenery and where (hotspots), --json
+                                         for agents; writes the hotspots for the dev menu
+scripts/dev/flow-reach.ts barrows 3518 3335 3508 3322   why an enemy can't get to the hero (hero
+                                         x y, enemy x y, as a sim-report stuck episode gives them):
+                                         whether the flow field reaches it, whether they connect at
+                                         all and how far round, and the tiles between (--json)
+scripts/dev/compare-bots.ts --maps barrows   the balance bot at another commit (--ref, the release
+                                         branch by default) against this checkout's, same seeds:
+                                         by map and adventurer, wins, survival, kills, drops, what
+                                         killed it, each marked clearly better, clearly worse or
+                                         within noise (see Changing the balance bot)
+scripts/dev/check-dev-leaks.ts           after bun run build: fails if anything of src/game/dev/ is
+                                         in dist/ (see The dev menu)
 ```
 
 Tests: `bun run test`. `.github/workflows/check.yml` runs them with the type check on every pull
@@ -2816,7 +2835,7 @@ opens the original map viewer (loaded only then), `?bgtick` (dev only) keeps the
 browser tab that isn't being painted, `?notice` shows the notice even after it's been closed,
 `?movementDiagnostics` enables local co-op prediction measurements (see below),
 `?raidtest` (dev only) speeds up a raid (see Raids), `?devtools` (dev only) shows the Tombs of
-Amascut's testing buttons (god mode, skip to boss, straight to any boss or the Wardens) and an
+Amascut's testing buttons (skip to boss, straight to any boss or the Wardens) and an
 act that isn't out yet (`ActDef.released`),
 `?director=battle_for_varrock` (dev only) opens the shot editor on a map's cinematics (see Props
 and opening cinematics), `?wholeFrames` bakes actors' frames as posed copies of their models, not
@@ -2901,6 +2920,86 @@ the frames' memory is given back.
 - **What it costs**: a full-screen pass and its mipmaps for each filter on. Oil painting's is the
   heaviest, 49 samples a pixel. It's been tried in the desktop app's browser only, not on a
   phone's GPU.
+
+### Changing the balance bot
+
+The bot's steering is `scripts/game/botSteer.ts` (`botMove` for the waves, `fightMove` for a
+boss with phases), shared by `simulate-run.ts` and the dev menu's Auto play. A change to how it
+plays moves every sim's numbers, so it has to be better where it changes anything, not only on
+average. `scripts/dev/compare-bots.ts` checks that: it plays the bot at another commit and this
+checkout's on the same seeds, and marks each number `+` (clearly better), `!` (clearly worse: by
+more than twice the two runs' standard errors together) or `~` (within the seeds' noise). Use 8
+seeds or more: with 3, one run's luck reads as a regression. Its numbers are in `tuning` in
+`botSteer.ts`, which `BOT_TUNE='{"engagePack":3}'` changes for a run without editing it, so
+variants can be tried side by side before one becomes the default. The old bot's runs are kept in
+`caches/bot-compare/`; delete it after changing the game itself.
+
+`STUCK=1` on `simulate-run.ts` runs the dev menu's stuck watch on every run, as well as noting
+where the bot itself was pinned (`scripts/game/stuckReport.ts`): each run gets a line of how long
+enemies were stuck and where the worst was, and the end lists the map's hotspots, the 4-tile
+squares where most time was lost, for enemies and the bot apart. `STUCK_JSON=file` writes every
+episode with its run as JSON. It only reads the sim: the runs come out the same with it on.
+`scripts/dev/sim-report.ts` is the one command for all of it: it plays a map's runs in parallel with
+`STUCK=1` and prints one table (the numbers with how far luck moves them, what killed the runs, and
+the hotspots), or `--json`; `compare-bots.ts` with `--env STUCK=1` compares enemies' stuck time too,
+where both commits have it. Both share `scripts/dev/simRuns.ts` (playing in parallel, reading the
+run lines, the numbers and their noise). The report also writes each map's hotspots to
+`caches/sim-report/hotspots.json` for the dev menu's Sim hotspots, to go and look at in the game.
+
+### The dev menu
+
+F9 on the dev server opens the dev menu, a panel down the left with the dev tools to switch on and
+off: the stuck monsters view, the run's speed (solo only), god mode, auto play, the auto picker
+and, in a raid, a jump
+to any room's waves. **Add a new tool as an item in `src/game/dev/devMenu.ts`, not as another
+key.** It's all in `src/game/dev/` (`DevMode.ts` is the hub), which `GameClient` imports only
+inside `import.meta.env.DEV` checks. A build replaces that with `false` and drops the import, so
+none of it is in the website, the apps or their source maps, and no URL flag can turn it on.
+`scripts/dev/check-dev-leaks.ts` checks a build for it; run it after `bun run build` whenever you
+touch the menu. Keep it that way: no dev tool behind a URL flag alone, and nothing from
+`src/game/dev/` imported outside a DEV check. (F3's collision view is older and isn't dev only.)
+
+- **Stuck monsters view**: round the hero, the flow field's step out of each tile (a line, with a
+  dot at the end it points to), every enemy's collision circle, red with how long for any that's
+  stuck, and a count of the run's stuck enemies by kind. An enemy is stuck when it's stayed in one
+  spot for a while, out of the crowd queueing round every standing hero, and isn't frozen,
+  staggered, a ghost or a boss (`StuckWatchOptions` in `dev/stuckWatch.ts` has how long and how
+  far). "wall" means
+  it was touching the map's collision, "crowd" only other enemies: a guess from where it stands.
+  The watch starts when the menu's first opened. In the console, `devMode.report()` (or the menu's
+  Copy stuck report) gives the run's episodes as JSON, the same shape as the script's `--json`.
+- **Speed** runs a solo run's ticks that many times faster than real time. A frame runs at most
+  that many times its usual ticks, so a slow machine can fall short of the fastest: compare `sim.tick`
+  against the clock to see what it gets. Co-op ignores it. Level ups still stop the run.
+- **Auto picker** answers the run's level ups, caskets and random events as the balance bots do
+  (`dev/autoPick.ts`, which `simulate-run.ts` and `simulate-tombs.ts` import too), through the
+  same `GameClient` calls as a player's picks, so with speed and god mode on a run plays itself
+  as a simulation would while you move. Anything else that waits for you (a gauntlet's blessing,
+  the Tombs' choices) still does.
+- **Auto play** has the balance bot move the hero (`dev/autoPlay.ts`): each tick it asks the
+  bot's own steering, `scripts/game/botSteer.ts`, `tombsBot.ts` and `bossReads.ts`, in the order
+  `simulate-run.ts`'s loop does, dodging as with `DODGE=1`. The steering was moved out of
+  `simulate-run.ts` unchanged so both could use it: the script sets it up from its environment
+  (`configureBot`, `setBotMap`) and its runs come out as they did. So nothing in those three files
+  may read `process` or the disk: the dev server loads them in the browser. Auto play turns the
+  hero towards the bot's move a little each tick rather than snapping to it (straight back at
+  once only with an enemy close), so it looks like a person playing; the script's runs don't
+  turn that way. With Auto picker,
+  speed and god mode on, a run in the browser plays as the bot's sims do, to watch.
+- **Sim hotspots** draws the map's hotspots from the latest `sim-report.ts` (red squares where
+  enemies were stuck, yellow where the bot was, with the seconds lost), lists the worst with a Go
+  button that puts the hero there (beside it if it's in a wall), to turn on the Stuck monsters view
+  and watch. The dev server serves them from `caches/sim-report/hotspots.json`, which a build
+  never has.
+- **God mode**, **Auto play**, **Auto picker**, **Raid room** and Sim hotspots' Go change the run, so the menu leaves them off in
+  co-op. God mode was a `?devtools` button on the HUD; it's only in the menu now.
+
+`scripts/dev/stuck-monsters.ts` is the same watch without a browser: a hero who can't die stands
+at a raid room's start (or a map's spawn, or `--stand x,y`) for `--seconds` of its waves, on
+`--seeds` seeds, and it prints each enemy kind's stuck episodes, wall or crowd, and the longest
+with where they were. It runs far faster than real time. `--json` prints the same
+as data on stdout, and its timings on stderr, for an agent or for comparing before and after a
+change. What it's found so far, and why it was made, is in `docs/plans/stuck-monsters.md`.
 
 ### A newer cache
 

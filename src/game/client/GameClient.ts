@@ -891,6 +891,8 @@ export class GameClient implements GameFrameHandler {
 
     readonly input: GameInput;
     readonly overlay: Overlay;
+    // Dev server only: the dev menu's tools (F9), loaded the first time it's asked for
+    private devMode?: import("../dev/DevMode").DevMode;
     readonly view: GameView;
     readonly minimap: Minimap;
     readonly sounds: GameSounds;
@@ -1540,7 +1542,7 @@ export class GameClient implements GameFrameHandler {
         this.sounds.cardReveal(rarity, foil);
     }
 
-    // The dev server with ?devtools on the address: god mode, the Tombs' skips and jumps (and an
+    // The dev server with ?devtools on the address: the Tombs' skips and jumps (and an
     // act that isn't out yet, isActOut). Without
     // it the dev server plays as players will (the Tombs of Amascut, listed with the raids, has none
     // of its testing buttons), phones on the tunnel included.
@@ -1550,15 +1552,6 @@ export class GameClient implements GameFrameHandler {
             typeof location !== "undefined" &&
             new URLSearchParams(location.search).has("devtools")
         );
-    }
-
-    // Dev only: god mode, nothing hurting the player (Sim.devGod), for watching a fight
-    toggleDevGod(): void {
-        const sim = this.sim;
-        if (this.devTools && !this.coopRun && sim) {
-            sim.devGod = !sim.devGod;
-            this.updateHud(true);
-        }
     }
 
     // Dev only: to the Wardens, with the best of everything or as the run is (Sim.devToWardens)
@@ -3998,6 +3991,23 @@ export class GameClient implements GameFrameHandler {
             this.store.set({ debug: !this.store.getSnapshot().debug });
             return;
         }
+        // Dev server only: the dev menu (dev/DevMode.ts), where all the dev tools are, so they
+        // take no more keys. Inside the DEV check, so a build drops the import and the module.
+        if (import.meta.env.DEV && code === "F9") {
+            import("../dev/DevMode").then(({ DevMode }) => {
+                this.devMode ??= new DevMode({
+                    sim: () => this.sim,
+                    coop: () => this.coopRun !== undefined,
+                    choose: (index) => this.choose(index),
+                    resolveChest: (action) => this.resolveChest(action),
+                    chooseEvent: (index) => this.chooseEvent(index),
+                    leaveEvent: () => this.leaveEvent(),
+                });
+                this.devMode.menu.toggle();
+                (window as any).devMode = this.devMode;
+            });
+            return;
+        }
         if (code === "KeyM") {
             this.toggleMute(true);
             return;
@@ -4121,19 +4131,24 @@ export class GameClient implements GameFrameHandler {
             (sim.state === "playing" || sim.runOver)
         ) {
             const wasOver = sim.runOver;
+            // Dev server only: the dev menu's speed, 1 in a build
+            const speed = import.meta.env.DEV ? (this.devMode?.speed ?? 1) : 1;
             this.accumulator = Math.min(
-                this.accumulator + deltaTimeMs,
-                TICK_MS * MAX_TICKS_PER_FRAME,
+                this.accumulator + deltaTimeMs * speed,
+                TICK_MS * MAX_TICKS_PER_FRAME * speed,
             );
             let steps = 0;
             while (
                 this.accumulator >= TICK_MS &&
-                steps < SOLO_TICKS_PER_FRAME &&
+                steps < SOLO_TICKS_PER_FRAME * speed &&
                 (sim.state === "playing" || sim.runOver)
             ) {
                 steps++;
                 this.accumulator -= TICK_MS;
-                const move = this.input.getMoveVector(this.move);
+                // Dev server only: the dev menu's Auto play moves the hero instead
+                const move =
+                    (import.meta.env.DEV ? this.devMode?.playMove(sim) : undefined) ??
+                    this.input.getMoveVector(this.move);
                 // Stood still while the cinematic plays
                 const held = this.cinematic !== undefined;
                 sim.step(held ? 0 : move.x, held ? 0 : move.y);
@@ -5745,7 +5760,6 @@ export class GameClient implements GameFrameHandler {
             tombsShadows: sim.akkhaShadows
                 ? { left: sim.akkhaShadows.left, seconds: Math.ceil(sim.akkhaShadows.seconds) }
                 : undefined,
-            devGod: this.devTools ? sim.devGod : undefined,
             devWardens:
                 this.devTools &&
                 sim.map.tombs?.wardens !== undefined &&
@@ -5895,6 +5909,10 @@ export class GameClient implements GameFrameHandler {
         }
         if (this.store.getSnapshot().debug) {
             this.drawDebug(sim);
+        }
+        if (import.meta.env.DEV && this.devMode && sim) {
+            this.devMode.track(sim);
+            this.devMode.draw(overlay, sim);
         }
     }
 

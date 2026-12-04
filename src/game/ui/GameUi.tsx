@@ -4062,7 +4062,6 @@ const Hud = memo(function Hud({
                         </>
                     )}
                     {/* The dev server's testing buttons: a build drops them whole */}
-                    {import.meta.env.DEV && <DevGodButton client={client} />}
                     {import.meta.env.DEV && <DevWardensButton client={client} />}
                     {/* With the column's other toggles; a phone's layout puts it by the timer */}
                     {isCoarsePointer && <CameraZoomSlider client={client} disabled={disabled} />}
@@ -4201,22 +4200,10 @@ function RaidRoomInfo({ client }: { client: GameClient }): JSX.Element | null {
     );
 }
 
-// Dev server only, with ?devtools: god mode, for watching a fight's mechanics without dying to them
-function DevGodButton({ client }: { client: GameClient }): JSX.Element | null {
-    const on = useHudNumber(client, (n) => n.devGod);
-    if (!client.devTools || on === undefined) {
-        return null;
-    }
-    return (
-        <button className="ui-button ui-button-small" onClick={() => client.toggleDevGod()}>
-            God mode (dev): {on ? "on" : "off"}
-        </button>
-    );
-}
-
-// Dev server only, with ?devtools, in the Tombs' Nexus: straight to any boss, for testing its mechanics (with
-// God mode, without dying to them). The path bosses as the run is, with the dev skip's bow; the
-// Wardens with the best of everything, or as the run is. Never in a build (GameClient.devTools).
+// Dev server only, with ?devtools, in the Tombs' Nexus: straight to any boss, for testing its
+// mechanics (with the dev menu's God mode, without dying to them). The path bosses as the run is,
+// with the dev skip's bow; the Wardens with the best of everything, or as the run is. Never in a
+// build (GameClient.devTools).
 const DEV_TOMBS_BOSSES: { pathId: string; name: string }[] = [
     { pathId: "apmeken", name: "Ba-Ba" },
     { pathId: "het", name: "Akkha" },

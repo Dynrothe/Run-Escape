@@ -2001,7 +2001,7 @@ export class Sim {
     private readonly focusedAbility?: FightAbilityDef;
     // Ticks spent in the Nexus, which the run's clock leaves out (not the Wardens' room's)
     nexusTicks = 0;
-    // Dev only: nothing hurts the player (GameClient.toggleDevGod), for watching a fight's mechanics
+    // Dev only: nothing hurts the player (the dev menu's God mode), for watching a fight's mechanics
     devGod = false;
     // Times the party's died in the Tombs (each a room started over)
     tombsDeaths = 0;

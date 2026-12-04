@@ -168,7 +168,7 @@ existing ones won't do, and a case in `Sim.meetVisitor` (`startRandomEvent` for 
 - Events roll on the sim's `eventRng`, not `rng`, so adding one doesn't send every seeded run down a
   new path. Keep what they decide on it too.
 - `state === "event"` pauses the run for an offer. The sim's bot answers those in `eventChoice` in
-  `simulate-run.ts`, so it needs to know a new kind of offer.
+  `src/game/dev/autoPick.ts`, so it needs to know a new kind of offer.
 
 ## Wardrobe piece
 
@@ -425,7 +425,7 @@ it can't be hurt: `shadowRealm` or `yellows` (for so many seconds) or `exhumes` 
 its smother ground marks are stood on, or its time's up), each at shares of its hitpoints, doing
 only the attacks they name meanwhile (`stepOrdeal` in `Sim.ts`), after its `opener` if it has one
 (the Champion of Scabaras lays his nests all at once that way); an attack with `ordeal` is used
-only then. The balance bot has to know how to play a new one (`fightMove` in `simulate-run.ts`), or
+only then. The balance bot has to know how to play a new one (`fightMove` in `scripts/game/botSteer.ts`), or
 its sims can't win the fight.
 
 The Tombs of Amascut (`scaperune/maps/tombsOfAmascut.ts`, to the plan in
