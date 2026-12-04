@@ -24,7 +24,8 @@ go stale. Add anything that cost you time to work out.
 | The Android app, its bundled game and release signing  | `android/`, `scripts/android/`, `docs/DEVELOPMENT.md`, Android         |
 | The app's main process and update code                 | `desktop/`                                                             |
 | The app keeping to the website's build                 | `desktop/siteUpdate.ts`, `docs/DEVELOPMENT.md` (Following the website) |
-| The Android app keeping to it, and serving it          | `android/.../SiteGames.java`, `SiteUpdater.java`, `GamePathHandler`    |
+| The Android app keeping to it, and serving it          | `android/.../SiteGames.java`, `SiteUpdater.java`, `GamePathHandler`,   |
+|                                                        | `LoopbackServer.java`, `LegacySaveMigrator.java`                       |
 | The release workflow                                   | `.github/workflows/release.yml`                                        |
 | The checks on a pull request                           | `.github/workflows/check.yml`                                          |
 | What review looks for, before you open a pull request  | `docs/PR-REVIEW.md`                                                    |
@@ -352,8 +353,8 @@ desktop build.
 - **It keeps to the website's build**, when built with `-PgameSiteUrl` (`GAME_SITE_URL`), as the
   Windows app does: `SiteUpdater.java` downloads it into `filesDir/site/<build>` off the UI thread,
   on Wi-Fi only, and it's played when the game next starts over (the menu's Restart game, or
-  opening the app), never mid-run. `GamePathHandler.java` serves `/assets/game/` from that folder,
-  or the APK for the chunks it has, at the same address. What needs no device is in
+  opening the app), never mid-run. `LoopbackServer.java` answers every request, and `GamePathHandler.java` finds each file for it
+  under `/assets/game/`: in that folder, or in the APK for the chunks it has, at the same address. What needs no device is in
   `SiteFiles.java` (the same checks as `desktop/siteFiles.ts`: change one, change the other, and
   put their cases in `desktop/siteFiles.cases.json`, which both run) and `SiteGames.java`, with
   tests. It never follows a website older than the APK's own version, or one whose `minAndroid` is
@@ -362,8 +363,11 @@ desktop build.
   `scripts/android/prepare-game.ts` checks the slim cache the way `desktop/release-files.ts` does:
   change one, change the other.
 - The bundled game lets out only what the desktop app does (`RelayPolicy.java`,
-  `desktop/gameServer.ts`): the relay, the run collector, and the cloud-save Worker's `/v1/`. A
-  new address the game reaches needs adding to both. The updater's requests to GitHub are the
+  `desktop/gameServer.ts`): the relay, the run collector, and the cloud-save Worker's `/v1/`. Under
+  GeckoView only the Content-Security-Policy `LoopbackServer.java` sends enforces it (`connect-src`
+  plus a `default-src` for everything else; Gecko has no request hook and ignores
+  `networkSecurityConfig`), so a new address the game reaches needs adding to both, and
+  `RelayPolicyTest` is what proves the header. The updater's requests to GitHub are the
   app's own, like the desktop launcher's.
 - Its generated game files, APKs and keys stay out of Git (`.gitignore`).
 - Pull requests only compile it and run its unit tests (`.github/workflows/android.yml`), and

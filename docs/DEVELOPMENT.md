@@ -478,8 +478,13 @@ Before the GeckoView port it was `https://appassets.androidplatform.net/assets/g
 **Never change the current address or the application ID, `io.jere.run_escape`**: Android players'
 saves belong to them. `RelayPolicy.java` lets out what the desktop app does, and nothing else: the
 relay's https address (GET only), the collector's one URL by POST and its preflight, and the
-cloud-save Worker's `/v1/` (GET, PUT, POST, DELETE and preflights, no query). Its `connect-src`
-says the same, as WebSockets skip the app's request handling; workers get it too.
+cloud-save Worker's `/v1/` (GET, PUT, POST, DELETE and preflights, no query). GeckoView has no request
+hook and ignores `networkSecurityConfig`, so what enforces this is the Content-Security-Policy
+header `LoopbackServer` sends on every response: `connect-src` for the addresses above (plus
+`blob:`, which Gecko does not count as `'self'`), `default-src 'self' blob: data:` for images, fonts,
+media and frames, and `script-src` with `'wasm-unsafe-eval'` and `'unsafe-eval'` because the game's
+bundle needs both (measured on a device). Inline scripts the server adds itself carry a fresh
+per-request nonce; there is no `unsafe-inline`.
 
 Shared memory needs cross-origin isolation, which COOP and COEP response headers give directly to
 GeckoView, the same way `desktop/gameServer.ts` gives them to Electron's Chromium. (`androidx.webkit`

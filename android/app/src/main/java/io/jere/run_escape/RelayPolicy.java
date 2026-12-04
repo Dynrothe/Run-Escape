@@ -86,12 +86,44 @@ public final class RelayPolicy {
                 && collectorPort == effectivePort(request);
     }
 
-    // WebSockets bypass WebViewClient, so documents and workers also need this policy.
-    public String contentSecurityPolicy() {
-        return "connect-src 'self'"
-                + (httpsOrigin == null ? "" : " " + httpsOrigin + " " + websocketOrigin)
+    // WebSockets and cross-origin fetches bypass any app-side request filter (GeckoView has no
+    // equivalent of WebView's shouldInterceptRequest hook at all), so this is the one thing
+    // actually keeping the bundled game to the same remote addresses the desktop app does.
+    // default-src is the real policy here, not decoration: without it, anything that isn't
+    // connect-src (images, fonts, media, scripts, styles, frames, workers) loads from anywhere,
+    // which is exactly how the old WebView build's shouldInterceptRequest filter got relaxed to
+    // nothing when this was ported. script-src keeps 'self' only, plus what the game's own
+    // bundle was measured to need on a device: WebAssembly ('wasm-unsafe-eval') and
+    // 'unsafe-eval', because its module-*.js workers call Function() and the game stops with
+    // "call to Function() blocked by CSP" without it. There is no 'unsafe-inline': this
+    // server's own inline scripts (the bridge shim, the migration check, the diagnostic page)
+    // each get a fresh per-request nonce instead; see contentSecurityPolicy(String).
+    // connect-src also lists blob:, measured on the RP6: Gecko (unlike Chromium) does not count a
+    // same-origin blob: URL as 'self', and the game fetch()es its own blob: URLs when a run
+    // starts. A blob: URL is in-memory and never leaves the page, so it opens no remote address.
+    // blob:/data: are needed the same way here as in default-src, for the game's own
+    // generated images and its workers' blob URLs.
+    public String contentSecurityPolicy(String scriptNonce) {
+        String remote = (httpsOrigin == null ? "" : " " + httpsOrigin + " " + websocketOrigin)
                 + (collectorUrl == null ? "" : " " + collectorUrl)
                 + (savesOrigin == null ? "" : " " + savesOrigin + "/v1/");
+        return "default-src 'self' blob: data;"
+                + "connect-src 'self' blob:" + remote + ";"
+                + "img-src 'self' blob: data: https:;"
+                + "font-src 'self' data:;"
+                + "media-src 'self' blob: data:;"
+                + "worker-src 'self' blob:;"
+                + "script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'" + (scriptNonce == null ? "" : " 'nonce-" + scriptNonce + "'") + ";"
+                + "style-src 'self' blob:;"
+                + "frame-src 'self';"
+                + "object-src 'none';"
+                + "base-uri 'self';"
+                + "form-action 'none';"
+                + "frame-ancestors 'none'";
+    }
+
+    public String contentSecurityPolicy() {
+        return contentSecurityPolicy(null);
     }
 
     private static boolean isCollector(URI uri) {

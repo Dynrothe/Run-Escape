@@ -11,10 +11,6 @@ the version in the corner).
   Retroid Pocket) can play at all now: the app bundles GeckoView's own browser engine instead of
   depending on one, and carries over a save made on the old WebView-based build.
 
-### Fixed
-
-- Saving from Android to the cloud-save Worker, after the origin change above.
-
 ## 0.39.0 - 2026-11-29
 
 ### Added

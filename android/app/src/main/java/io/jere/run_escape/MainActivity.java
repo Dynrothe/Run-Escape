@@ -163,7 +163,7 @@ public final class MainActivity extends Activity {
             // The very first game load waits for this, and only this, to answer (or time out) -
             // serving index.html before there's a migrated save to inject would let a fresh
             // start win against a save that's still being read off the old origin.
-            LegacySaveMigrator.attemptIfNeeded(this, games, handler, this::loadGame);
+            LegacySaveMigrator.attemptIfNeeded(this, handler, this::loadGame);
         } catch (Exception exception) {
             android.util.Log.e("MainActivity", "Could not start the game server", exception);
             showCompatibilityScreen(true);
