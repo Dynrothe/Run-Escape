@@ -3,6 +3,14 @@
 What's changed in Run Escape, newest first. The game shows this on its title screen too (click
 the version in the corner).
 
+## 0.40.1 - 2026-12-05
+
+### Changed
+
+- Ocellus's Soul Siphon: in his third phase your torn-out soul lands on the far side of the
+  quadrant you're standing on, never across the Heart, and catching it heals you a tenth more
+  than it took. His hard mode has more hitpoints to match.
+
 ## 0.40.0 - 2026-12-04
 
 ### Added

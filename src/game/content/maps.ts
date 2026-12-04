@@ -859,8 +859,9 @@ export const MAPS: MapDef[] = [
         // Harder hits than most fights' hard mode: at 1.3 the careful bot still won one in
         // twelve (docs/design/ocellus.md, 9). 1.45 times his hitpoints (from H5 till H8, then 1.4
         // with H7's phase 3, 2 in 100, 16.15; 1.45 again from H10, as a fragment's easier to
-        // fetch: 5 in 200, 16.17)
-        hard: { hp: 1.45, damage: 1.5 },
+        // fetch: 5 in 200, 16.17; 1.6 from H11, the fragment on your quadrant and healing a quarter
+        // more than it took: 8 in 200, 16.18; still 8 in 200 at a tenth more, 16.19)
+        hard: { hp: 1.6, damage: 1.5 },
         waves: [],
         events: [{ at: 0, kind: "finalBoss", enemyId: OCELLUS_ID, hp: OCELLUS_HITPOINTS }],
         finalBossWarning: "",

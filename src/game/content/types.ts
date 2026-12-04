@@ -1492,11 +1492,17 @@ export type BossAttackDef = {
     // or goes, so it can always be walked to: walked into, it heals them what it held; reaching
     // the boss, it heals the boss heal times that. Drawn as spotAnim, flightSpotAnim flying, and
     // pickupSpotAnim / bossSpotAnim where it's caught (Ocellus's Soul Siphon). It can't be dodged.
-    // back: the share of what it held that walking into it gives back (all of it when unset)
+    // back: the share of what it held that walking into it gives back (all of it when unset; more
+    // than 1 gives back more than it took, never past their hitpoints). home: in these phases
+    // (1-based, as phases) it's flung to the group of groups they're on (the farthest of it from
+    // them they can walk to without leaving it), or, on none of them or nowhere of theirs it can
+    // go (shaking), to the nearest by walking of nearest that has somewhere (the farthest of it
+    // from them); nowhere at all, it's not torn out (Ocellus's quadrants and islands in phase 3)
     siphon?: {
         share: number;
         back?: number;
         groups: string[];
+        home?: { groups: string[]; nearest: string[]; phases: number[] };
         flight: number;
         drift: number;
         heal: number;

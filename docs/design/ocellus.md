@@ -3238,3 +3238,129 @@ that zoom.)
 - With nowhere to fling it that you can walk to (you on stones a Cleave's cut off, 8 s), he doesn't
   tear it out: the siphon's spent for nothing. It should be rare (it wasn't counted), but it is a
   small safe spot.
+
+### 16.18 H11, the Soul Siphon's fragment on your quadrant, and a fetch that heals (2026-12-04)
+
+The designer: "For example, top right quadrant and bottom left quadrant are gone and the orb spawns
+top left quadrant while you're standing in bottom right quadrant, making it impossible to grab the
+soul orb without taking massive damage. Can you make it so it spawns always on the quadrant you're
+standing on in phase 3? Also make it so it heals you more HP than it took, giving you a way to heal
+up slightly during the fight if you play correctly."
+
+**What it was.** H10 flung it to the farthest floor from you that you could walk to, anywhere. With
+the north-east and south-west gone and you on the south-east, that's the north-west's far rim (or
+the south-east's island when it's farther): the only way there is across the Heart, past him.
+
+**What it does now** (`Sim.tearSoul`, `BossAttackDef.siphon.home`):
+
+- **Phase 3: on the quadrant you're on**, the farthest tile of it from you that you can walk to
+  without leaving it (a flood fill from you over that quadrant's floor alone: `heroFloor`'s
+  `within`), standing, not shaking, and on his way back (`fragmentField`), as H10's. So you still
+  have to go and get it, but never off your quadrant.
+- **On the Heart, a stepping stone (or a seam's last tiles)**: the nearest quadrant that has
+  somewhere to put it, by steps on foot from you (`heroFloor`), and the farthest of it from you.
+- **On an island**: that island (the farthest of it from you), since it's where you are and its
+  only way out is the gate you came in by; it then drifts home through the gate, as H10's. A
+  quadrant would mean leaving the island for it, and you're already leaving it in 6 s (it's
+  devoured); the island keeps the fetch short.
+- **Your quadrant (or island) shaking**, an Unleash on it or the island being devoured: the nearest
+  quadrant standing and not shaking, on foot, the farthest of it from you. Not skipping the siphon:
+  that would make standing on a quadrant he's unleashing a safe spot from it, and you're leaving it
+  anyway, so the fragment's where you go next.
+- **Nowhere** (every quadrant shaking, or you on stones a Cleave's cut off, 8 s): it isn't torn
+  out, as H10.
+- **Phase 4 as it was**: the disc's far side from you (`home.phases` is `[3]`).
+- **Its drift home is H10's** (along the floor to him). Checked with a probe beside the sims (below):
+  a fragment that drifts out of the quadrant it landed on does so only on the last of its way to him
+  on the Heart (he's on the Heart every time it happens), and once in about 1,700 within 4 s of
+  landing: there's no spot it reaches that needs crossing past him before you could have caught
+  it, so it isn't held in the quadrant. What does take it off your quadrant early is H10's re-fling: an
+  Unleash on your quadrant (the one it's on now) throws it to the nearest floor you can walk to,
+  usually the Heart's edge beside him (below).
+- **Catching it heals 1.25 times what it took** (`siphon.back` 1.25, from 0.5), never past your
+  hitpoints (`Sim.heal`). What it took is what came off you (`damagePlayer`'s result, through
+  armour, no hard-mode or `healScale` scaling either way), so on hard it's the same 1.25. There's
+  no heal hitsplat in the game: the hitpoints bar shows it, and it's counted in `healed`. Reaching
+  him, he heals ten times what it held, as before.
+
+Tests (`Ocellus.test.ts`, "the Soul Siphon's fragment, on the quadrant you're on (phase 3)"): the
+designer's case (north-east and south-west unleashed, him on the north-west, you at up to twelve spots
+of the south-east: it's on the south-east, walked to without leaving it, never on the Heart, within
+1.5 tiles of the farthest of it from you); on each quadrant standing, that one; on the Heart's
+corner tiles and on stones, the quadrant nearest on foot (and with two gone, one of the two left);
+on an island, that island, and once it's being devoured under you, the nearest quadrant through the
+gate; your quadrant shaking to an Unleash (with all four up, and with the north-east gone), the
+nearest other on foot; every quadrant shaking, nothing torn out; and phase 4, the disc's far side,
+across the Heart. All but phase 4's fail on H10's code (phase 4's passes on both, as it should).
+Phase 3's fetch test now checks 1.25 times what it took back when hurt, and the top when whole, and
+`healed` counting what it really gave. H10's island test now stands on the island to get the
+fragment flung there. H10's five reachability tests pass unchanged otherwise.
+
+**Sims** (`MAP=ocellus META=max ARMOURY=max DODGE=1`, the archivist). "Main" is H10 as released
+(0.40.0) re-run beside it: main's other changes since H10's runs moved the careful bot a little.
+
+| Bot (seeds)                  | H10 (16.17)               | Main, re-run                                                    | H11                                                                               |
+| ---------------------------- | ------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `GOD=1` (20)                 | 20 wins, 5:22 (4:49-5:50) |                                                                 | 20 wins, **5:17 (4:40-5:48)**; tick 0.183 ms, p99 0.73                            |
+| Careful (200)                | 21.0%                     | 17.5% (2 in phase 2, 1 in the chase, 148 in 3, 14 in 4)         | **47.5%** (2 in phase 2, 1 in the chase, 92 in 3, 10 in 4); phase 4 won 95 of 105 |
+| Reacting, `REACT=0.25` (300) | 0%                        | 0% (49 in phase 2, 73 in the chase (63 fell), 172 in 3, 6 in 4) | **1.0%** (49 in phase 2, 73 in the chase (63 fell), 154 in 3, 21 in 4)            |
+| `ANCHOR=never` (30)          | 0 (28 in 3, 2 in 4)       |                                                                 | **0** (25 in 3, 5 in 4)                                                           |
+| Careful, `HARD=1` (200)      | 2.5% at 1.45              |                                                                 | 7.5% at 1.45; 4.0% at **1.6**; 5.5% at 1.7                                        |
+
+Fragments caught (the sims' count): careful 1,015 of 1,567 (65%) against main's 512 of 1,102 (46%);
+reacting 605 of 762 (79%) against 287 of 418 (69%); GOD 137 of 216 (63%) against H10's 105 of 230.
+In phase 3 alone the careful bot catches 931 of 1,412 (66%); phase 4's are as before (84 of 155).
+
+This is the easier fight the designer asked for: a fetched fragment's a quarter up on you, and it's
+on your own floor, so the careful bot, whose deaths were phase 3's attrition, more than doubles its
+wins. Normal mode isn't tuned back. Hard mode's careful bot went to 7.5%, over its 1-3%: its
+hitpoints went to 1.6 (4.0%, 8 in 200) and 1.7 (5.5%), and stay at **1.6** (`maps.ts`), the nearer
+of the two; neither try reached the band (two at most). More hitpoints mostly add phase 2 deaths
+(49, 47, 64) and leave phase 3's about where they were, so they're a blunt lever here.
+
+**The probe** (beside the sims: each fragment's group where it lands against yours, whether and when
+it leaves that group, and how it ends):
+
+- 87% land on the quadrant you're on (1,224 of 1,412, careful); the rest you were on a stone (168)
+  or the Heart (20), and they're on the nearest quadrant.
+- **Drifting out of it**: in the never, hard and reacting runs (1,663 phase 3 fragments), 236
+  drift off the quadrant they landed on before they're caught or lost, every one with him on the
+  Heart, and one of them within 4 s of landing: it's the last of its way to him, not a way round
+  past him.
+- **Re-flung** by an Unleash: a third of phase 3's (461 of 1,412, careful), every one off a
+  quadrant shaking with him on the Heart. He unleashes the quadrant you're on, which is now the one
+  it's on, and H10's re-fling throws it to the nearest floor you can walk to, mostly the Heart's
+  edge by him. About half of those are still caught (127 of 264 hard, 156 of 247 reacting); 59 of
+  the careful bot's were lost within 2 s of being re-flung (none lands within 3 tiles of him the first time).
+
+**Shots** (`~/assistant/plans/ocellus/shots-orb-quadrant/`), the designer's case: the north-east
+and south-west gone, him on the north-west, you on the south-east 10 tiles out, the camera on the
+Heart. `orb-flying-*` mid-flight, `orb-landed-*` 0.3 s after it lands: on H10's it's on the
+north-west's far edge behind him (`-before`); now on the south-east's far corner from you
+(`-after`).
+
+**What's left**:
+
+- An Unleash right after a Siphon throws the fragment off your quadrant to the Heart's edge, often
+  beside him. If that should stay a fair fetch too, the re-fling in phase 3 could go to the nearest
+  standing quadrant (the home rule again) instead of the nearest floor.
+- Hard mode's careful bot sits at 4.0% at 1.6 times his hitpoints, a point over its band; more
+  hitpoints buy little. If it should be 1-3%, a lever in phase 3 (the hard mode's Siphon cooldown,
+  or its `back`) is likelier to bite than hitpoints.
+
+### 16.19 A tenth more, for 0.40.1 (2026-12-05)
+
+The developer, releasing H11 as 0.40.1: catching the fragment heals **1.1 times** what it took
+(`siphon.back` 1.1, from H11's 1.25), still never past your hitpoints. Everything else is H11's.
+The same flags and seeds as 16.18 (`MAP=ocellus META=max ARMOURY=max DODGE=1`, the archivist):
+
+| Bot (seeds)                  | Main (0.40.0)                 | H11, 1.25                | **0.40.1, 1.1**                      |
+| ---------------------------- | ----------------------------- | ------------------------ | ------------------------------------ |
+| Careful (200)                | 17.5% (148 die in 3, 14 in 4) | 47.5% (92 in 3, 10 in 4) | **41.5%** (97 in 3, 17 in 4)         |
+| Reacting, `REACT=0.25` (300) | 0% (172 in 3, 6 in 4)         | 1.0% (154 in 3, 21 in 4) | **0.7%** (161 in 3, 15 in 4)         |
+| Careful, `HARD=1` at 1.6     |                               | 4.0%                     | **4.0%** (47 in 2, 125 in 3, 6 in 4) |
+
+Fragments caught: careful 984 of 1,535 (64%), hard 471 of 727, reacting 571 of 722. The smaller
+heal costs the careful bot about six wins in a hundred, spread over phases 3 and 4 (it reaches
+4 with less). Hard mode's hitpoints stay 1.6: the careful bot's 4.0% is what H11 had, a point
+over its band.

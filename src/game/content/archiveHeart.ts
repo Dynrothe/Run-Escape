@@ -1227,10 +1227,10 @@ const UNLEASH: BossAttackDef = {
     impact: { shake: 0.6 },
 };
 
-// Soul Siphon: his hand out, and half your hitpoints torn out as a fragment, flung to the floor
-// farthest from you (often across a gap, or onto an island through its gate). It drifts back to
-// him at a tile and a half a second: fetch it for half of what it held back; reaching him, he
-// heals ten times what it held. It can't be dodged, and never takes the last hitpoint.
+// Soul Siphon: his hand out, and half your hitpoints torn out as a fragment, flung to the far side
+// of the quadrant you're on (phase 3) or of the disc (phase 4). It drifts back to him at a tile and
+// a half a second: fetch it for a tenth more than it took; reaching him, he heals ten times what
+// it held. It can't be dodged, and never takes the last hitpoint.
 const SOUL_SIPHON: BossAttackDef = {
     name: "Soul Siphon",
     sound: OCELLUS_SOUNDS.soulTorn,
@@ -1247,8 +1247,14 @@ const SOUL_SIPHON: BossAttackDef = {
     seq: OCELLUS_SEQS.soulStart,
     siphon: {
         share: 0.5,
-        back: 0.5,
+        // A tenth more than it took (half till H11, a quarter in H11 till 0.40.1: a fetch the
+        // fight rewards, design 16.18)
+        back: 1.1,
         groups: [...QUADRANTS, ...ISLANDS, "stones", "seams", "heart"],
+        // In phase 3, on the quadrant (or island) you're on, never across the Heart; off them (the
+        // Heart, a stone) or with yours shaking, the nearest standing one you walk to (H11). Phase
+        // 4's disc keeps the farthest of all.
+        home: { groups: [...QUADRANTS, ...ISLANDS], nearest: QUADRANTS, phases: [3] },
         flight: 1,
         drift: 1.5,
         heal: 10,
