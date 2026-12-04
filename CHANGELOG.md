@@ -3,20 +3,10 @@
 What's changed in Run Escape, newest first. The game shows this on its title screen too (click
 the version in the corner).
 
-## Unreleased
+## 0.40.0 - 2026-12-04
 
 ### Added
 
-- Sprite mode in Settings, a try-out: everyone drawn as chunky 2D sprites made from their own
-  models.
-- Screen filters in Settings, as many at once as you like: play through an old CRT, a VHS tape, a
-  handheld's green screen, 16 colours, 1-bit, old film, noir, night vision, thermal, a comic, a
-  pencil sketch, an oil painting, ASCII art or a miniature.
-- Copy diagnostics, by Deivid Smarzaro: the lost graphics screen gives you what to paste into a
-  report, without your save.
-- Teammates' loadouts, by DanielTate: in co-op, click a teammate on the left of the screen to see
-  their level, weapons, passives and gear beside them, and all of it under their stats in the
-  pause menu's Party tab.
 - Ocellus, the Fractured Archive's final boss, on the Bosses tab, open from the start: a fight
   of your own on the Archive's Heart, a broken platform of terraces and ruins over the void, as
   the Archivist with the Ascension crossbows and the Anchor, which holds the floor and binds him.
@@ -32,6 +22,16 @@ the version in the corner).
   the Mask, the Fresnel casing and the Chainlinks. He devours an island you stay on.
 - Beating Ocellus brings the Ascension crossbows into your runs, and finds Orion, his pet, 1 in
   10 (always on hard mode). He has Combat Achievements, and a hard mode once he's beaten.
+- Sprite mode in Settings, a try-out: everyone drawn as chunky 2D sprites made from their own
+  models.
+- Screen filters in Settings, as many at once as you like: play through an old CRT, a VHS tape, a
+  handheld's green screen, 16 colours, 1-bit, old film, noir, night vision, thermal, a comic, a
+  pencil sketch, an oil painting, ASCII art or a miniature.
+- Teammates' loadouts, by DanielTate: in co-op, click a teammate on the left of the screen to see
+  their level, weapons, passives and gear beside them, and all of it under their stats in the
+  pause menu's Party tab.
+- Copy diagnostics, by Deivid Smarzaro: the lost graphics screen gives you what to paste into a
+  report, without your save.
 
 ### Fixed
 
