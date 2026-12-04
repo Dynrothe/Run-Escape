@@ -85,17 +85,21 @@ function exportRef(name: string): { dir: string; ref: string } {
     return { dir, ref };
 }
 
-// The old bot's runs only change with its commit and the settings, so they're kept in
-// caches/bot-compare/ (gitignored) and played again only for something new. BOT_TUNE is the new
-// bot's, so it's left out of the key.
+// The old bot's runs only change with its commit, this checkout's game (src/, committed or not,
+// which they play on) and the settings, so they're kept in caches/bot-compare/ (gitignored) and
+// played again only for something new. BOT_TUNE is the new bot's, so it's left out of the key.
 function playOld(dir: string, ref: string, map: string, args: SimArgs): Promise<string> {
     const sha = execFileSync("git", ["rev-parse", ref], { encoding: "utf8" }).trim();
+    const game = createHash("sha1")
+        .update(execFileSync("git", ["rev-parse", "HEAD:src"], { encoding: "utf8" }))
+        .update(execFileSync("git", ["diff", "HEAD", "--", "src"]))
+        .digest("hex");
     const env = Object.entries(args.env)
         .filter(([key]) => key !== "BOT_TUNE")
         .map(([k, v]) => `${k}=${v}`)
         .sort()
         .join(" ");
-    const key = `${sha}|${map}|${args.characters.join(",")}|${args.seeds}|${env}`;
+    const key = `${sha}|${game}|${map}|${args.characters.join(",")}|${args.seeds}|${env}`;
     const file = join(
         "caches",
         "bot-compare",

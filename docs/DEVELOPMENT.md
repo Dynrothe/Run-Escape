@@ -1515,7 +1515,7 @@ adventurer can have:
   them, and taking one plays the `blessing` event, with the map's `spotAnim` and `sound`, which
   `getSpotAnimIds` and `getGameSoundIds` collect. Blessings' icons are items, which the slim
   cache keeps from `ALL_MAPS` as it does any `iconObjId`. The bot takes them in the order of
-  `BLESSING_RANK` in `simulate-run.ts`.
+  `BLESSING_RANK` in `src/game/dev/autoPick.ts`.
 - **`WeaponDef.heavy`**: blows that land heavy, the Saradomin sword's (a sweep's or a slash's,
   in `meleeHits`). A swing that hits shakes the camera once (a `bossImpact` event, so the
   Screen shake setting turns it off), plays `hit` if there is one (an `ImpactSpotDef`) on the
@@ -2932,7 +2932,12 @@ more than twice the two runs' standard errors together) or `~` (within the seeds
 seeds or more: with 3, one run's luck reads as a regression. Its numbers are in `tuning` in
 `botSteer.ts`, which `BOT_TUNE='{"engagePack":3}'` changes for a run without editing it, so
 variants can be tried side by side before one becomes the default. The old bot's runs are kept in
-`caches/bot-compare/`; delete it after changing the game itself.
+`caches/bot-compare/`, by the old commit, this checkout's `src/` and the settings.
+
+0.40.0's bot plays the waves differently from 0.39.0's: it goes after monsters when it's healthy
+and not crowded, keeps more room when hurt, picks drops by value and turns more gradually. Every
+sim's numbers moved with it, so a before and after must both be on the new bot (or both on the
+old): never compare a sim from before that change with one after it.
 
 `STUCK=1` on `simulate-run.ts` runs the dev menu's stuck watch on every run, as well as noting
 where the bot itself was pinned (`scripts/game/stuckReport.ts`): each run gets a line of how long
@@ -2967,7 +2972,7 @@ touch the menu. Keep it that way: no dev tool behind a URL flag alone, and nothi
   far). "wall" means
   it was touching the map's collision, "crowd" only other enemies: a guess from where it stands.
   The watch starts when the menu's first opened. In the console, `devMode.report()` (or the menu's
-  Copy stuck report) gives the run's episodes as JSON, the same shape as the script's `--json`.
+  Stuck report) gives the run's episodes as JSON, the same shape as the script's `--json`.
 - **Speed** runs a solo run's ticks that many times faster than real time. A frame runs at most
   that many times its usual ticks, so a slow machine can fall short of the fastest: compare `sim.tick`
   against the clock to see what it gets. Co-op ignores it. Level ups still stop the run.
@@ -2979,8 +2984,8 @@ touch the menu. Keep it that way: no dev tool behind a URL flag alone, and nothi
 - **Auto play** has the balance bot move the hero (`dev/autoPlay.ts`): each tick it asks the
   bot's own steering, `scripts/game/botSteer.ts`, `tombsBot.ts` and `bossReads.ts`, in the order
   `simulate-run.ts`'s loop does, dodging as with `DODGE=1`. The steering was moved out of
-  `simulate-run.ts` unchanged so both could use it: the script sets it up from its environment
-  (`configureBot`, `setBotMap`) and its runs come out as they did. So nothing in those three files
+  `simulate-run.ts` so both could use it: the script sets it up from its environment
+  (`configureBot`, `setBotMap`). So nothing in those three files
   may read `process` or the disk: the dev server loads them in the browser. Auto play turns the
   hero towards the bot's move a little each tick rather than snapping to it (straight back at
   once only with an enemy close), so it looks like a person playing; the script's runs don't
@@ -2992,7 +2997,8 @@ touch the menu. Keep it that way: no dev tool behind a URL flag alone, and nothi
   and watch. The dev server serves them from `caches/sim-report/hotspots.json`, which a build
   never has.
 - **God mode**, **Auto play**, **Auto picker**, **Raid room** and Sim hotspots' Go change the run, so the menu leaves them off in
-  co-op. God mode was a `?devtools` button on the HUD; it's only in the menu now.
+  co-op. God mode is also a `?devtools` button on the HUD, for a phone on the tunnel, which has
+  no F9.
 
 `scripts/dev/stuck-monsters.ts` is the same watch without a browser: a hero who can't die stands
 at a raid room's start (or a map's spawn, or `--stand x,y`) for `--seconds` of its waves, on

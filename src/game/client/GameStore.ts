@@ -320,6 +320,8 @@ export type HudNumbers = {
     tombsCrondis?: { water: number; growth: number; goal: number };
     // Seconds till Zebak roars, while he's about to
     tombsRoar?: number;
+    // Dev server only: god mode's on (GameClient.toggleDevGod)
+    devGod?: boolean;
     // Dev only: in the Tombs' Nexus (or the Wardens' room), so the Wardens can be skipped to
     devWardens?: boolean;
     hp: number;

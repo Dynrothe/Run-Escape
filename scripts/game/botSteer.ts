@@ -1,9 +1,10 @@
 // The balance bot's steering: where the hero walks each tick (botMove), and in a boss fight with
 // phases how it fights (fightMove), reads the boss's shapes (bossReads.ts) and uses a hero's own
-// buttons. Moved here unchanged from simulate-run.ts so the dev menu's Auto play can drive the hero
-// in the browser with the same bot; simulate-run.ts sets it up from its environment
-// (configureBot, setBotMap) and plays as it always has. Nothing here may read process or the disk:
-// the dev server loads it in the browser.
+// buttons. Moved here from simulate-run.ts so the dev menu's Auto play can drive the hero in the
+// browser with the same bot; simulate-run.ts sets it up from its environment (configureBot,
+// setBotMap). botMove's play changed in 0.40.0 (tuning), so sims from before it aren't comparable
+// with sims after it. Nothing here may read process or the disk: the dev server loads it in the
+// browser.
 import { getCharacter } from "../../src/game/content/characters";
 import { HeroAbilityDef } from "../../src/game/content/types";
 import type { MapDef } from "../../src/game/content/types";

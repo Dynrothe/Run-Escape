@@ -273,6 +273,9 @@ CA=1 MAP=lumbridge META=max ARMOURY=max bun run tsx scripts/game/simulate-run.ts
   (with `--json` for agents), including where enemies and the bot got stuck on scenery; to change
   the bot, `scripts/dev/compare-bots.ts` against the commit before. See Changing the balance bot in
   `docs/DEVELOPMENT.md`.
+- **The bot changed in 0.40.0** (`botMove` in `scripts/game/botSteer.ts`): it plays the waves
+  better, so every sim's numbers moved. Never compare a sim from before that change with one
+  after.
 - **Use at least 3 seeds.** A single seed can move a whole group's results by a lot with no real
   change behind it, and any code change sends the RNG down a new path.
 - **Compare like with like**: the same adventurers, maps, seeds and `META`/`ARMOURY` settings, on
@@ -387,10 +390,11 @@ desktop build.
   (or the rolled item's stay), then call `game.syncOverlay()` (private, but callable there), or
   its window never shows (nothing in a run's tick asks for it).
 - `?autostart=wizard` starts a run right away, `?stress=300` adds goblins, and F3 shows collision.
-- F9 opens the dev menu (stuck monsters view, speed, god mode, auto play, auto picker, raid room). It's never in a build:
-  add tools to it, never behind a URL flag, and run `scripts/dev/check-dev-leaks.ts` after
-  `bun run build`. See The dev menu in `docs/DEVELOPMENT.md`.
-- `?devtools` shows the Tombs of Amascut's testing buttons (skip to boss, straight to
+- F9 opens the dev menu (stuck monsters view, speed, god mode, auto play, auto picker, raid
+  room). It's never in a build: add tools to it, never behind a URL flag, and run
+  `scripts/dev/check-dev-leaks.ts` after `bun run build`. See The dev menu in
+  `docs/DEVELOPMENT.md`.
+- `?devtools` shows the Tombs of Amascut's testing buttons (god mode, skip to boss, straight to
   any boss or the Wardens), and an act that isn't out yet (`ActDef.released`). Without it the
   dev server plays as players will, the tunnel included.
 - `await frameProbe.sample(60)` gives a frame's triangles, draws and CPU time. Compare those rather

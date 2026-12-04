@@ -1542,7 +1542,7 @@ export class GameClient implements GameFrameHandler {
         this.sounds.cardReveal(rarity, foil);
     }
 
-    // The dev server with ?devtools on the address: the Tombs' skips and jumps (and an
+    // The dev server with ?devtools on the address: god mode, the Tombs' skips and jumps (and an
     // act that isn't out yet, isActOut). Without
     // it the dev server plays as players will (the Tombs of Amascut, listed with the raids, has none
     // of its testing buttons), phones on the tunnel included.
@@ -1552,6 +1552,16 @@ export class GameClient implements GameFrameHandler {
             typeof location !== "undefined" &&
             new URLSearchParams(location.search).has("devtools")
         );
+    }
+
+    // Dev only: god mode, nothing hurting the player (Sim.devGod), for watching a fight. The F9
+    // menu has it too; this is for a phone on the tunnel, which has no F9.
+    toggleDevGod(): void {
+        const sim = this.sim;
+        if (this.devTools && !this.coopRun && sim) {
+            sim.devGod = !sim.devGod;
+            this.updateHud(true);
+        }
     }
 
     // Dev only: to the Wardens, with the best of everything or as the run is (Sim.devToWardens)
@@ -5760,6 +5770,7 @@ export class GameClient implements GameFrameHandler {
             tombsShadows: sim.akkhaShadows
                 ? { left: sim.akkhaShadows.left, seconds: Math.ceil(sim.akkhaShadows.seconds) }
                 : undefined,
+            devGod: this.devTools ? sim.devGod : undefined,
             devWardens:
                 this.devTools &&
                 sim.map.tombs?.wardens !== undefined &&
