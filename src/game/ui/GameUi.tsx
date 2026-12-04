@@ -1916,6 +1916,8 @@ export function AdventurerPanel({
             // details, and the button, out from under the click
             onBlur={(e) => {
                 if (!e.currentTarget.contains(e.relatedTarget)) {
+                    // Forgets the tile hovered last too, so resting on it again shows it
+                    intent.cancel();
                     setPeek(undefined);
                 }
             }}

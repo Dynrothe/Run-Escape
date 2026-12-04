@@ -597,8 +597,8 @@ test("an adventurer's details only change for a tile the pointer rests on, or a 
         const tile = (id: string) => screen.getByRole("button", { name: getCharacter(id).name });
         expect(title()).toHaveTextContent(getCharacter("warrior").name);
         // Passing over tiles on the way down to the details: nothing changes. Each leave says
-        // where the pointer went, as a browser's does, so it stays inside the panel.
-        // (somewhere that stays in the panel: the details' own elements are made again as they change)
+        // where the pointer went, as a browser's does: the panel's heading, which stays put (the
+        // details' own elements are made again as they change)
         const inside = document.querySelector(".ui-select-adventurers .ui-select-heading")!;
         fireEvent.mouseMove(tile("wizard"));
         act(() => vi.advanceTimersByTime(HOVER_INTENT_MS - 50));
@@ -609,6 +609,13 @@ test("an adventurer's details only change for a tile the pointer rests on, or a 
         act(() => vi.advanceTimersByTime(HOVER_INTENT_MS * 2));
         expect(title()).toHaveTextContent(getCharacter("warrior").name);
         // Resting on one: its details
+        fireEvent.mouseMove(tile("wizard"));
+        act(() => vi.advanceTimersByTime(HOVER_INTENT_MS));
+        expect(title()).toHaveTextContent(getCharacter("wizard").name);
+        // Focus leaving the panel goes back to the one picked, and resting on the same tile again
+        // shows it again
+        fireEvent.focusOut(tile("wizard"), { relatedTarget: document.body });
+        expect(title()).toHaveTextContent(getCharacter("warrior").name);
         fireEvent.mouseMove(tile("wizard"));
         act(() => vi.advanceTimersByTime(HOVER_INTENT_MS));
         expect(title()).toHaveTextContent(getCharacter("wizard").name);
