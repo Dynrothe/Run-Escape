@@ -629,6 +629,10 @@ const POOL_SPREAD_STEP = 1.6;
 const DOUSED_SPOTANIM = 369;
 // Enemies left this far behind are brought back near the player
 const RELOCATE_DISTANCE = 34;
+// An enemy the flow field has had no way from to the player for this long is brought back near
+// them too: its way round is longer than the field's window (FLOW_FIELD_SIZE), so it was walking
+// straight at them into whatever's between (Barrows' mounds, the Desert's, Kourend's)
+const UNREACHABLE_RELOCATE_TICKS = 3 * TICKS_PER_SECOND;
 // A raid's room, cleared: seconds to gather what's on the ground before the next
 const RAID_CLEARED_SECONDS = 2;
 // The waves a raid's room has at the least (RaidDef.minWaveSeconds)
@@ -5541,9 +5545,22 @@ export class Sim {
                         dirX = tx / len;
                         dirY = ty / len;
                     }
-                } else if (distance > 0.001) {
-                    dirX = dx / distance;
-                    dirY = dy / distance;
+                    enemy.unreachable = 0;
+                } else {
+                    if (distance > 0.001) {
+                        dirX = dx / distance;
+                        dirY = dy / distance;
+                    }
+                    // No way to them in the field's window: straight at them for a moment, as
+                    // ever, then brought round (UNREACHABLE_RELOCATE_TICKS)
+                    if (!flight && this.relocatesWhenUnreachable(enemy, stationary)) {
+                        enemy.unreachable = (enemy.unreachable ?? 0) + 1;
+                        if (enemy.unreachable >= UNREACHABLE_RELOCATE_TICKS) {
+                            enemy.unreachable = 0;
+                            this.relocate(enemy);
+                            continue;
+                        }
+                    }
                 }
 
                 const bossState = enemy.bossState;
@@ -5993,6 +6010,16 @@ export class Sim {
 
     // Ahead of the player if they're moving, so they keep running into things,
     // or behind them
+    // Whether an enemy with no way to the player is brought back near them after a while: one
+    // that's after the player, not a boss (which stays where its fight is), one that keeps to its
+    // spot or pocket, or one going somewhere else (to heal, away, round a boss)
+    private relocatesWhenUnreachable(enemy: Enemy, stationary: boolean): boolean {
+        const def = enemy.def;
+        return (
+            !enemy.boss && !stationary && !enemy.pocket && !def.heals && !def.flees && !def.circles
+        );
+    }
+
     private relocate(enemy: Enemy, behind = false): void {
         const player = this.player;
         const side = behind ? -1 : 1;

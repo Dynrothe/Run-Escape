@@ -31,6 +31,39 @@ const ARROWS: Record<string, string> = {
     "-1,1": "7",
 };
 
+export type Reach = {
+    // The flow field from the hero's tile reaches the enemy's
+    reached: boolean;
+    // Steps between them anywhere in the arena, or undefined when they don't connect
+    walk?: number;
+    // "field": the field reaches it, so whatever holds it is something the field steps past;
+    // "beyond": they connect, but past the field's window; "sealed": they don't connect
+    cause: "field" | "beyond" | "sealed";
+};
+
+// Why an enemy at (ex, ey) isn't getting to a hero at (hx, hy), in world tiles. The field is
+// worked out again for each hero tile, so a caller with many enemies by one hero should group them.
+export function reach(
+    grid: ArenaGrid,
+    arena: { baseX: number; baseY: number; sizeX: number; sizeY: number },
+    field: FlowField,
+    hx: number,
+    hy: number,
+    ex: number,
+    ey: number,
+): Reach {
+    if (field.targetX !== hx || field.targetY !== hy) {
+        field.update(grid, hx, hy);
+    }
+    const reached = field.isReachable(ex, ey);
+    const walk = walkSteps(grid, arena, hx, hy, ex, ey);
+    return { reached, walk, cause: reached ? "field" : walk === undefined ? "sealed" : "beyond" };
+}
+
+export function newField(): FlowField {
+    return new FlowField(FLOW_FIELD_SIZE);
+}
+
 function main(): void {
     const argv = process.argv.slice(2);
     const json = argv.includes("--json");
@@ -94,8 +127,48 @@ function main(): void {
     }
 }
 
-// Steps from one tile to the other anywhere in the arena (a search with the field's step rules),
-// or undefined when they don't connect
+// Steps from a tile to every tile of the arena it connects to (the flow field's step rules), -1
+// for those it doesn't: one search from a hero serves every enemy round them
+export function walkFrom(
+    grid: ArenaGrid,
+    arena: { baseX: number; baseY: number; sizeX: number; sizeY: number },
+    ax: number,
+    ay: number,
+): (x: number, y: number) => number | undefined {
+    const { baseX, baseY, sizeX, sizeY } = arena;
+    const index = (x: number, y: number) => x - baseX + (y - baseY) * sizeX;
+    const inside = (x: number, y: number) =>
+        x >= baseX && y >= baseY && x < baseX + sizeX && y < baseY + sizeY;
+    const steps = new Int32Array(sizeX * sizeY).fill(-1);
+    if (inside(ax, ay)) {
+        const queue: number[] = [ax, ay];
+        steps[index(ax, ay)] = 0;
+        for (let q = 0; q < queue.length; q += 2) {
+            const x = queue[q];
+            const y = queue[q + 1];
+            const here = steps[index(x, y)];
+            for (let dx = -1; dx <= 1; dx++) {
+                for (let dy = -1; dy <= 1; dy++) {
+                    const nx = x + dx;
+                    const ny = y + dy;
+                    if (
+                        (dx === 0 && dy === 0) ||
+                        !inside(nx, ny) ||
+                        steps[index(nx, ny)] !== -1 ||
+                        !canStep(grid, x, y, dx, dy)
+                    ) {
+                        continue;
+                    }
+                    steps[index(nx, ny)] = here + 1;
+                    queue.push(nx, ny);
+                }
+            }
+        }
+    }
+    return (x, y) => (inside(x, y) && steps[index(x, y)] >= 0 ? steps[index(x, y)] : undefined);
+}
+
+// Steps between two tiles anywhere in the arena, or undefined when they don't connect
 function walkSteps(
     grid: ArenaGrid,
     arena: { baseX: number; baseY: number; sizeX: number; sizeY: number },
@@ -104,39 +177,10 @@ function walkSteps(
     bx: number,
     by: number,
 ): number | undefined {
-    const { baseX, baseY, sizeX, sizeY } = arena;
-    const index = (x: number, y: number) => x - baseX + (y - baseY) * sizeX;
-    const steps = new Int32Array(sizeX * sizeY).fill(-1);
-    const queue: number[] = [ax, ay];
-    steps[index(ax, ay)] = 0;
-    for (let q = 0; q < queue.length; q += 2) {
-        const x = queue[q];
-        const y = queue[q + 1];
-        const here = steps[index(x, y)];
-        if (x === bx && y === by) {
-            return here;
-        }
-        for (let dx = -1; dx <= 1; dx++) {
-            for (let dy = -1; dy <= 1; dy++) {
-                const nx = x + dx;
-                const ny = y + dy;
-                if (
-                    (dx === 0 && dy === 0) ||
-                    nx < baseX ||
-                    ny < baseY ||
-                    nx >= baseX + sizeX ||
-                    ny >= baseY + sizeY ||
-                    steps[index(nx, ny)] !== -1 ||
-                    !canStep(grid, x, y, dx, dy)
-                ) {
-                    continue;
-                }
-                steps[index(nx, ny)] = here + 1;
-                queue.push(nx, ny);
-            }
-        }
-    }
-    return undefined;
+    return walkFrom(grid, arena, ax, ay)(bx, by);
 }
 
-main();
+// Only as a script: hotspot-causes.ts imports reach()
+if (process.argv[1]?.endsWith("flow-reach.ts")) {
+    main();
+}

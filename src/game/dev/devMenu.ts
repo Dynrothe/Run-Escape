@@ -192,6 +192,17 @@ export class DevMenu {
                 disabled: coop ? COOP : rooms ? undefined : "Raids only",
             },
             {
+                section: "Save",
+                kind: "toggle",
+                label: "Unlock everything",
+                hint: dev.unlocked
+                    ? "Every map, adventurer and item. Off puts your save back"
+                    : "Every map, adventurer and item; your save's kept to put back",
+                on: dev.unlocked,
+                set: (on) => dev.setUnlocked(on),
+                disabled: coop ? COOP : undefined,
+            },
+            {
                 section: "Sims",
                 kind: "toggle",
                 label: "Sim hotspots",

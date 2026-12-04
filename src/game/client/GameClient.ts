@@ -4073,6 +4073,11 @@ export class GameClient implements GameFrameHandler {
                     resolveChest: (action) => this.resolveChest(action),
                     chooseEvent: (index) => this.chooseEvent(index),
                     leaveEvent: () => this.leaveEvent(),
+                    save: () => this.save,
+                    setSave: (save) => {
+                        this.useSave(save);
+                        this.persist();
+                    },
                 });
                 this.devMode.menu.toggle();
                 (window as any).devMode = this.devMode;

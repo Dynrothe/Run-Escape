@@ -13,6 +13,8 @@
 //   --characters <a,b>    adventurers (warrior,wizard,ranger by default: one of each style)
 //   --seeds <n>           seeds each (5 by default)
 //   --env "<A=1 B=2>"     simulate-run.ts's settings (META=max ARMOURY=max, DODGE=1, BOT_TUNE=...)
+//   --minutes <m>         cap each run at m minutes (for endless maps; runs end at their own
+//                         time otherwise)
 //   --jobs <n>            processes at once (all the machine's cores but two by default)
 //   --json                the report as JSON on stdout, for agents (the table's numbers, each run,
 //                         every stuck episode and the hotspots)

@@ -2003,7 +2003,7 @@ Measured in Node on this VM, on a forest-bound meadow with default settings othe
 - **The arena's edge is an invisible wall.** Water or trees just inside it hide that.
 - **Enemies only path 48 tiles.** The flow field's window is 96 tiles across (`FLOW_FIELD_SIZE` in
   `Sim.ts`), so keep river crossings closer than that to wherever the fight is, or enemies on the far side
-  stand at the bank. A long cliff's the same, but they only turn up where they can reach you, so it just means
+  walk at the bank until they're brought round (`UNREACHABLE_RELOCATE_TICKS`, a few seconds later). A long cliff's the same, but they only turn up where they can reach you, so it just means
   they come from your side of it.
 - **Rock's colour needs a band 3 tiles across.** `paintRockFloor` and `paintRock` take off anything thinner, and a cliff one
   tile wide gets none. `paintThinRock` in `maps/kaluasWake.ts` puts it back, to the tile.

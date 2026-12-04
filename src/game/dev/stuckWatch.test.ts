@@ -80,6 +80,28 @@ describe("StuckWatch", () => {
         expect(withBosses.episodes.map((e) => [e.uid, e.cause])).toEqual([[2, "crowd"]]);
     });
 
+    it("leaves out what isn't after the hero, and a faction's enemy fighting another's", () => {
+        const sim = fakeSim();
+        const leech = { ...enemy(1, 103.8, 205.5), def: { id: "leech", name: "Leech", flees: {} } };
+        const zamorak = {
+            ...enemy(2, 101.5, 208.5),
+            def: { id: "z", name: "Z", faction: "zamorak" },
+        };
+        const saradomin = {
+            ...enemy(3, 101.5, 209.2),
+            def: { id: "s", name: "S", faction: "saradomin" },
+        };
+        sim.enemies.push(leech, zamorak, saradomin);
+        const watch = new StuckWatch();
+        run(sim, watch, 300);
+        expect(watch.episodes).toEqual([]);
+        // Apart, the same two are stuck like anything else
+        saradomin.y = 202;
+        const apart = new StuckWatch();
+        run(sim, apart, 300);
+        expect(apart.episodes.map((e) => e.uid).sort()).toEqual([2, 3]);
+    });
+
     it("sums episodes by enemy, longest first", () => {
         const summary = summarise(
             [

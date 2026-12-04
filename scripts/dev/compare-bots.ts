@@ -13,6 +13,8 @@
 //   --characters <a,b>    adventurers (warrior,wizard,ranger by default: one of each style)
 //   --seeds <n>           seeds each (5 by default; a bot change wants 5 or more, as 3 is noisy)
 //   --env "<A=1 B=2>"     simulate-run.ts's settings for both (META=max ARMOURY=max for a later map)
+//   --minutes <m>         cap each run at m minutes (for endless maps; runs end at their own
+//                         time otherwise)
 //   --jobs <n>            processes at once (all the machine's cores but two by default): each
 //                         adventurer's seed is played on its own, as one process would play it
 //   --json                the numbers as JSON on stdout, for agents

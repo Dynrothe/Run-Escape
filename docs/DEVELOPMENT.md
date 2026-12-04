@@ -2964,6 +2964,10 @@ scripts/dev/flow-reach.ts barrows 3518 3335 3508 3322   why an enemy can't get t
                                          x y, enemy x y, as a sim-report stuck episode gives them):
                                          whether the flow field reaches it, whether they connect at
                                          all and how far round, and the tiles between (--json)
+scripts/dev/hotspot-causes.ts report.json   why enemies got stuck, map by map, from a sim-report
+                                         --json file: past the flow field's reach, sealed in, on
+                                         scenery the field steps past, or in a crowd; each map's
+                                         worst hotspots with theirs (--top, --sample, --json)
 scripts/dev/compare-bots.ts --maps barrows   the balance bot at another commit (--ref, the release
                                          branch by default) against this checkout's, same seeds:
                                          by map and adventurer, wins, survival, kills, drops, what
@@ -3150,6 +3154,10 @@ touch the menu. Keep it that way: no dev tool behind a URL flag alone, and nothi
   once only with an enemy close), so it looks like a person playing; the script's runs don't
   turn that way. With Auto picker,
   speed and god mode on, a run in the browser plays as the bot's sims do, to watch.
+- **Unlock everything** opens every map (each beaten once, so endless and hard mode too), every
+  adventurer and every item a task brings in, to try any of them (`dev/unlockAll.ts`). The save
+  as it was is kept in localStorage (`run-escape-dev-unlock-backup`) and put back when it's
+  turned off, through `GameClient`'s own save path; it stays on across reloads until then.
 - **Sim hotspots** draws the map's hotspots from the latest `sim-report.ts` (red squares where
   enemies were stuck, yellow where the bot was, with the seconds lost), lists the worst with a Go
   button that puts the hero there (beside it if it's in a wall), to turn on the Stuck monsters view

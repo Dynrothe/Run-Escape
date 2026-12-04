@@ -9,6 +9,7 @@
 import type { Overlay } from "../client/Overlay";
 import type { ChestAction } from "../core/Loot";
 import type { Sim } from "../core/Sim";
+import type { SaveData } from "../core/save";
 import { findFreeSpot } from "../core/world/Collision";
 import { chestAction, eventChoice, pickChoice } from "./autoPick";
 import { AutoPlay } from "./autoPlay";
@@ -16,6 +17,7 @@ import { DevMenu } from "./devMenu";
 import { Hotspot, SimHotspots } from "./simHotspots";
 import { StuckView, drawLines } from "./stuckView";
 import { StuckWatch, summarise } from "./stuckWatch";
+import { forgetKeptSave, keepSave, keptSave, unlockEverything } from "./unlockAll";
 
 // What the tools need of the game, and nothing more
 export type DevHost = {
@@ -27,6 +29,9 @@ export type DevHost = {
     resolveChest(action: ChestAction): void;
     chooseEvent(index: number): void;
     leaveEvent(): void;
+    // The save, and replacing it through GameClient's own save path (Unlock everything)
+    save(): SaveData;
+    setSave(save: SaveData): void;
 };
 
 export const SPEEDS = [1, 2, 4, 8];
@@ -129,6 +134,25 @@ export class DevMode {
         const at = findFreeSpot(sim.grid, spot.x, spot.y, player.radius);
         player.x = player.prevX = at.x;
         player.y = player.prevY = at.y;
+    }
+
+    // Unlock everything is on while a save's kept to go back to (unlockAll.ts), across reloads
+    get unlocked(): boolean {
+        return keptSave() !== undefined;
+    }
+
+    setUnlocked(on: boolean): void {
+        if (on && !this.unlocked) {
+            const save = this.host.save();
+            keepSave(save);
+            this.host.setSave(unlockEverything(save));
+        } else if (!on) {
+            const kept = keptSave();
+            if (kept) {
+                this.host.setSave(kept);
+                forgetKeptSave();
+            }
+        }
     }
 
     // The stuck monsters seen this run, for the console and an agent driving the browser

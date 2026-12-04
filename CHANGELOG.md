@@ -37,6 +37,9 @@ the version in the corner).
 
 - Choosing an adventurer, the details below show the one you rest the pointer on, not every one
   it passes over, so you can move down to read and scroll them. Fixed by DanielTate.
+- Monsters whose way to you is a long way round (Barrows' mounds, the Desert, Kourend) no longer
+  stand pressed against a wall: after a few seconds they come round from somewhere they can reach
+  you. Fixed by DanielTate.
 
 ## 0.39.0 - 2026-11-29
 

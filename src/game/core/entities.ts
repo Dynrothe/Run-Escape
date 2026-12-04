@@ -738,6 +738,9 @@ export type Enemy = {
     lit?: boolean;
     // Jumping a ditch, and nothing else until it lands
     jump?: EnemyJump;
+    // Ticks in a row the flow field's had no way from it to the player (Sim relocates it after
+    // UNREACHABLE_RELOCATE_TICKS)
+    unreachable?: number;
     // A sheep or a penguin in disguise for a while (a polymorph power-up)
     polymorph?: EnemyPolymorph;
     // Takes this much more damage from everything (0.25 = +25%) until

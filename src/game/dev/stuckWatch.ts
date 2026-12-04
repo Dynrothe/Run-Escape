@@ -109,8 +109,8 @@ export class StuckWatch {
                 continue;
             }
             if (sim.tick - anchor.tick >= this.seconds * TICKS_PER_SECOND) {
-                if (distance <= this.queue) {
-                    // In the queue round a hero: starts over, so it's asked again later
+                if (distance <= this.queue || this.brawling(sim, enemy)) {
+                    // In the queue round a hero, or fighting: starts over, so it's asked again later
                     anchor.x = enemy.x;
                     anchor.y = enemy.y;
                     anchor.tick = sim.tick;
@@ -174,6 +174,11 @@ export class StuckWatch {
             !def.stationary &&
             // Walks through walls
             !def.ghost &&
+            // Not after the hero: off to heal (Pest Control's spinners), away from them (the Scar's
+            // light leeches, Castle Wars' flag carrier), or round a boss
+            !def.heals &&
+            !def.flees &&
+            !def.circles &&
             (this.bosses || !enemy.boss) &&
             // Kept to its own spot (an Awakened invader)
             !enemy.pocket &&
@@ -212,6 +217,24 @@ export class StuckWatch {
         }
         const shot = enemy.def.shot;
         return shot && best <= shot.range ? 0 : best;
+    }
+
+    // A faction's enemy up against another faction's is fighting it (the God Wars Dungeon's
+    // armies, Castle Wars' teams), as it's meant to, not stuck. Only asked of one that's about to
+    // count, so it costs nothing a tick.
+    private brawling(sim: Sim, enemy: Enemy): boolean {
+        const faction = enemy.def.faction;
+        if (!faction) {
+            return false;
+        }
+        return sim.enemies.some(
+            (other) =>
+                !other.dead &&
+                other.def.faction !== undefined &&
+                other.def.faction !== faction &&
+                Math.hypot(other.x - enemy.x, other.y - enemy.y) <
+                    other.radius + enemy.radius + 0.5,
+        );
     }
 
     // Touching the map's collision, or only other enemies

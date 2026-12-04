@@ -12,6 +12,8 @@ export type SimArgs = {
     env: Record<string, string>;
     jobs: number;
     json: boolean;
+    // Each run's length cap in minutes (simulate-run.ts's third argument), for endless maps
+    minutes?: number;
 };
 
 export const SIM_DEFAULTS: SimArgs = {
@@ -53,6 +55,11 @@ export function parseSimArgs(
             args.jobs = Number(value());
             if (!(args.jobs >= 1)) {
                 fail("--jobs takes a number from 1");
+            }
+        } else if (flag === "--minutes") {
+            args.minutes = Number(value());
+            if (!(args.minutes > 0)) {
+                fail("--minutes takes a number over 0");
             }
         } else if (flag === "--json") {
             args.json = true;
@@ -171,7 +178,8 @@ function playOne(
     extra: Record<string, string>,
 ): Promise<string> {
     return new Promise((resolve, reject) => {
-        const child = spawn("bun", ["run", "tsx", script, characters, "1"], {
+        const extraArgs = args.minutes !== undefined ? [String(args.minutes)] : [];
+        const child = spawn("bun", ["run", "tsx", script, characters, "1", ...extraArgs], {
             env: { ...process.env, ...args.env, ...extra, MAP: map, FROM: String(seed) },
         });
         let out = "";
