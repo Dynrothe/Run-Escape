@@ -133,6 +133,7 @@ go stale. Add anything that cost you time to work out.
 | Damage by type and kills by monster (Combat tabs)      | `content/damageKinds.ts`, `ui/CombatBreakdown.tsx`                     |
 | Monsters' portraits: how each is framed                | `content/portraits.json`, `ui/EnemyHead.tsx`, `NpcHeadLoader`          |
 | Hover and hold descriptions: HUD, bag, Armoury         | `src/game/ui/DescriptionButton.tsx`                                    |
+| Details that wait for the pointer to rest (pickers)    | `src/game/ui/useHoverIntent.ts`, `GameUi.tsx` (`AdventurerPanel`)      |
 | The Armoury's Weapons and Passives tabs                | `src/game/ui/LoadoutCatalogue.tsx`                                     |
 | Menus' Esc and Enter, windows' focus, confirmations    | `ui/menuKeys.ts`, `ui/useDialog.ts`, `ui/ConfirmDialog.tsx`            |
 | Weapon stat lines on cards, pause and tooltips         | `src/game/content/weaponStats.ts`                                      |

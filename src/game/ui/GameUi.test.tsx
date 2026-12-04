@@ -10,6 +10,7 @@ import { CAMPAIGN_MAPS, getMap } from "../content/maps";
 import { CombatStyle } from "../content/types";
 import { buyUpgrade, createSave, refundUpgrade, refundUpgrades } from "../core/save";
 import { GameUi, ModeSwitch } from "./GameUi";
+import { HOVER_INTENT_MS } from "./useHoverIntent";
 import { PHONE_QUERY } from "./usePhoneLayout";
 
 vi.mock("@foxglove/wasm-bz2/wasm/module.wasm?url", () => ({ default: "" }));
@@ -586,6 +587,37 @@ test("Thanksgiving map selection has its autumn theme", () => {
     fireEvent.mouseMove(screen.getByRole("button", { name: "Hallowed Night" }));
     expect(mapPanel).not.toHaveClass("ui-select-maps-thanksgiving");
     expect(document.querySelector(".ui-select-details-thanksgiving")).toBeNull();
+});
+
+test("an adventurer's details only change for a tile the pointer rests on, or a click", () => {
+    vi.useFakeTimers();
+    try {
+        renderMaps();
+        const title = () => document.querySelector(".ui-select-adventurers .ui-card-title");
+        const tile = (id: string) => screen.getByRole("button", { name: getCharacter(id).name });
+        expect(title()).toHaveTextContent(getCharacter("warrior").name);
+        // Passing over tiles on the way down to the details: nothing changes. Each leave says
+        // where the pointer went, as a browser's does, so it stays inside the panel.
+        // (somewhere that stays in the panel: the details' own elements are made again as they change)
+        const inside = document.querySelector(".ui-select-adventurers .ui-select-heading")!;
+        fireEvent.mouseMove(tile("wizard"));
+        act(() => vi.advanceTimersByTime(HOVER_INTENT_MS - 50));
+        fireEvent.mouseLeave(tile("wizard"), { relatedTarget: tile("ranger") });
+        fireEvent.mouseMove(tile("ranger"));
+        act(() => vi.advanceTimersByTime(HOVER_INTENT_MS - 50));
+        fireEvent.mouseLeave(tile("ranger"), { relatedTarget: inside });
+        act(() => vi.advanceTimersByTime(HOVER_INTENT_MS * 2));
+        expect(title()).toHaveTextContent(getCharacter("warrior").name);
+        // Resting on one: its details
+        fireEvent.mouseMove(tile("wizard"));
+        act(() => vi.advanceTimersByTime(HOVER_INTENT_MS));
+        expect(title()).toHaveTextContent(getCharacter("wizard").name);
+        // A click doesn't wait
+        fireEvent.click(tile("ranger"));
+        expect(title()).toHaveTextContent(getCharacter("ranger").name);
+    } finally {
+        vi.useRealTimers();
+    }
 });
 
 test("the Avian Assaulter is only Thanksgiving's, and shown there with what they do", () => {

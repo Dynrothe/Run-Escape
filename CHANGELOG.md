@@ -15,6 +15,11 @@ the version in the corner).
 - Copy diagnostics, by Deivid Smarzaro: the lost graphics screen gives you what to paste into a
   report, without your save.
 
+### Fixed
+
+- Choosing an adventurer, the details below show the one you rest the pointer on, not every one
+  it passes over, so you can move down to read and scroll them. Fixed by DanielTate.
+
 ## 0.39.0 - 2026-11-29
 
 ### Added

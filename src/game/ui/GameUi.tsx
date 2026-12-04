@@ -206,6 +206,7 @@ import { releaseFocus, useMenuKeys } from "./menuKeys";
 import { Notice, loadNotice, markNoticeSeen, shouldShowNotice } from "./notice";
 import { ClassicResults } from "./results/ClassicResults";
 import { useDialog } from "./useDialog";
+import { useHoverIntent } from "./useHoverIntent";
 import { usePhoneLayout } from "./usePhoneLayout";
 import { VOLUME_KEY_STEPS, formatVolume, volumeFromDrag, volumeFromKey } from "./volume";
 
@@ -1832,7 +1833,9 @@ function stopPeeking(setPeek: (id: undefined) => void): (() => void) | undefined
 // they start with in its corner. The details pinned below are for the one
 // pointed at (or tapped, so a locked one can say what it takes) until the
 // pointer leaves the panel, then the one picked. Only moving the pointer
-// changes it: the list scrolling under a still pointer doesn't.
+// changes it: the list scrolling under a still pointer doesn't, and nor does
+// passing over tiles without stopping (HOVER_INTENT_MS), so the pointer can go
+// down to the details and scroll them.
 // fixed: the adventurer the map picked makes everyone play (Falador's Durial321,
 // Phosani's Inquisitor), with the choice blurred out under them
 // onDone: a phone's picker (PhoneSetup), with a button back to what's picked
@@ -1861,6 +1864,9 @@ export function AdventurerPanel({
     const map = roomMap ?? getMap(ui.mapId);
     const unlocked = ui.save.unlockedCharacters;
     const [peek, setPeek] = useState<string>();
+    // A pointer only peeks at a tile it rests on (useHoverIntent): passing over others on the way
+    // down to the details doesn't swap them
+    const intent = useHoverIntent(setPeek);
     // Fixed for the session (acts out or not), so cardLocked below isn't worked out on every render
     const roster = useMemo(() => getRoster(), []);
     const opened = roster.filter((c) => unlocked.includes(c.id)).length;
@@ -1902,7 +1908,10 @@ export function AdventurerPanel({
                 "ui-panel rs-border rs-background ui-select-panel ui-select-adventurers" +
                 (fixed ? " ui-select-fixed" : "")
             }
-            onMouseLeave={stopPeeking(setPeek)}
+            onMouseLeave={() => {
+                intent.cancel();
+                stopPeeking(setPeek)?.();
+            }}
             // Only focus leaving the panel: moving to the favourite button mustn't swap the
             // details, and the button, out from under the click
             onBlur={(e) => {
@@ -1968,9 +1977,14 @@ export function AdventurerPanel({
                                                         : charName
                                                 }
                                                 aria-pressed={selected}
-                                                onMouseMove={() => setPeek(character.id)}
-                                                onFocus={() => setPeek(character.id)}
+                                                onMouseMove={() => intent.hover(character.id)}
+                                                onMouseLeave={intent.cancel}
+                                                onFocus={() => {
+                                                    intent.cancel();
+                                                    setPeek(character.id);
+                                                }}
                                                 onClick={() => {
+                                                    intent.cancel();
                                                     setPeek(character.id);
                                                     client.selectCharacter(character.id);
                                                 }}
