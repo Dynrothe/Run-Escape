@@ -1,6 +1,8 @@
 #version 300 es
 
 precision highp float;
+// The glyphs are 25 bits: a phone's mediump int can be only 16
+precision highp int;
 
 #include "./common.glsl";
 

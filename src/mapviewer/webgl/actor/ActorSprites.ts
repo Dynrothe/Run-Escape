@@ -68,6 +68,10 @@ const EVICT_BATCH = 8;
 // The quad a sprite's solid faces are made whole with is this deep (NDC): behind every face
 const SOLID_Z = 0.9999;
 
+// Brightness is baked in steps this fine. A gaze's light eases it every frame for seconds
+// (GameClient's gazeLight), and each change bakes every sprite again
+const BRIGHTNESS_STEPS = 32;
+
 const NO_FLAT = new Float32Array([0, 0, 0, 0]);
 
 // The programs sprite mode draws and bakes with (GameWebGLRenderer.setActorSprites): a
@@ -489,6 +493,7 @@ export class ActorSprites {
         colorBanding: number,
         newTextureAnim: number,
     ): void {
+        brightness = Math.round(brightness * BRIGHTNESS_STEPS) / BRIGHTNESS_STEPS;
         const look = this.look;
         if (
             look.brightness !== brightness ||

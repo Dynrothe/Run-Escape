@@ -3031,7 +3031,11 @@ opaque pass, its see-through ones (a shadow, a ghost, a spell) blended in the al
 flash, fog, wash and a lit map's light (at the actor's own spot) go on as it's drawn; outlines,
 glows and silhouettes are the quad's solid texels in a flat colour, the silhouette with a model's
 depth bias and ground rise. When the atlas is full, the sprites longest undrawn give their cells
-up a few at a time. What it knows without a GPU is in `SpriteAtlas.ts`, with tests.
+up a few at a time. The scene's brightness and colour banding are baked in, so a change to either
+bakes every sprite again; brightness goes in 32nds (`BRIGHTNESS_STEPS`), since a gaze's light
+eases it every frame for seconds (`GameClient`'s `gazeLight`), which baked everything every frame
+and left most of a horde drawn as models. What it knows without a GPU is in `SpriteAtlas.ts`,
+with tests.
 
 Its limits: `pitch`, `roll`, `stretchX/Z`, `edge` and `early` draws stay models (a floor's tiles,
 a thrown axe), as does anything whose sprite isn't baked when the frame's bakes are spent, when
@@ -3083,6 +3087,9 @@ the frames' memory is given back.
 - **What it costs**: a full-screen pass and its mipmaps for each filter on. Oil painting's is the
   heaviest, 49 samples a pixel. It's been tried in the desktop app's browser only, not on a
   phone's GPU.
+- **Ints on a phone**: a fragment shader's ints are `mediump` unless it says otherwise, which a
+  phone's GPU can keep to 16 bits. ASCII's glyphs are 25 bits a character, so it asks for
+  `precision highp int`; a filter with ints that big needs the same.
 
 ### Changing the balance bot
 
