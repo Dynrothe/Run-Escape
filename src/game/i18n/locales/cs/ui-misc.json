@@ -129,7 +129,6 @@
     "canvas.saving_cache": "Ukládání herních dat ({size})",
     "canvas.extra_revive": "Další oživení",
     "canvas.gear_slot": "Pozice: {slot}",
-    "canvas.graphics_lost": "Zařízení přestalo vykreslovat hru, nejspíš kvůli nedostatku paměti. Pro pokračování obnovte stránku.",
     "canvas.lasts.one": "Na {n} sekundu",
     "canvas.lasts.few": "Na {n} sekundy",
     "canvas.lasts.other": "Na {n} sekund",

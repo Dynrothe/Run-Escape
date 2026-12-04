@@ -31,12 +31,35 @@
 /* The graphics were lost: what happened, and a way back */
 .game-status-lost {
     flex-direction: column;
+    justify-content: safe center;
     gap: 12px;
-    padding: 0 24px;
+    padding: 12px 24px;
+    overflow: auto;
     text-align: center;
 }
 
 .game-status-lost p {
     max-width: 520px;
     margin: 0;
+}
+
+.game-status-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+}
+
+.game-status-lost [role="status"]:empty {
+    position: absolute;
+}
+
+.game-status-lost textarea {
+    box-sizing: border-box;
+    flex-shrink: 0;
+    width: min(100%, 520px);
+    resize: none;
+    -webkit-touch-callout: default;
+    -webkit-user-select: text;
+    user-select: text;
 }

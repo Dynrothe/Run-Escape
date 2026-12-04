@@ -12,6 +12,7 @@ the version in the corner).
 - Screen filters in Settings, as many at once as you like: play through an old CRT, a VHS tape, a
   handheld's green screen, 16 colours, 1-bit, old film, noir, night vision, thermal, a comic, a
   pencil sketch, an oil painting, ASCII art or a miniature.
+- Copy diagnostics from the lost graphics screen when reporting a problem, without sharing your save.
 
 ## 0.39.0 - 2026-11-29
 
