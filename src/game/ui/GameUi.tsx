@@ -3476,11 +3476,17 @@ function RunScreen({ ui, client }: ScreenProps): JSX.Element {
     // Where the pause menu's Collection log was left, so it opens there again: a co-op run's level
     // up or casket takes the menu away a moment, the log with it
     const logPlace = useRef<LogPlace | undefined>(undefined);
-    // A teammate's loadout, for the one clicked on the HUD (PartyFrames)
-    const loadoutOf = useCallback((index: number) => client.getPartyLoadout(index), [client]);
+    // A teammate's loadout, for the one clicked on the HUD (PartyFrames): only its slots
+    const loadoutOf = useCallback(
+        (index: number) => client.getPartyLoadout(index, false),
+        [client],
+    );
     return (
         <div className="ui-fill ui-run">
             <ChoiceCountdown client={client} />
+            {/* On a touch screen, under the stick's zone, which covers the screen: a thumb there
+                moves the hero (a phone has their loadouts on the pause menu's Party tab) */}
+            {isCoarsePointer && ui.party.length > 0 && <PartyFrames party={ui.party} />}
             {ui.waitingOn.length > 0 && (ui.overlay === "none" || ui.overlay === "paused") && (
                 <WaitingNote names={ui.waitingOn} />
             )}
@@ -3513,8 +3519,10 @@ function RunScreen({ ui, client }: ScreenProps): JSX.Element {
                     client={client}
                 />
             )}
-            {/* Above the touch movement zone too, so a teammate can be tapped (TeammatePeek) */}
-            {ui.party.length > 0 && <PartyFrames party={ui.party} loadoutOf={loadoutOf} />}
+            {/* With a mouse, a teammate clicked shows their loadout beside them (TeammatePeek) */}
+            {!isCoarsePointer && ui.party.length > 0 && (
+                <PartyFrames party={ui.party} loadoutOf={loadoutOf} />
+            )}
             {/* The inspectable HUD slots sit above the touch movement zone. */}
             {hud && !ui.cinematic && (
                 <Hud

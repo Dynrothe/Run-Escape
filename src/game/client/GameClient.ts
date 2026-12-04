@@ -2259,21 +2259,25 @@ export class GameClient implements GameFrameHandler {
         return sim ? sim.as(sim.focus, () => getCombatView(sim)) : undefined;
     }
 
-    // The pause menu's Party stats in co-op: every player's totals so far, as the results show them
     // Co-op: a teammate's loadout, as the pause menu's Party tab shows it (their weapons, passives,
     // gear and items, and what's on them): the sim worked as them for a moment (Sim.as), which
-    // only reads, so every player's sim stays the same
-    getPartyLoadout(heroIndex: number): { hud: HudView; effects: BuffView[] } | undefined {
+    // only reads, so every player's sim stays the same. details: what makes each number, for the
+    // Party tab; the HUD's quick look (TeammatePeek) shows only the slots.
+    getPartyLoadout(
+        heroIndex: number,
+        details = true,
+    ): { hud: HudView; effects: BuffView[] } | undefined {
         const sim = this.sim;
         if (!sim || !sim.heroes[heroIndex]) {
             return undefined;
         }
         return sim.as(heroIndex, () => ({
-            hud: this.buildHudView(sim, true),
-            effects: getBuffViews(sim),
+            hud: this.buildHudView(sim, details),
+            effects: details ? getBuffViews(sim) : [],
         }));
     }
 
+    // The pause menu's Party stats in co-op: every player's totals so far, as the results show them
     getPartyStats(): PlayerResultView[] | undefined {
         const sim = this.sim;
         return sim && sim.heroes.length > 1 ? getPlayerResultViews(sim) : undefined;
@@ -5481,13 +5485,11 @@ export class GameClient implements GameFrameHandler {
         return nearest;
     }
 
-    // details: the pause menu's tooltips too (it's open, or opening)
     // The pause menu's Loadout (and the HUD's slots): the hero the sim's working as. details: what
     // makes each number and the examine texts, built only while the menu's open, not every
     // HUD_INTERVAL_MS under a run.
     private buildHudView(sim: Sim, details: boolean): HudView {
-        // The pause menu's Loadout: what makes each number and the examine texts, built only while
-        // it's open, not every HUD_INTERVAL_MS under a run. statSources: what gives each stat.
+        // statSources: what gives each stat
         const statSources = details ? sim.getStatSources() : undefined;
         const ownedPassives = details ? new Set(sim.passives.map((p) => p.id)) : undefined;
         return {
@@ -5597,6 +5599,7 @@ export class GameClient implements GameFrameHandler {
         };
     }
 
+    // details: the pause menu's tooltips too (it's open, or opening)
     private updateHud(
         force: boolean,
         details = this.store.getSnapshot().overlay === "paused",

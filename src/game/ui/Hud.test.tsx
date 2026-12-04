@@ -200,9 +200,10 @@ test.each([false, true])("co-op menu browses live player stats (touch %s)", (coa
     }
 });
 
-test("on a touch screen, a teammate's frame is above the stick's zone, to be tapped", () => {
+test("on a touch screen, the teammates' frames stay under the stick's zone", () => {
     device.coarse = true;
-    const { store } = renderHud({ getPartyLoadout: () => ({ hud: hud([]), effects: [] }) });
+    const getPartyLoadout = vi.fn(() => ({ hud: hud([]), effects: [] }));
+    const { store } = renderHud({ getPartyLoadout });
     act(() =>
         store.set({
             party: [
@@ -223,11 +224,14 @@ test("on a touch screen, a teammate's frame is above the stick's zone, to be tap
     );
     const zone = document.querySelector(".ui-touch-zone")!;
     expect(zone).not.toBeNull();
-    // Neither has a z-index: what comes later in the page is on top
-    const card = screen.getByRole("button", { name: /^Bob/ });
-    expect(zone.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Neither has a z-index: what comes later in the page is on top, so a thumb on a frame moves
+    // the hero. Nothing to tap there: the pause menu's Party tab has their loadout.
+    const card = screen.getByText("Bob").closest(".ui-party-member")!;
+    expect(zone.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Bob/ })).toBeNull();
     fireEvent.click(card);
-    expect(screen.getByRole("group", { name: "Bob" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Bob" })).toBeNull();
+    expect(getPartyLoadout).not.toHaveBeenCalled();
 });
 
 test("a teammate clicked on the HUD shows their loadout beside them, and the run goes on", () => {
@@ -260,7 +264,8 @@ test("a teammate clicked on the HUD shows their loadout beside them, and the run
     const peek = screen.getByRole("group", { name: "Charlie" });
     expect(peek).toHaveTextContent("Charlie · Level 12");
     expect(within(peek).getByTitle("Charlie's crossbow")).toHaveTextContent("4");
-    expect(getPartyLoadout).toHaveBeenLastCalledWith(2);
+    // Only the slots, not the Party tab's details
+    expect(getPartyLoadout).toHaveBeenLastCalledWith(2, false);
     expect(card("Charlie")).toHaveAttribute("aria-expanded", "true");
     // Another moves it to them; the same one again closes it. No menu at any point.
     fireEvent.click(card("Bob"));

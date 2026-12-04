@@ -14,9 +14,9 @@ the version in the corner).
   pencil sketch, an oil painting, ASCII art or a miniature.
 - Copy diagnostics, by Deivid Smarzaro: the lost graphics screen gives you what to paste into a
   report, without your save.
-- Teammates' loadouts, by DanielTate: in co-op, click or tap a teammate on the left of the screen
-  to see their level, weapons, passives and gear beside them, and all of it under their stats in
-  the pause menu's Party tab.
+- Teammates' loadouts, by DanielTate: in co-op, click a teammate on the left of the screen to see
+  their level, weapons, passives and gear beside them, and all of it under their stats in the
+  pause menu's Party tab.
 
 ### Fixed
 

@@ -1093,11 +1093,10 @@ function LobbyMenu({
     );
 }
 
-// The rest of the party in a run: their adventurer and hitpoints, or that
-// they're down or gone
-// The party down the left of a run's screen. Clicking or tapping one (loadoutOf given) opens their
-// loadout beside them (TeammatePeek); again, or on another, closes it or moves it. The run goes
-// on: it's a look, not a menu.
+// The rest of the party down the left of a run's screen: their adventurer and hitpoints, or that
+// they're down or gone. With loadoutOf (a mouse; on a touch screen they're under the stick),
+// clicking one opens their loadout beside them (TeammatePeek); again, or on another, closes it or
+// moves it. The run goes on: it's a look, not a menu.
 export const PartyFrames = memo(function PartyFrames({
     party,
     loadoutOf,
@@ -1109,26 +1108,13 @@ export const PartyFrames = memo(function PartyFrames({
     const [open, setOpen] = useState<number>();
     return (
         <div className="ui-party">
-            {party.map((member, i) => (
-                <div key={i} className="ui-party-row">
-                    <button
-                        type="button"
-                        // Their loadout beside them, without taking the focus a run's keys need
-                        tabIndex={-1}
-                        title={t("pause.tab.loadout")}
-                        aria-expanded={open === member.index}
-                        onClick={(event) => {
-                            event.currentTarget.blur();
-                            setOpen((was) => (was === member.index ? undefined : member.index));
-                        }}
-                        className={
-                            "ui-party-member rs-border rs-background" +
-                            (member.left || (member.down && !member.revivable)
-                                ? " ui-party-left"
-                                : "") +
-                            (member.immune ? " ui-party-immune" : "")
-                        }
-                    >
+            {party.map((member, i) => {
+                const className =
+                    "ui-party-member rs-border rs-background" +
+                    (member.left || (member.down && !member.revivable) ? " ui-party-left" : "") +
+                    (member.immune ? " ui-party-immune" : "");
+                const content = (
+                    <>
                         <ItemIcon
                             objId={getStartingWeaponIcon(getCharacter(member.characterId))}
                             size={24}
@@ -1164,15 +1150,40 @@ export const PartyFrames = memo(function PartyFrames({
                                 </div>
                             )}
                         </div>
-                    </button>
-                    {loadoutOf && open === member.index && (
-                        <TeammatePeek
-                            name={member.name}
-                            read={() => loadoutOf(member.index)?.hud}
-                        />
-                    )}
-                </div>
-            ))}
+                    </>
+                );
+                return (
+                    <div key={i} className="ui-party-row">
+                        {loadoutOf ? (
+                            <button
+                                type="button"
+                                // Their loadout beside them, without taking the focus a run's keys
+                                // need
+                                tabIndex={-1}
+                                title={t("pause.tab.loadout")}
+                                aria-expanded={open === member.index}
+                                onClick={(event) => {
+                                    event.currentTarget.blur();
+                                    setOpen((was) =>
+                                        was === member.index ? undefined : member.index,
+                                    );
+                                }}
+                                className={className}
+                            >
+                                {content}
+                            </button>
+                        ) : (
+                            <div className={className}>{content}</div>
+                        )}
+                        {loadoutOf && open === member.index && (
+                            <TeammatePeek
+                                name={member.name}
+                                read={() => loadoutOf(member.index)?.hud}
+                            />
+                        )}
+                    </div>
+                );
+            })}
         </div>
     );
 });
