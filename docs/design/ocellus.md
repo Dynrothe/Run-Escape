@@ -3141,3 +3141,100 @@ behind), `p4-shockwave-shown` (its way and its three gaps on the floor, you half
   phase 4 would fix it, if wanted.
 - A led chain's mark is the chains' own (4340), small as it starts; at the far zoom it's easy to
   miss ahead of you. Its warning is the same 1.2 s.
+
+### 16.17 H10, the Soul Siphon's fragment always where you can walk (2026-12-04)
+
+A playtester: "The green soul orb can spawn in a quadrant that has fallen, making it pretty
+impossible to get. Make it so it always spawns in a quadrant where the player can still walk."
+
+**What it was.** A probe beside the sims (each tick of a fragment's life: is there floor the player
+can walk to now, through open gates, within its reach; and where it was flung) over 60 careful runs
+and 20 GOD ones, on H9's code:
+
+- **Its drift home, not where it's flung.** It's flung to the farthest standing floor from you,
+  which is an island nine times in ten (368 of 407). It then drifted straight at him: off the
+  island's edge and across the void between the island and its quadrant, 4 to 6 tiles of it, out of
+  reach for a second or more for 344 of those 368 (94 of 102 in the GOD runs). With that quadrant
+  unleashed, the whole way back was over the void where it had been: up to 10 tiles from any floor,
+  12 s of its life. That's the orb "in a quadrant that has fallen".
+- **A quadrant falling under one that's landed** (an Unleash begun after it landed): 2 of 407. It
+  sat on the shaking quadrant, then over the void.
+- **Where it's flung was never the fault.** No fragment was flung to floor that was shaking, gone or
+  cut off from you: the target was already standing, not shaking (`isStanding`) and an island only
+  through its open gate. (The probe's four "unreachable" ones were you mid-fall, put back on the
+  floor, not the fragment.) Phase 4 had none at all (33 fragments): the disc is one piece, and he's
+  over it.
+
+**What it does now** (`Sim.tearSoul`, `stepFragments`, `driftFragment`):
+
+- **Flung** to the farthest tile from you, as before, of the floor that's standing and not shaking,
+  that you can walk to from where you stand now (a flood fill over the floor that's there, no walls,
+  pillars or rubble, never up or down a ledge, through open gates: `heroFloor`), and that's on his
+  way back (`fragmentField`, below). In phase 4, not on the ring the void takes next if it's to
+  start shaking within the flight and 3 s more (`ringSoon`, `FRAGMENT_CATCH_SECONDS`); if that
+  leaves nothing (the Heart's own ring, the last), anywhere that stands. Nowhere at all, it isn't
+  torn out (you on stones a Cleave's cut off for their 8 s, say).
+- **Drifting home** it keeps to floor: a flood fill from the floor under him over tiles that stand,
+  aren't shaking and have nothing solid on them, through open gates (`fragmentField`; a tenth of a
+  millisecond, so worked out every 10 ticks, `FRAGMENT_FIELD_TICKS`, while the tile under the
+  fragment is read every tick). Straight at him when the line's all over that floor (as before, in
+  the open); otherwise along the shortest way round, heading for the farthest of the next 8 tiles on
+  it it can go straight to. From an island it goes to the gate's mouth and through it, as you would.
+  At 1.5 tiles a second still.
+- **Its floor going under it** (an Unleash, a ring, a shattered stone, a cracked tile), it's flung
+  again, in its arc, to the nearest tile of that floor you can walk to (a second's flight for 6
+  tiles or more, a third of one for a tile). It can't be caught in flight, as before.
+
+This is the simplest thing that guarantees it: it's only ever over floor that's on a walked way to
+him, and the player can walk anywhere he can be reached from.
+
+**After** (the same probe): every fragment flung to floor you can walk to, none ever over the void
+(0 of 564 in 80 runs, against 361 of 407 careful and 102 of 125 GOD on H9's), none landing out of
+reach. The few still out of reach for a moment are you, not it: stood on stones a Cleave's shattered
+round you, cut off for their 8 s.
+
+Tests (`Ocellus.test.ts`, "the Soul Siphon's fragment, always where you can walk to it"): with the
+north-east unleashed, siphons from up to fifteen spots all flung to standing, unshaking floor you
+can walk to, and with the south-west shaking under you, not there; a fragment landed on the
+north-east as it's unleashed (him across the Heart) is flung on, never over shaking or fallen floor,
+and once it falls you can walk to it; flung to an island, it comes back through the gate over floor
+all the way; in phase 4 with a ring gone, it's on what's left, and inside the next ring when that's
+to shake 2 s on; and a sweep of six seeds played by the careful bot (him attacking, a siphon every 3
+s on top), about 160 fragments (over 30 in phase 4) and over 1,000 s of their lives, each flung to
+floor you can walk to and each tick of its life fetchable from where you stand (unless you're the
+one cut off). Four of the five fail on H9's code; the first (where it's flung) passes there too, as
+the probe found.
+
+**Sims** (`MAP=ocellus META=max ARMOURY=max DODGE=1`, the archivist):
+
+| Bot (seeds)                  | H9                                                                                         | H10                                                                                            |
+| ---------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `GOD=1` (20)                 | 20 wins, 5:23 (4:51-5:49); tick 0.166 ms, p99 0.53                                         | 20 wins, **5:22 (4:49-5:50)**; tick 0.172 ms, p99 0.45                                         |
+| Careful (200)                | 23.0% (4 die in phase 2, none in the chase, 137 in 3, 13 in 4); phase 4 won 46 of 59 (78%) | **21.0%** (4 in phase 2, none in the chase, 142 in 3, 12 in 4); **phase 4 won 42 of 54 (78%)** |
+| Reacting, `REACT=0.25` (300) | 0% (50 in phase 2, 56 in the chase (48 fell), 193 in 3, 1 in 4)                            | **0%** (50 in phase 2, 56 in the chase (48 fell), 192 in 3, 2 in 4)                            |
+| `ANCHOR=never` (30)          | 0 (26 in 3, 4 in 4)                                                                        | **0** (28 in 3, 2 in 4)                                                                        |
+| Careful, `HARD=1`            | 1% of 100 (22 in phase 2, 3 in the chase, 74 in 3), hard's hitpoints 1.4                   | 4.5% of 200 at 1.4; **2.5% of 200 at 1.45** (54 in phase 2, 9 in the chase, 130 in 3, 2 in 4)  |
+
+The careful bot fetches far more of its fragments: 505 of 1,050 (48%) against H9's 365 of 1,162
+(31%), since none is out of reach over the void now. That barely moves it (23.0% to 21.0%, within
+the noise and in its band): what kills it in phase 3 is the rest of his kit, and a fragment it
+fetches gives back only half. Normal mode's numbers are left alone. Hard mode's careful bot, though,
+went from 1% to 4.5% (9 of 200), over its 1-3%: its hitpoints go back to **1.45 times** (H5's,
+`maps.ts`), 2.5% of 200 (5). The tick's cost is H9's within the machine's noise: the way back is a
+tenth of a millisecond to work out (a flood fill over the floor's 11,616 tiles' worth), so it's
+worked out every 10 ticks, not every one (0.199 ms mean, p99 0.92, with it every tick).
+
+**Shots** (`~/assistant/plans/ocellus/shots-build-h10/`): `quadrant-shaking-{before,after}`: him
+across the Heart in the south-west, a fragment landed on the north-east as he unleashes it, 1.6 s
+into its 3 s; on H9's it sits on the shaking quadrant (to go over the void with it), on H10's it's
+been flung onto the Heart's corner. (`island-way-after` was taken but the island's off the frame at
+that zoom.)
+
+**What's left**:
+
+- A fragment flung to an island now comes back through its gate, so it's longer on the floor between
+  you and him; with a gate on the way, it can be caught at the mouth as it comes out. If the
+  island's meant to be a harder fetch than that, a faster drift from islands is a knob.
+- With nowhere to fling it that you can walk to (you on stones a Cleave's cut off, 8 s), he doesn't
+  tear it out: the siphon's spent for nothing. It should be rare (it wasn't counted), but it is a
+  small safe spot.

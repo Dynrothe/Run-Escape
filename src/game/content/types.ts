@@ -1486,9 +1486,11 @@ export type BossAttackDef = {
     };
     // Tears share of the current hitpoints of the player it's after (never the last) into a
     // fragment, flung over flight seconds to the farthest point of these groups' floor from them
-    // that's standing and can be walked to (or onto an open gate's island). It drifts back to the
-    // boss at drift tiles a second: walked into, it heals them what it held; reaching the boss,
-    // it heals the boss heal times that. Drawn as spotAnim, flightSpotAnim flying, and
+    // that's standing, not shaking, and can be walked to from where they are (onto an island
+    // through its open gate). It drifts back to the boss at drift tiles a second over floor that
+    // stands (an island's through its gate), flung on to the nearest such floor if its own shakes
+    // or goes, so it can always be walked to: walked into, it heals them what it held; reaching
+    // the boss, it heals the boss heal times that. Drawn as spotAnim, flightSpotAnim flying, and
     // pickupSpotAnim / bossSpotAnim where it's caught (Ocellus's Soul Siphon). It can't be dodged.
     // back: the share of what it held that walking into it gives back (all of it when unset)
     siphon?: {

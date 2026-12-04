@@ -492,6 +492,17 @@ const STOOD_SPOT_TICKS = 90;
 // before it falls: short, so only a band of the floor's shaking at once (each shaking tile's drawn
 // whole, sides and all, and the whole floor at once was over a phone's budget)
 const OBLITERATE_SHAKE = 0.5;
+// A soul fragment's spot is to stand this long past its flight, for it to be fetched there: the
+// void's next ring, due to shake by then, isn't flung to (BossAttackDef.siphon)
+const FRAGMENT_CATCH_SECONDS = 3;
+// Tiles ahead along its way back a drifting fragment looks for the farthest it can go straight to
+const FRAGMENT_LOOK = 8;
+// Ticks a fragment's way back to its boss (Sim.fragmentField) holds before it's worked out again:
+// a tenth of a millisecond each time (the floor under it is read afresh every tick)
+const FRAGMENT_FIELD_TICKS = 10;
+// Its spot's floor gone or going, a fragment's flung to the nearest that stands: a second's flight
+// for this far, less (to a third of it) for nearer
+const FRAGMENT_REFLING_FAR = 6;
 // A led mark (GroundPatternDef spots "tile" lead) reads the hero's way over this long of their
 // trail, twice (for their turning), and follows it on in steps of this long
 const LEAD_LOOK = 0.25;
@@ -2156,6 +2167,8 @@ export class Sim {
     private dragSaid = false;
     // The ring the void's about to take, shaking (BossPhasesDef rings)
     private ringWarned?: number[];
+    // A boss's fragments' way back to him this tick (fragmentField)
+    private fragmentWays?: { tick: number; boss: number; steps: Int32Array };
     // A cone swing's cracks, as marks (BossAttackDef.scars), made once
     private readonly scarAttacks = new Map<BossAttackDef, BossAttackDef>();
     // Hits still to land, a moment after their swing
@@ -22648,31 +22661,37 @@ export class Sim {
         if (take < 1) {
             return;
         }
-        // Where to: an island's only if its gate's open to it
-        const islands = new Set(
-            this.portals
-                .filter((p) => p.kind === "gate" && p.island && this.portalUsable(p))
-                .map((p) => p.island!),
-        );
-        const gated = new Set(
-            (this.map.features?.gates ?? []).map((gate) => gate.island).filter(Boolean),
-        );
+        // Where to: floor they can walk to now (an island through its open gate) that's standing
+        // and staying, on his way back over it too (fragmentField), the farthest of it from them;
+        // not what the void's next ring takes if it's shaking before it can be fetched. Nowhere
+        // (the floor's all going), it's not torn out.
+        const field = this.fragmentField(enemy, true);
+        const reach = this.heroFloor(player.x, player.y, player.radius);
+        const soon = this.ringSoon(enemy, secondsToTicks(siphon.flight + FRAGMENT_CATCH_SECONDS));
         let to: { x: number; y: number } | undefined;
-        let far = -1;
-        for (const name of siphon.groups) {
-            if (gated.has(name) && !islands.has(name)) {
-                continue;
+        for (const avoid of soon ? [soon, undefined] : [undefined]) {
+            let far = -1;
+            for (const name of siphon.groups) {
+                for (const i of this.floorGroup(name)) {
+                    if (
+                        field[i] < 0 ||
+                        reach[i] < 0 ||
+                        floor.lost[i] ||
+                        avoid?.has(i) ||
+                        this.rubbleOver(i)
+                    ) {
+                        continue;
+                    }
+                    const tile = floor.tileOf(i);
+                    const away = fm.hypot(tile.x + 0.5 - player.x, tile.y + 0.5 - player.y);
+                    if (away > far) {
+                        far = away;
+                        to = { x: tile.x + 0.5, y: tile.y + 0.5 };
+                    }
+                }
             }
-            for (const i of this.floorGroup(name)) {
-                if (!floor.isStanding(i) || floor.lost[i] || this.rubbleOver(i)) {
-                    continue;
-                }
-                const tile = floor.tileOf(i);
-                const away = fm.hypot(tile.x + 0.5 - player.x, tile.y + 0.5 - player.y);
-                if (away > far) {
-                    far = away;
-                    to = { x: tile.x + 0.5, y: tile.y + 0.5 };
-                }
+            if (to) {
+                break;
             }
         }
         if (!to) {
@@ -22753,9 +22772,7 @@ export class Sim {
                     continue;
                 }
             }
-            const dx = boss.x - fragment.x;
-            const dy = boss.y - fragment.y;
-            const away = fm.hypot(dx, dy);
+            const away = fm.hypot(boss.x - fragment.x, boss.y - fragment.y);
             if (away <= boss.radius) {
                 const top = this.phaseTop(boss);
                 const healed = Math.round(fragment.hp * siphon.heal);
@@ -22766,13 +22783,399 @@ export class Sim {
                 }
                 continue;
             }
-            const step = Math.min(away, siphon.drift / TICKS_PER_SECOND);
-            fragment.x += (dx / away) * step;
-            fragment.y += (dy / away) * step;
+            this.driftFragment(fragment, boss);
             kept.push(fragment);
         }
         this.use(current);
         this.fragments = kept;
+    }
+
+    // A landed fragment drifts back to its boss over the floor that stands round him (and through
+    // open gates: fragmentField), so whoever it's from can always walk to it: straight at him when
+    // that's all over it, otherwise along the way round, to the farthest of the next few tiles
+    // it's straight to; at a gate on the way, through it. Its floor shaking or gone under it (an
+    // unleash, a ring, a shattered stone), or cut off from him, it's flung to the nearest floor of
+    // his that its hero can walk to.
+    private driftFragment(fragment: SoulFragment, boss: Enemy): void {
+        const floor = this.floor;
+        const siphon = fragment.attack.siphon!;
+        const step = siphon.drift / TICKS_PER_SECOND;
+        let toX = boss.x;
+        let toY = boss.y;
+        if (floor) {
+            const field = this.fragmentField(boss);
+            const at = floor.index(Math.floor(fragment.x), Math.floor(fragment.y));
+            if (at < 0 || field[at] < 0 || !this.fragmentFloor(at)) {
+                if (this.reflingFragment(fragment, this.fragmentField(boss, true))) {
+                    return;
+                }
+            } else if (
+                field[at] > 0 &&
+                !this.overField(field, fragment.x, fragment.y, boss.x, boss.y, boss.radius)
+            ) {
+                const gates = this.gateLinks((i) => this.fragmentFloor(i));
+                let cur = at;
+                let tile = floor.tileOf(at);
+                toX = tile.x + 0.5;
+                toY = tile.y + 0.5;
+                for (let k = 0; k < FRAGMENT_LOOK; k++) {
+                    const next = this.downField(field, cur, boss, gates);
+                    if (next < 0) {
+                        break;
+                    }
+                    if (gates.get(cur) === next && field[next] === field[cur] - 1) {
+                        // Through the gate, once it's at its mouth
+                        if (cur === at && fm.hypot(toX - fragment.x, toY - fragment.y) <= step) {
+                            tile = floor.tileOf(next);
+                            fragment.x = tile.x + 0.5;
+                            fragment.y = tile.y + 0.5;
+                            return;
+                        }
+                        break;
+                    }
+                    tile = floor.tileOf(next);
+                    if (
+                        !this.overField(
+                            field,
+                            fragment.x,
+                            fragment.y,
+                            tile.x + 0.5,
+                            tile.y + 0.5,
+                            0,
+                        )
+                    ) {
+                        break;
+                    }
+                    toX = tile.x + 0.5;
+                    toY = tile.y + 0.5;
+                    cur = next;
+                }
+                // (there already, with nowhere on: straight at him)
+                if (fm.hypot(toX - fragment.x, toY - fragment.y) < 1e-6) {
+                    toX = boss.x;
+                    toY = boss.y;
+                }
+            }
+        }
+        const dx = toX - fragment.x;
+        const dy = toY - fragment.y;
+        const away = fm.hypot(dx, dy);
+        if (away > 0) {
+            const move = Math.min(away, step);
+            fragment.x += (dx / away) * move;
+            fragment.y += (dy / away) * move;
+        }
+    }
+
+    // Its floor gone from under it: a fragment's flung again, to the nearest tile on his way back
+    // that its hero can walk to (that the floor has any). Whether it was.
+    private reflingFragment(fragment: SoulFragment, field: Int32Array): boolean {
+        const floor = this.floor!;
+        const hero = this.heroes[fragment.hero];
+        const player = hero && this.isUp(hero) ? hero.player : undefined;
+        const reach = player ? this.heroFloor(player.x, player.y, player.radius) : undefined;
+        let best = -1;
+        let bestAway = Infinity;
+        for (const walked of reach ? [true, false] : [false]) {
+            for (let i = 0; i < field.length; i++) {
+                if (field[i] < 0 || (walked && reach![i] < 0)) {
+                    continue;
+                }
+                const tile = floor.tileOf(i);
+                const away = fm.hypot(tile.x + 0.5 - fragment.x, tile.y + 0.5 - fragment.y);
+                if (away < bestAway) {
+                    bestAway = away;
+                    best = i;
+                }
+            }
+            if (best >= 0) {
+                break;
+            }
+        }
+        if (best < 0) {
+            return false;
+        }
+        const tile = floor.tileOf(best);
+        const flight = fragment.attack.siphon!.flight;
+        fragment.fromX = fragment.x;
+        fragment.fromY = fragment.y;
+        fragment.x = tile.x + 0.5;
+        fragment.y = tile.y + 0.5;
+        fragment.startTick = this.tick;
+        fragment.landTick =
+            this.tick +
+            Math.max(
+                1,
+                secondsToTicks(
+                    flight * Math.min(1, Math.max(1 / 3, bestAway / FRAGMENT_REFLING_FAR)),
+                ),
+            );
+        return true;
+    }
+
+    // Whether a fragment can be on a floor tile (by its index): standing and staying (not
+    // shaking), and walked on (nothing solid on it: a wall, a pillar, rubble)
+    private fragmentFloor(i: number): boolean {
+        const floor = this.floor!;
+        if (!floor.isStanding(i)) {
+            return false;
+        }
+        const x = i % floor.sizeX;
+        return !this.grid.isSolid(floor.x0 + x, floor.y0 + (i - x) / floor.sizeX);
+    }
+
+    // The way back to a boss for his fragments (BossAttackDef.siphon): each tile's steps from the
+    // floor under him over floor a fragment can be on (fragmentFloor), 4-way and through open
+    // gates, -1 where there's no way. Worked out every FRAGMENT_FIELD_TICKS, or now when fresh.
+    private fragmentField(boss: Enemy, fresh = false): Int32Array {
+        const cached = this.fragmentWays;
+        if (
+            cached &&
+            cached.boss === boss.uid &&
+            this.tick >= cached.tick &&
+            this.tick - cached.tick < (fresh ? 1 : FRAGMENT_FIELD_TICKS)
+        ) {
+            return cached.steps;
+        }
+        const over = (i: number) => this.fragmentFloor(i);
+        const steps = this.floorSteps(this.floorSeeds(boss.x, boss.y, boss.radius, over), over);
+        this.fragmentWays = { tick: this.tick, boss: boss.uid, steps };
+        return steps;
+    }
+
+    // The floor a hero at a point can walk to now: what's there (shaking or not), 4-way, through
+    // open gates; each tile's steps, -1 where they can't get
+    private heroFloor(x: number, y: number, radius: number): Int32Array {
+        const floor = this.floor!;
+        const over = (i: number) => {
+            if (!floor.layout.mask[i] || floor.isGone(i, this.tick)) {
+                return false;
+            }
+            const x = i % floor.sizeX;
+            return !this.grid.isSolid(floor.x0 + x, floor.y0 + (i - x) / floor.sizeX);
+        };
+        return this.floorSteps(this.floorSeeds(x, y, radius, over), over);
+    }
+
+    // The floor tiles (indices) that pass over within radius of a point (world tiles); the nearest
+    // one when none do
+    private floorSeeds(
+        x: number,
+        y: number,
+        radius: number,
+        over: (i: number) => boolean,
+    ): number[] {
+        const floor = this.floor!;
+        const seeds: number[] = [];
+        const span = Math.ceil(radius) + 1;
+        for (let ty = Math.floor(y) - span; ty <= Math.floor(y) + span; ty++) {
+            for (let tx = Math.floor(x) - span; tx <= Math.floor(x) + span; tx++) {
+                const i = floor.index(tx, ty);
+                if (i < 0 || !over(i)) {
+                    continue;
+                }
+                const nx = Math.max(tx, Math.min(tx + 1, x));
+                const ny = Math.max(ty, Math.min(ty + 1, y));
+                if (fm.hypot(nx - x, ny - y) <= radius) {
+                    seeds.push(i);
+                }
+            }
+        }
+        if (seeds.length > 0) {
+            return seeds;
+        }
+        let best = -1;
+        let bestAway = Infinity;
+        for (let i = 0; i < floor.layout.mask.length; i++) {
+            if (!floor.layout.mask[i] || !over(i)) {
+                continue;
+            }
+            const tile = floor.tileOf(i);
+            const away = fm.hypot(tile.x + 0.5 - x, tile.y + 0.5 - y);
+            if (away < bestAway) {
+                bestAway = away;
+                best = i;
+            }
+        }
+        return best < 0 ? [] : [best];
+    }
+
+    // Each open gate's floor at its two mouths (indices, each to the other's), where both pass over
+    private gateLinks(over: (i: number) => boolean): Map<number, number> {
+        const floor = this.floor!;
+        const links = new Map<number, number>();
+        for (const portal of this.portals) {
+            if (portal.kind !== "gate" || !this.portalUsable(portal)) {
+                continue;
+            }
+            const [a, b] = [portal.a, portal.b].map((mouth) =>
+                floor.index(
+                    Math.floor(mouth.x + mouth.nx * 0.7),
+                    Math.floor(mouth.y + mouth.ny * 0.7),
+                ),
+            );
+            if (a >= 0 && b >= 0 && over(a) && over(b)) {
+                links.set(a, b);
+                links.set(b, a);
+            }
+        }
+        return links;
+    }
+
+    // Steps over the floor from seeds (indices) across tiles that pass over: 4-way, never up or
+    // down a ledge, through open gates; -1 where it can't be got to
+    private floorSteps(seeds: number[], over: (i: number) => boolean): Int32Array {
+        const floor = this.floor!;
+        const steps = new Int32Array(floor.layout.mask.length).fill(-1);
+        const gates = this.gateLinks(over);
+        const queue: number[] = [];
+        for (const i of seeds) {
+            if (steps[i] < 0) {
+                steps[i] = 0;
+                queue.push(i);
+            }
+        }
+        const visit = (i: number, n: number) => {
+            if (steps[n] < 0 && over(n) && !floor.ledgeBetween(i, n)) {
+                steps[n] = steps[i] + 1;
+                queue.push(n);
+            }
+        };
+        for (let head = 0; head < queue.length; head++) {
+            const i = queue[head];
+            const x = i % floor.sizeX;
+            const y = (i - x) / floor.sizeX;
+            if (x + 1 < floor.sizeX) {
+                visit(i, i + 1);
+            }
+            if (x > 0) {
+                visit(i, i - 1);
+            }
+            if (y + 1 < floor.sizeY) {
+                visit(i, i + floor.sizeX);
+            }
+            if (y > 0) {
+                visit(i, i - floor.sizeX);
+            }
+            const twin = gates.get(i);
+            if (twin !== undefined && steps[twin] < 0) {
+                steps[twin] = steps[i] + 1;
+                queue.push(twin);
+            }
+        }
+        return steps;
+    }
+
+    // The next tile on from one (index) down a fragment's way back (fragmentField): the side one a
+    // step nearer that's nearest him, else its gate's twin; -1 at the end
+    private downField(
+        field: Int32Array,
+        i: number,
+        boss: Enemy,
+        gates: Map<number, number>,
+    ): number {
+        const floor = this.floor!;
+        const x = i % floor.sizeX;
+        const y = (i - x) / floor.sizeX;
+        let best = -1;
+        let bestAway = Infinity;
+        for (const n of [
+            x + 1 < floor.sizeX ? i + 1 : -1,
+            x > 0 ? i - 1 : -1,
+            y + 1 < floor.sizeY ? i + floor.sizeX : -1,
+            y > 0 ? i - floor.sizeX : -1,
+        ]) {
+            if (n < 0 || field[n] !== field[i] - 1 || floor.ledgeBetween(i, n)) {
+                continue;
+            }
+            const tile = floor.tileOf(n);
+            const away = fm.hypot(tile.x + 0.5 - boss.x, tile.y + 0.5 - boss.y);
+            if (away < bestAway) {
+                bestAway = away;
+                best = n;
+            }
+        }
+        if (best >= 0 || field[i] <= 0) {
+            return best;
+        }
+        const twin = gates.get(i);
+        return twin !== undefined && field[twin] === field[i] - 1 ? twin : -1;
+    }
+
+    // Whether the way straight from one point to another (world tiles) is all over floor on a
+    // fragment's way back (fragmentField), short of the last short tiles of it
+    private overField(
+        field: Int32Array,
+        x0: number,
+        y0: number,
+        x1: number,
+        y1: number,
+        short: number,
+    ): boolean {
+        const floor = this.floor!;
+        const length = fm.hypot(x1 - x0, y1 - y0);
+        const f = length > 0 ? Math.max(0, length - short) / length : 0;
+        const ex = x0 + (x1 - x0) * f;
+        const ey = y0 + (y1 - y0) * f;
+        const on = (tx: number, ty: number) => {
+            const i = floor.index(tx, ty);
+            return i >= 0 && field[i] >= 0;
+        };
+        // Every tile the line crosses, and both beside a corner it goes through
+        let tx = Math.floor(x0);
+        let ty = Math.floor(y0);
+        const endX = Math.floor(ex);
+        const endY = Math.floor(ey);
+        const stepX = ex > x0 ? 1 : -1;
+        const stepY = ey > y0 ? 1 : -1;
+        const dx = Math.abs(ex - x0);
+        const dy = Math.abs(ey - y0);
+        let nextX = dx > 0 ? (stepX > 0 ? tx + 1 - x0 : x0 - tx) / dx : Infinity;
+        let nextY = dy > 0 ? (stepY > 0 ? ty + 1 - y0 : y0 - ty) / dy : Infinity;
+        const perX = dx > 0 ? 1 / dx : Infinity;
+        const perY = dy > 0 ? 1 / dy : Infinity;
+        if (!on(tx, ty)) {
+            return false;
+        }
+        // (bounded, whatever the rounding)
+        let left = Math.abs(endX - tx) + Math.abs(endY - ty);
+        while ((tx !== endX || ty !== endY) && left-- > 0) {
+            if (nextX < nextY) {
+                tx += stepX;
+                nextX += perX;
+            } else if (nextY < nextX) {
+                ty += stepY;
+                nextY += perY;
+            } else {
+                if (!on(tx + stepX, ty) || !on(tx, ty + stepY)) {
+                    return false;
+                }
+                tx += stepX;
+                ty += stepY;
+                nextX += perX;
+                nextY += perY;
+            }
+            if (!on(tx, ty)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // The floor the void's next ring takes (BossPhasesDef rings), when it's to start shaking
+    // within so many ticks and hasn't yet
+    private ringSoon(boss: Enemy, within: number): Set<number> | undefined {
+        const phase = boss.bossState?.phase;
+        const rings = boss.bossState?.rings;
+        const def = phase ? boss.def.boss?.phases?.phases[phase.index]?.rings : undefined;
+        if (!def || !rings || this.ringWarned) {
+            return undefined;
+        }
+        // (one that's due to shake this tick may not be yet: the rings are stepped after him)
+        if (rings.dueTick - secondsToTicks(def.warn) > this.tick + within) {
+            return undefined;
+        }
+        return new Set(this.ringTiles(def, rings.next));
     }
 
     // The most hitpoints healing can bring a boss to: the top of its phase (BossPhasesDef until)
