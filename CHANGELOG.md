@@ -3,6 +3,12 @@
 What's changed in Run Escape, newest first. The game shows this on its title screen too (click
 the version in the corner).
 
+## Unreleased
+
+### Added
+
+- Copy diagnostics from the lost graphics screen when reporting a problem, without sharing your save.
+
 ## 0.39.0 - 2026-11-29
 
 ### Added

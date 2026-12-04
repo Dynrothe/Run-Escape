@@ -2676,6 +2676,11 @@ A sound's samples are let go once it's first played and its `AudioBuffer` holds 
   the actor bakes, which aren't kept in JS) would have to be made again on the new context, which
   means `WebGLMapViewerRenderer.init` again, `clearMaps`, and baking every actor again. To try it,
   `game.renderer.app.gl.getExtension("WEBGL_lose_context").loseContext()`.
+  **Copy diagnostics** takes the build, browser user agent, screen and map or loading progress,
+  active run mode, tab visibility and last observed visibility change, and canvas size at the
+  first loss. It also says whether the browser offered the context back before the report was
+  copied. The report stays local and has no save or room details. If the clipboard is unavailable,
+  the screen shows selectable text instead.
 - **The HUD** is updated 10 times a second, in two parts. `UiSnapshot.hud` (`HudView`) is what the
   hero has (slots, gear, inventory), which changes with a level up or a casket. `HudNumbers` is
   what changes as the run's played (hitpoints, xp, the clock, damage, buffs, the boss bar, quest

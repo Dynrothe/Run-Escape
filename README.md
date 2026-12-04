@@ -159,6 +159,11 @@ reports uncaught exceptions, unhandled promise rejections and game startup failu
 build ID, unless a player turns off Share run stats in Settings. For a smoke test, run `setTimeout(() => { throw new Error("Run Escape Sentry test") }, 0)`
 in the built site's browser console and look for the message in Sentry Issues.
 
+If the game loses its graphics, use **Copy diagnostics** on that screen and paste the text into
+your report. Add your device model, OS version, and what you were doing just before it happened.
+The report doesn't include your save and isn't sent automatically. Use the game's **Reload** button
+to get back to playing.
+
 ## Desktop
 
 There's a Windows version too: unzip `Run-Escape-<version>-win-x64.zip` from a
