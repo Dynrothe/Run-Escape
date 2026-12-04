@@ -222,6 +222,7 @@ import { padHints } from "./GamePad";
 import { ChestCue, GameSounds, getGameSoundIds } from "./GameSounds";
 import {
     AbilityView,
+    BuffView,
     ChoiceView,
     CombatTrackView,
     CombatView,
@@ -2259,6 +2260,20 @@ export class GameClient implements GameFrameHandler {
     }
 
     // The pause menu's Party stats in co-op: every player's totals so far, as the results show them
+    // Co-op: a teammate's loadout, as the pause menu's Party tab shows it (their weapons, passives,
+    // gear and items, and what's on them): the sim worked as them for a moment (Sim.as), which
+    // only reads, so every player's sim stays the same
+    getPartyLoadout(heroIndex: number): { hud: HudView; effects: BuffView[] } | undefined {
+        const sim = this.sim;
+        if (!sim || !sim.heroes[heroIndex]) {
+            return undefined;
+        }
+        return sim.as(heroIndex, () => ({
+            hud: this.buildHudView(sim, true),
+            effects: getBuffViews(sim),
+        }));
+    }
+
     getPartyStats(): PlayerResultView[] | undefined {
         const sim = this.sim;
         return sim && sim.heroes.length > 1 ? getPlayerResultViews(sim) : undefined;
@@ -5467,6 +5482,121 @@ export class GameClient implements GameFrameHandler {
     }
 
     // details: the pause menu's tooltips too (it's open, or opening)
+    // The pause menu's Loadout (and the HUD's slots): the hero the sim's working as. details: what
+    // makes each number and the examine texts, built only while the menu's open, not every
+    // HUD_INTERVAL_MS under a run.
+    private buildHudView(sim: Sim, details: boolean): HudView {
+        // The pause menu's Loadout: what makes each number and the examine texts, built only while
+        // it's open, not every HUD_INTERVAL_MS under a run. statSources: what gives each stat.
+        const statSources = details ? sim.getStatSources() : undefined;
+        const ownedPassives = details ? new Set(sim.passives.map((p) => p.id)) : undefined;
+        return {
+            mapId: sim.map.id,
+            round: sim.endless ? sim.round : undefined,
+            revives: getRevivesView(sim),
+            level: sim.level,
+            maxWeapons: sim.maxWeapons,
+            maxPassives: sim.maxPassives,
+            weapons: sim.weapons.map((w) => {
+                const last = w.def.levels.length;
+                const level = w.def.levels[Math.min(w.level, last) - 1];
+                return {
+                    id: w.def.id,
+                    name: upgradedName(tl(level.name ?? w.def.name), w.level - last),
+                    level: w.level,
+                    maxLevel: w.def.levels.length,
+                    iconObjId: level.objId ?? w.def.iconObjId,
+                    detail: w.bonus > 0 ? weaponBonusText(w.bonus) : undefined,
+                    stats: weaponStats(w.def, level).map(weaponStatText),
+                    ...(w.def.evolved && { evolved: true }),
+                    ...(statSources &&
+                        ownedPassives && {
+                            kinds: getWeaponDamageKinds(w.def),
+                            examine: weaponExamine(w.def),
+                            form: getWeaponForm(
+                                w,
+                                ownedPassives,
+                                sim.unlockedItems,
+                                sim.endless,
+                                sim.cardCaps,
+                            ),
+                            orbit: getOrbitObjIds(w.def, level.amount + sim.stats.amount),
+                            statLines: [
+                                ...getWeaponStatLines(
+                                    w.def,
+                                    w.level,
+                                    w.bonus,
+                                    sim.upgradeQualities.weapons[w.def.id] ?? [],
+                                    sim.weaponDamageFactors(w),
+                                    statSources,
+                                ),
+                                ...[getLifestealStat(w.def)].filter((stat) => stat !== undefined),
+                            ],
+                            detailBreakdown:
+                                w.bonus > 0
+                                    ? {
+                                          title: t("ui.levelup.damage_bonus"),
+                                          about: bonusAbout(),
+                                          lines: [
+                                              getBonusLine(
+                                                  w.def,
+                                                  w.level,
+                                                  w.bonus,
+                                                  sim.upgradeQualities.weapons[w.def.id] ?? [],
+                                              ),
+                                          ],
+                                      }
+                                    : undefined,
+                        }),
+                    evolution: getEvolutionView(sim, w),
+                    rarityColor: RARITIES[w.def.rarity].color,
+                };
+            }),
+            passives: sim.passives.map((p) => {
+                const def = getPassive(p.id);
+                return {
+                    id: p.id,
+                    name: upgradedName(tl(def.name), p.level - def.maxLevel),
+                    level: p.level,
+                    maxLevel: def.maxLevel,
+                    iconObjId: def.iconObjId,
+                    iconSpriteId: def.iconSpriteId,
+                    detail: passiveValueText(def, p.value),
+                    ...(details && {
+                        examine: passiveExamine(def),
+                        form: getLevellingForm(p.level, def.maxLevel, sim.endless),
+                        detailBreakdown: getPassiveBreakdown(
+                            def,
+                            p.value,
+                            sim.upgradeQualities.passives[p.id] ?? [],
+                            p.level,
+                        ),
+                    }),
+                    rarityColor: RARITIES[def.rarity].color,
+                };
+            }),
+            blessings: sim.map.blessings && getBlessingViews(sim.map.blessings, sim.blessings),
+            stats: formatStats(sim.stats),
+            statRows: statSources ? getStatRows(sim.stats, sim.player.maxHp, statSources) : [],
+            gear: getGearViews(sim, details),
+            inventory: getInventoryViews(sim),
+            rerolls: sim.rerollsLeft,
+            banishes: sim.banishesLeft,
+            skip: sim.canSkip
+                ? { cost: sim.skipCost, affordable: sim.coins >= sim.skipCost }
+                : undefined,
+            // Reloaded: keeping this offer, and taking a kept one
+            keep: sim.hasRelic("reloaded", sim.heroes[sim.focus])
+                ? {
+                      left: sim.heroes[sim.focus].relics.keepsLeft,
+                      kept: sim.heroes[sim.focus].relics.kept.length,
+                      canKeep: sim.canKeepOffer,
+                      canTake: sim.canTakeKept,
+                  }
+                : undefined,
+        };
+    }
+
     private updateHud(
         force: boolean,
         details = this.store.getSnapshot().overlay === "paused",
@@ -5656,115 +5786,7 @@ export class GameClient implements GameFrameHandler {
         if (force || sharedNumbers !== shownNumbers) {
             this.store.setNumbers(sharedNumbers);
         }
-        // The pause menu's Loadout: what makes each number and the examine texts, built only while
-        // it's open, not every HUD_INTERVAL_MS under a run. statSources: what gives each stat.
-        const statSources = details ? sim.getStatSources() : undefined;
-        const ownedPassives = details ? new Set(sim.passives.map((p) => p.id)) : undefined;
-        const hud: HudView = {
-            mapId: sim.map.id,
-            round: sim.endless ? sim.round : undefined,
-            revives: getRevivesView(sim),
-            level: sim.level,
-            maxWeapons: sim.maxWeapons,
-            maxPassives: sim.maxPassives,
-            weapons: sim.weapons.map((w) => {
-                const last = w.def.levels.length;
-                const level = w.def.levels[Math.min(w.level, last) - 1];
-                return {
-                    id: w.def.id,
-                    name: upgradedName(tl(level.name ?? w.def.name), w.level - last),
-                    level: w.level,
-                    maxLevel: w.def.levels.length,
-                    iconObjId: level.objId ?? w.def.iconObjId,
-                    detail: w.bonus > 0 ? weaponBonusText(w.bonus) : undefined,
-                    stats: weaponStats(w.def, level).map(weaponStatText),
-                    ...(w.def.evolved && { evolved: true }),
-                    ...(statSources &&
-                        ownedPassives && {
-                            kinds: getWeaponDamageKinds(w.def),
-                            examine: weaponExamine(w.def),
-                            form: getWeaponForm(
-                                w,
-                                ownedPassives,
-                                sim.unlockedItems,
-                                sim.endless,
-                                sim.cardCaps,
-                            ),
-                            orbit: getOrbitObjIds(w.def, level.amount + sim.stats.amount),
-                            statLines: [
-                                ...getWeaponStatLines(
-                                    w.def,
-                                    w.level,
-                                    w.bonus,
-                                    sim.upgradeQualities.weapons[w.def.id] ?? [],
-                                    sim.weaponDamageFactors(w),
-                                    statSources,
-                                ),
-                                ...[getLifestealStat(w.def)].filter((stat) => stat !== undefined),
-                            ],
-                            detailBreakdown:
-                                w.bonus > 0
-                                    ? {
-                                          title: t("ui.levelup.damage_bonus"),
-                                          about: bonusAbout(),
-                                          lines: [
-                                              getBonusLine(
-                                                  w.def,
-                                                  w.level,
-                                                  w.bonus,
-                                                  sim.upgradeQualities.weapons[w.def.id] ?? [],
-                                              ),
-                                          ],
-                                      }
-                                    : undefined,
-                        }),
-                    evolution: getEvolutionView(sim, w),
-                    rarityColor: RARITIES[w.def.rarity].color,
-                };
-            }),
-            passives: sim.passives.map((p) => {
-                const def = getPassive(p.id);
-                return {
-                    id: p.id,
-                    name: upgradedName(tl(def.name), p.level - def.maxLevel),
-                    level: p.level,
-                    maxLevel: def.maxLevel,
-                    iconObjId: def.iconObjId,
-                    iconSpriteId: def.iconSpriteId,
-                    detail: passiveValueText(def, p.value),
-                    ...(details && {
-                        examine: passiveExamine(def),
-                        form: getLevellingForm(p.level, def.maxLevel, sim.endless),
-                        detailBreakdown: getPassiveBreakdown(
-                            def,
-                            p.value,
-                            sim.upgradeQualities.passives[p.id] ?? [],
-                            p.level,
-                        ),
-                    }),
-                    rarityColor: RARITIES[def.rarity].color,
-                };
-            }),
-            blessings: sim.map.blessings && getBlessingViews(sim.map.blessings, sim.blessings),
-            stats: formatStats(sim.stats),
-            statRows: statSources ? getStatRows(sim.stats, sim.player.maxHp, statSources) : [],
-            gear: getGearViews(sim, details),
-            inventory: getInventoryViews(sim),
-            rerolls: sim.rerollsLeft,
-            banishes: sim.banishesLeft,
-            skip: sim.canSkip
-                ? { cost: sim.skipCost, affordable: sim.coins >= sim.skipCost }
-                : undefined,
-            // Reloaded: keeping this offer, and taking a kept one
-            keep: sim.hasRelic("reloaded", sim.heroes[sim.focus])
-                ? {
-                      left: sim.heroes[sim.focus].relics.keepsLeft,
-                      kept: sim.heroes[sim.focus].relics.kept.length,
-                      canKeep: sim.canKeepOffer,
-                      canTake: sim.canTakeKept,
-                  }
-                : undefined,
-        };
+        const hud = this.buildHudView(sim, details);
         const previous = this.store.getSnapshot().hud;
         const shared = shareUnchanged(previous, hud);
         if (force || shared !== previous) {
@@ -5774,6 +5796,7 @@ export class GameClient implements GameFrameHandler {
             const party = sim.heroes
                 .filter((hero) => hero.index !== sim.focus)
                 .map((hero) => ({
+                    index: hero.index,
                     name: hero.name,
                     characterId: hero.characterId,
                     hp: getShownHp(hero.player.hp),

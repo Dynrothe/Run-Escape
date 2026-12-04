@@ -1292,9 +1292,13 @@ version and how to run it.
     - The pause menu doesn't stop a co-op run. Leaving it takes you out of the party; the host
       leaving ends it for everyone. **Party stats** shows each player's live kills, damage,
       healing and caskets, with their weapons' damage, kills and average DPS as on the results
-      screen. Use the arrows to browse everyone, including downed players and those who left.
+      screen, and under them their loadout as the Loadout tab shows your own: level, weapons and
+      passives with their levels, worn gear and items. Use the arrows to browse everyone,
+      including downed players and those who left.
     - Teammates show with their names in green, an arrow at the edge of the screen when they're out
-      of view, green dots on the minimap and their hitpoints down the left of the screen.
+      of view, green dots on the minimap and their hitpoints down the left of the screen. Click or
+      tap one there to see their level, weapons, passives and gear beside them (again to close it);
+      the run goes on.
     - **Movement prediction** (on by default, in Settings and the pause menu): a player who
       joined a game sees their own character move as soon as they press, then correct to the host.
       It only changes what they see: hits and pickups still follow the host.

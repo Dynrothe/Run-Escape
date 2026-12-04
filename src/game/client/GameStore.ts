@@ -591,6 +591,8 @@ export type ChoiceView = {
 
 // Co-op: a player in the run besides you, for the party frames
 export type TeammateView = {
+    // Their hero's index in the sim, for their loadout on the pause menu's Party tab
+    index: number;
     name: string;
     characterId: string;
     hp: number;
