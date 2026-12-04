@@ -555,5 +555,6 @@
   "combat.reason.usedSupply": "used a supply",
   "combat.reason.died": "died",
   "combat.reason.frozen": "froze solid",
-  "combat.reason.puzzleMistake": "made a mistake in the room"
+  "combat.reason.puzzleMistake": "made a mistake in the room",
+  "combat.reason.artefactLost": "an artefact was lost"
 }

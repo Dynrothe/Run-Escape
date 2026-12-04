@@ -2492,17 +2492,22 @@ export class GameView {
         alpha: number,
     ): void {
         const siphon = fragment.attack.siphon!;
-        const flying = sim.tick < fragment.landTick;
+        // Drawn a tick behind, as everything that moves is: where it is and how high in its arc
+        // both at that time, so it touches down where it lands
+        const time = sim.tick - 1 + alpha;
+        const flying = time < fragment.landTick;
         const spotAnim = flying ? (siphon.flightSpotAnim ?? siphon.spotAnim) : siphon.spotAnim;
         const model = spotAnim !== undefined ? this.assets.get("spot:" + spotAnim) : undefined;
         if (!model) {
             return;
         }
-        const at = sim.fragmentAt(fragment, sim.tick - 1 + alpha);
+        const at = sim.fragmentAt(fragment, time);
         const f = Math.min(
             1,
-            (sim.tick + alpha - fragment.startTick) /
-                Math.max(1, fragment.landTick - fragment.startTick),
+            Math.max(
+                0,
+                (time - fragment.startTick) / Math.max(1, fragment.landTick - fragment.startTick),
+            ),
         );
         const arc = flying ? FRAGMENT_ARC * 4 * f * (1 - f) : 0;
         const bob = 0.15 * Math.sin((sim.tick + alpha) / 8);

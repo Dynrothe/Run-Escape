@@ -1108,10 +1108,15 @@ export class ArenaFloor {
 
     // Whether taking these tiles away would cut the floor that's still there into more pieces
     // than it's in now, or leave none: a floor laid in pieces (the Archive's islands) is only
-    // kept from more of them. One in a piece, as most are, the same as wouldSplit.
+    // kept from more of them. One in a piece, as most are, the same as wouldSplit, and as cheap:
+    // the floor as it is now is only counted when what's left would be in more than one piece
+    // (it's never in none while any's left)
     private splits(tiles: number[]): boolean {
         const after = this.pieces(tiles);
-        return after.total <= 0 || after.pieces > this.pieces([]).pieces;
+        if (after.total <= 0) {
+            return true;
+        }
+        return after.pieces > 1 && after.pieces > this.pieces([]).pieces;
     }
 
     // The pieces the floor that's still there would be in with these tiles taken away (4-way),

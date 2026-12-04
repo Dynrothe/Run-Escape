@@ -2997,6 +2997,34 @@ describe("Ocellus, phase 3", () => {
         expect(boss.hp).toBe(bossHp + held * 10);
     });
 
+    test("a drifting fragment is drawn between where it was and where it is (fragmentAt)", () => {
+        const sim = createSim();
+        const boss = startFight(sim);
+        toLatePhase(sim, boss, 3);
+        boss.speed = 0;
+        const at = from(5, Math.PI / 4);
+        boss.x = boss.prevX = at.x;
+        boss.y = boss.prevY = at.y;
+        const spot = from(9, Math.PI / 4);
+        place(sim, spot.x, spot.y);
+        sim.player.hp = 20;
+        use(sim, boss, "Soul Siphon");
+        run(sim, 1.05);
+        const fragment = sim.fragments[0];
+        // Landed, and drifting
+        while (sim.tick <= fragment.landTick + 1) {
+            sim.step(0, 0);
+        }
+        const before = { x: fragment.x, y: fragment.y };
+        sim.step(0, 0);
+        const now = { x: fragment.x, y: fragment.y };
+        expect(Math.hypot(now.x - before.x, now.y - before.y)).toBeGreaterThan(0);
+        const half = sim.fragmentAt(fragment, sim.tick - 0.5);
+        expect(half.x).toBeCloseTo((before.x + now.x) / 2, 6);
+        expect(half.y).toBeCloseTo((before.y + now.y) / 2, 6);
+        expect(sim.fragmentAt(fragment)).toEqual(now);
+    });
+
     test("a Void Rift lands on a quadrant you're not on and bursts 8 s later, unless shot down", () => {
         for (const shot of [false, true]) {
             const sim = createSim();

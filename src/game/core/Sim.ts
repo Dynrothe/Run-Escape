@@ -22723,16 +22723,23 @@ export class Sim {
             fromY: player.y,
             startTick: this.tick,
             landTick: this.tick + Math.max(1, secondsToTicks(siphon.flight)),
+            prevX: to.x,
+            prevY: to.y,
         });
         if (siphon.message) {
             this.emit({ type: "notice", message: siphon.message, instruction: true });
         }
     }
 
-    // Where a fragment is at a tick: flying out, then where it's drifted to
+    // Where a fragment is at a tick: flying out, then where it's drifted to (between the tick
+    // before and this one, for drawing between them)
     fragmentAt(fragment: SoulFragment, tick = this.tick): { x: number; y: number } {
         if (tick >= fragment.landTick) {
-            return fragment;
+            const f = Math.min(1, Math.max(0, tick - (this.tick - 1)));
+            return {
+                x: fragment.prevX + (fragment.x - fragment.prevX) * f,
+                y: fragment.prevY + (fragment.y - fragment.prevY) * f,
+            };
         }
         const f = Math.max(
             0,
@@ -22784,6 +22791,8 @@ export class Sim {
                 }
                 continue;
             }
+            fragment.prevX = fragment.x;
+            fragment.prevY = fragment.y;
             this.driftFragment(fragment, boss);
             kept.push(fragment);
         }
@@ -22828,8 +22837,9 @@ export class Sim {
                         // Through the gate, once it's at its mouth
                         if (cur === at && fm.hypot(toX - fragment.x, toY - fragment.y) <= step) {
                             tile = floor.tileOf(next);
-                            fragment.x = tile.x + 0.5;
-                            fragment.y = tile.y + 0.5;
+                            // (it goes through at once: drawn there, not sliding over the void)
+                            fragment.x = fragment.prevX = tile.x + 0.5;
+                            fragment.y = fragment.prevY = tile.y + 0.5;
                             return;
                         }
                         break;

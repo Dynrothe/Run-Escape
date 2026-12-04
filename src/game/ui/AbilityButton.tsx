@@ -4,6 +4,7 @@ import { GameClient } from "../client/GameClient";
 import { PadButton, padLabel } from "../client/GamePad";
 import { AbilityView, ArtefactView } from "../client/GameStore";
 import { t, tl } from "../i18n";
+import { DescriptionButton } from "./DescriptionButton";
 import { ItemIcon } from "./ItemIcon";
 import { KeyHint, PadIcon, usePadKind } from "./PadHint";
 
@@ -94,7 +95,8 @@ export function AbilityButton({
 
 // The fight's artefacts (ArenaFeatures.artefacts: Ocellus's islands), in a row beside its button:
 // each one still out on its island faint, the player's lit (a Fresnel casing's shots left on it),
-// one spent or lost to him greyed. Hovered or held, it says what it does.
+// one spent or lost to him greyed. Hovered, focused or held, it says what it does (a description
+// button, as the bag's: a title alone never shows on a touch screen).
 function ArtefactRow({
     artefacts,
     touch,
@@ -107,17 +109,25 @@ function ArtefactRow({
             {artefacts.map((artefact) => {
                 const state = t(`canvas.artefact_${artefact.state}`);
                 return (
-                    <div
+                    <DescriptionButton
                         key={artefact.id}
+                        itemId={artefact.id}
+                        touch={touch}
                         className={`ui-artefact ui-artefact-${artefact.state}`}
-                        title={`${tl(artefact.name)} (${state}): ${tl(artefact.description)}`}
                         aria-label={`${tl(artefact.name)}: ${state}`}
+                        description={
+                            <>
+                                <span>{tl(artefact.name)}</span>
+                                <span className="ui-description-rarity">{state}</span>
+                                <span>{tl(artefact.description)}</span>
+                            </>
+                        }
                     >
                         <ItemIcon objId={artefact.iconObjId} size={touch ? 22 : 26} />
                         {artefact.state === "held" && artefact.shots !== undefined && (
                             <span className="ui-artefact-count">{artefact.shots}</span>
                         )}
-                    </div>
+                    </DescriptionButton>
                 );
             })}
         </div>

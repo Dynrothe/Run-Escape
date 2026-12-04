@@ -354,6 +354,9 @@ export type SoulFragment = {
     fromY: number;
     startTick: number;
     landTick: number;
+    // Where it was the tick before, drifting, for drawing it between ticks (Sim.fragmentAt)
+    prevX: number;
+    prevY: number;
 };
 
 // An artefact of the map's (ArenaFeatures.artefacts): standing on its plinth, taken by a hero

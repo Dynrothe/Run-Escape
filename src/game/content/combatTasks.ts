@@ -1605,7 +1605,8 @@ export type CombatReason =
               | "usedSupply"
               | "died"
               | "frozen"
-              | "puzzleMistake";
+              | "puzzleMistake"
+              | "artefactLost";
       };
 
 // Combat Achievements' sentences, for locales/en/gen.json (scripts/i18n/extractors/gen.ts)
@@ -1634,6 +1635,7 @@ export const COMBAT_MESSAGES: Record<string, string> = {
     "combat.reason.died": "died",
     "combat.reason.frozen": "froze solid",
     "combat.reason.puzzleMistake": "made a mistake in the room",
+    "combat.reason.artefactLost": "an artefact was lost",
 };
 
 function message(key: string, params?: Record<string, string | number>): string {

@@ -214,8 +214,6 @@
   "ui.raid.survive_waves": "Sobreviva às ondas: {boss} chega em {time}",
   "ui.result.and_more.one": "mais {n}",
   "ui.result.and_more.other": "mais {n}",
-  "ui.result.ascension": "Ele ascendeu. O vazio levou você.",
-  "ui.result.rift": "Você caiu na Fenda. O vazio levou você.",
   "ui.result.back_party": "Voltar ao grupo",
   "ui.result.back_title": "Voltar à tela inicial",
   "ui.result.bosses": "Chefes",
