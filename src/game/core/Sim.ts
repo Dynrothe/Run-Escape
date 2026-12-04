@@ -22691,7 +22691,8 @@ export class Sim {
     // ---- A soul torn out (BossAttackDef.siphon) ----
 
     // Its share of the current hitpoints of the player it's after (never the last), flung to the
-    // farthest standing floor of its groups from them that can be got to
+    // farthest standing floor of its groups from them that can be got to; in its home's phases,
+    // of the group they're on, or the nearest they walk to (siphon.home)
     private tearSoul(enemy: Enemy, attack: BossAttackDef): void {
         const siphon = attack.siphon!;
         const floor = this.floor;
@@ -22710,26 +22711,61 @@ export class Sim {
         const field = this.fragmentField(enemy, true);
         const reach = this.heroFloor(player.x, player.y, player.radius);
         const soon = this.ringSoon(enemy, secondsToTicks(siphon.flight + FRAGMENT_CATCH_SECONDS));
+        // In its home's phases, only the group they're on (walked to within it), or the nearest
+        // they walk to that has somewhere (siphon.home)
+        const home =
+            siphon.home && siphon.home.phases.includes((enemy.bossState?.phase?.index ?? -1) + 1)
+                ? siphon.home
+                : undefined;
+        const own = home && this.groupAt(home.groups, player.x, player.y);
+        const ownReach = own
+            ? this.heroFloor(player.x, player.y, player.radius, this.floorGroup(own))
+            : undefined;
         let to: { x: number; y: number } | undefined;
         for (const avoid of soon ? [soon, undefined] : [undefined]) {
-            let far = -1;
-            for (const name of siphon.groups) {
-                for (const i of this.floorGroup(name)) {
-                    if (
-                        field[i] < 0 ||
-                        reach[i] < 0 ||
-                        floor.lost[i] ||
-                        avoid?.has(i) ||
-                        this.rubbleOver(i)
-                    ) {
+            const fits = (i: number, walked: Int32Array) =>
+                field[i] >= 0 &&
+                walked[i] >= 0 &&
+                !floor.lost[i] &&
+                !avoid?.has(i) &&
+                !this.rubbleOver(i);
+            // The farthest from them of these tiles that fit
+            const farthest = (tiles: Iterable<number>, walked: Int32Array) => {
+                let far = -1;
+                let spot: { x: number; y: number } | undefined;
+                for (const i of tiles) {
+                    if (!fits(i, walked)) {
                         continue;
                     }
                     const tile = floor.tileOf(i);
                     const away = fm.hypot(tile.x + 0.5 - player.x, tile.y + 0.5 - player.y);
                     if (away > far) {
                         far = away;
-                        to = { x: tile.x + 0.5, y: tile.y + 0.5 };
+                        spot = { x: tile.x + 0.5, y: tile.y + 0.5 };
                     }
+                }
+                return spot;
+            };
+            if (!home) {
+                to = farthest(
+                    siphon.groups.flatMap((name) => [...this.floorGroup(name)]),
+                    reach,
+                );
+            } else {
+                to = own && ownReach ? farthest(this.floorGroup(own), ownReach) : undefined;
+                if (!to) {
+                    // Off it, or nowhere on it to go: the nearest by walking that has somewhere
+                    let nearest: string | undefined;
+                    let steps = Infinity;
+                    for (const name of home.nearest) {
+                        for (const i of this.floorGroup(name)) {
+                            if (fits(i, reach) && reach[i] < steps) {
+                                steps = reach[i];
+                                nearest = name;
+                            }
+                        }
+                    }
+                    to = nearest ? farthest(this.floorGroup(nearest), reach) : undefined;
                 }
             }
             if (to) {
@@ -22996,11 +23032,15 @@ export class Sim {
     }
 
     // The floor a hero at a point can walk to now: what's there (shaking or not), 4-way, through
-    // open gates; each tile's steps, -1 where they can't get
-    private heroFloor(x: number, y: number, radius: number): Int32Array {
+    // open gates; each tile's steps, -1 where they can't get. Within: never off these tiles.
+    private heroFloor(x: number, y: number, radius: number, within?: Set<number>): Int32Array {
         const floor = this.floor!;
         const over = (i: number) => {
-            if (!floor.layout.mask[i] || floor.isGone(i, this.tick)) {
+            if (
+                !floor.layout.mask[i] ||
+                floor.isGone(i, this.tick) ||
+                (within !== undefined && !within.has(i))
+            ) {
                 return false;
             }
             const x = i % floor.sizeX;

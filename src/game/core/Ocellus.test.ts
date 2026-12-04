@@ -2940,32 +2940,45 @@ describe("Ocellus, phase 3", () => {
         expect(floor.cutOff([], [...heart, ...islands])).toEqual([]);
     });
 
-    test("Soul Siphon: half your hitpoints into a fragment, flung far; fetched, half of it back", () => {
-        const sim = createSim();
-        const boss = startFight(sim);
-        toLatePhase(sim, boss, 3);
-        boss.speed = 0;
-        const spot = from(8, -Math.PI / 4);
-        place(sim, spot.x, spot.y);
-        const hp = sim.player.hp;
-        use(sim, boss, "Soul Siphon");
-        run(sim, 1.05);
-        expect(sim.player.hp).toBe(hp - Math.floor(hp / 2));
-        expect(sim.fragments).toHaveLength(1);
-        const fragment = sim.fragments[0];
-        expect(Math.hypot(fragment.x - sim.player.x, fragment.y - sim.player.y)).toBeGreaterThan(
-            12,
-        );
-        run(sim, 1.1);
-        place(sim, fragment.x, fragment.y);
-        run(sim, 0.05);
-        expect(sim.fragments).toHaveLength(0);
-        const torn = Math.floor(hp / 2);
-        expect(sim.player.hp).toBeCloseTo(
-            hp - torn + torn * attackNamed("Soul Siphon").siphon!.back!,
-            5,
-        );
-        expect(sim.fragmentsCaught).toBe(1);
+    test("Soul Siphon: half your hitpoints into a fragment, flung across your quadrant; fetched, a quarter more than it took", () => {
+        expect(attackNamed("Soul Siphon").siphon!.back).toBe(1.25);
+        // Hurt (15 of 25): 7 torn, 8.75 back. Whole: 12 torn, 15 back, but never past the top.
+        for (const start of [0.6, 0]) {
+            const sim = createSim();
+            const boss = startFight(sim);
+            toLatePhase(sim, boss, 3);
+            boss.speed = 0;
+            const spot = from(4, -Math.PI / 4);
+            place(sim, spot.x, spot.y);
+            const top = sim.player.maxHp;
+            expect(top).toBe(25);
+            const hp = Math.round(top * start) || top;
+            sim.player.hp = hp;
+            use(sim, boss, "Soul Siphon");
+            run(sim, 1.05);
+            const torn = Math.floor(hp / 2);
+            expect(sim.player.hp).toBe(hp - torn);
+            expect(sim.fragments).toHaveLength(1);
+            const fragment = sim.fragments[0];
+            expect(QUADRANT(sim, "se")).toContain(tileOf(sim, fragment.x, fragment.y));
+            expect(
+                Math.hypot(fragment.x - sim.player.x, fragment.y - sim.player.y),
+            ).toBeGreaterThan(8);
+            run(sim, 1.1);
+            const healed = sim.healed;
+            place(sim, fragment.x, fragment.y);
+            run(sim, 0.05);
+            expect(sim.fragments).toHaveLength(0);
+            expect(sim.fragmentsCaught).toBe(1);
+            expect(sim.player.hp).toBeCloseTo(Math.min(top, hp - torn + torn * 1.25), 5);
+            // (counted as healed, what it really gave)
+            expect(sim.healed - healed).toBeCloseTo(sim.player.hp - (hp - torn), 5);
+            if (start) {
+                expect(sim.player.hp).toBeGreaterThan(hp);
+            } else {
+                expect(sim.player.hp).toBe(top);
+            }
+        }
     });
 
     test("Soul Siphon: left, the fragment drifts to him and heals him ten times what it held", () => {
@@ -3819,11 +3832,9 @@ describe("the Soul Siphon's fragment, always where you can walk to it", () => {
         const gate = toIslands(sim, boss);
         boss.speed = 0;
         const island = sim.floor!.layout.groups.get(gate.island!)!;
-        // Across the Heart from the island, on the far side of its quadrant
-        const tile = sim.floor!.tileOf(island[Math.floor(island.length / 2)]);
-        const angle = Math.atan2(tile.y + 0.5 - M.y, tile.x + 0.5 - M.x) + Math.PI;
-        const spot = from(8, angle);
-        place(sim, spot.x, spot.y);
+        // On the island (since H11 it's flung to the island you're on in phase 3), then across
+        // the Heart from it, on the far side of its quadrant, out of its way
+        walkInto(sim, gate.a);
         use(sim, boss, "Soul Siphon");
         const fragment = tear(sim)!;
         const islands = new Set(
@@ -3831,6 +3842,10 @@ describe("the Soul Siphon's fragment, always where you can walk to it", () => {
         );
         expect(islands.has(tileOf(sim, fragment.x, fragment.y))).toBe(true);
         expectFlungWell(sim, fragment);
+        const tile = sim.floor!.tileOf(island[Math.floor(island.length / 2)]);
+        const angle = Math.atan2(tile.y + 0.5 - M.y, tile.x + 0.5 - M.x) + Math.PI;
+        const spot = from(8, angle);
+        place(sim, spot.x, spot.y);
         let off = false;
         for (let k = 0; k < 40 * TICKS_PER_SECOND && sim.fragments.length > 0; k++) {
             run(sim, 1 / TICKS_PER_SECOND);
@@ -3958,6 +3973,292 @@ describe("the Soul Siphon's fragment, always where you can walk to it", () => {
         expect(torn4).toBeGreaterThanOrEqual(30);
         expect(ticks).toBeGreaterThan(300 * TICKS_PER_SECOND);
     }, 120_000);
+});
+
+// ---- The Soul Siphon's fragment, on the quadrant you're on (H11, the design's 16.18) ----
+
+const CORNER_ANGLE: Record<string, number> = {
+    ne: Math.PI / 4,
+    nw: (3 * Math.PI) / 4,
+    se: -Math.PI / 4,
+    sw: (-3 * Math.PI) / 4,
+};
+const CORNERS = ["ne", "nw", "se", "sw"];
+
+// A quadrant unleashed and fallen for good, you off it on the Heart meanwhile
+function unleashQuadrant(sim: Sim, boss: Enemy, corner: string): void {
+    const on = from(7, CORNER_ANGLE[corner]);
+    place(sim, on.x, on.y);
+    use(sim, boss, "Unleash");
+    place(sim, M.x, M.y);
+    run(sim, attackNamed("Unleash").windup + 0.5);
+    quiet(sim, boss);
+    expect(goneFor(sim, QUADRANT(sim, corner))).toBe(true);
+}
+
+// Steps on foot from where the player stands to each tile they can walk to (4-way, never up or
+// down a ledge, through open gates), never off within when it's given
+function walkSteps(sim: Sim, within?: Set<number>): Map<number, number> {
+    const floor = sim.floor!;
+    const open = (i: number) => {
+        if (i < 0 || !floor.layout.mask[i] || floor.isGone(i, sim.tick)) {
+            return false;
+        }
+        const tile = floor.tileOf(i);
+        return !sim.grid.isSolid(tile.x, tile.y) && (!within || within.has(i));
+    };
+    const gates = new Map<number, number>();
+    for (const portal of sim.portals) {
+        if (portal.kind === "gate" && sim.portalUsable(portal)) {
+            const [a, b] = [portal.a, portal.b].map((m) =>
+                floor.index(Math.floor(m.x + m.nx * 0.7), Math.floor(m.y + m.ny * 0.7)),
+            );
+            gates.set(a, b);
+            gates.set(b, a);
+        }
+    }
+    const steps = new Map<number, number>();
+    const queue = [tileOf(sim, sim.player.x, sim.player.y)].filter(open);
+    queue.forEach((i) => steps.set(i, 0));
+    for (let head = 0; head < queue.length; head++) {
+        const i = queue[head];
+        const x = i % floor.sizeX;
+        const y = Math.floor(i / floor.sizeX);
+        const near = [
+            x + 1 < floor.sizeX ? i + 1 : -1,
+            x > 0 ? i - 1 : -1,
+            y + 1 < floor.sizeY ? i + floor.sizeX : -1,
+            y > 0 ? i - floor.sizeX : -1,
+        ].filter((n) => n >= 0 && !floor.ledgeBetween(i, n));
+        const twin = gates.get(i);
+        for (const n of twin === undefined ? near : [...near, twin]) {
+            if (!steps.has(n) && open(n)) {
+                steps.set(n, steps.get(i)! + 1);
+                queue.push(n);
+            }
+        }
+    }
+    return steps;
+}
+
+// The quadrant a tile's in, if any
+const quadrantOf = (sim: Sim, i: number) => CORNERS.find((c) => QUADRANT(sim, c).includes(i));
+
+// The quadrants standing and not shaking, nearest on foot first: each with its steps
+function nearestQuadrants(sim: Sim): { corner: string; steps: number }[] {
+    const steps = walkSteps(sim);
+    const floor = sim.floor!;
+    return CORNERS.map((corner) => ({
+        corner,
+        steps: Math.min(
+            ...QUADRANT(sim, corner)
+                .filter((i) => floor.isStanding(i) && steps.has(i))
+                .map((i) => steps.get(i)!),
+        ),
+    }))
+        .filter((q) => Number.isFinite(q.steps))
+        .sort((a, b) => a.steps - b.steps);
+}
+
+// A siphon torn from where the player stands, at their full hitpoints: its fragment
+function siphonHere(sim: Sim, boss: Enemy, x: number, y: number) {
+    sim.fragments = [];
+    place(sim, x, y);
+    sim.player.hp = sim.player.maxHp;
+    use(sim, boss, "Soul Siphon");
+    return tear(sim);
+}
+
+describe("the Soul Siphon's fragment, on the quadrant you're on (phase 3)", () => {
+    test("the designer's case: the north-east and south-west gone, you on the south-east: it's on the far side of the south-east, walked to without leaving it", () => {
+        const sim = createSim();
+        const boss = startFight(sim);
+        toLatePhase(sim, boss, 3);
+        boss.speed = 0;
+        unleashQuadrant(sim, boss, "ne");
+        unleashQuadrant(sim, boss, "sw");
+        // Him on the north-west, across the Heart
+        const at = from(7, CORNER_ANGLE.nw);
+        boss.x = boss.prevX = at.x;
+        boss.y = boss.prevY = at.y;
+        const se = new Set(QUADRANT(sim, "se"));
+        const heart = new Set(sim.floor!.layout.groups.get("heart")!);
+        let flung = 0;
+        for (const turn of [0, -0.35, 0.35]) {
+            for (const distance of [4, 7, 10, 12]) {
+                const spot = from(distance, CORNER_ANGLE.se + turn);
+                const i = tileOf(sim, spot.x, spot.y);
+                if (!se.has(i) || sim.grid.isSolid(Math.floor(spot.x), Math.floor(spot.y))) {
+                    continue;
+                }
+                const fragment = siphonHere(sim, boss, spot.x, spot.y)!;
+                expect(fragment).toBeDefined();
+                const at = tileOf(sim, fragment.x, fragment.y);
+                expect(se.has(at)).toBe(true);
+                expectFlungWell(sim, fragment);
+                // Walked to without leaving the south-east: never across the Heart, nor past him
+                const within = walkSteps(sim, se);
+                expect(within.has(at)).toBe(true);
+                expect(heart.has(at)).toBe(false);
+                // and the far side of it from you
+                const away = (j: number) => {
+                    const tile = sim.floor!.tileOf(j);
+                    return Math.hypot(tile.x + 0.5 - spot.x, tile.y + 0.5 - spot.y);
+                };
+                const farthest = Math.max(...[...within.keys()].map(away));
+                expect(away(at)).toBeGreaterThan(farthest - 1.5);
+                flung++;
+            }
+        }
+        expect(flung).toBeGreaterThanOrEqual(8);
+    });
+
+    test("on any quadrant standing, on that one", () => {
+        const sim = createSim();
+        const boss = startFight(sim);
+        toLatePhase(sim, boss, 3);
+        boss.speed = 0;
+        for (const corner of CORNERS) {
+            for (const distance of [5, 9]) {
+                const spot = from(distance, CORNER_ANGLE[corner] + 0.2);
+                const fragment = siphonHere(sim, boss, spot.x, spot.y)!;
+                expect(quadrantOf(sim, tileOf(sim, fragment.x, fragment.y))).toBe(corner);
+                expectFlungWell(sim, fragment);
+            }
+        }
+    });
+
+    test("on the Heart or a stepping stone: the nearest quadrant standing you walk to", () => {
+        const sim = createSim();
+        const boss = startFight(sim);
+        toLatePhase(sim, boss, 3);
+        boss.speed = 0;
+        const floor = sim.floor!;
+        const heart = floor.layout.groups.get("heart")!;
+        const stones = floor.layout.groups.get("stones")!;
+        const check = (i: number) => {
+            const tile = floor.tileOf(i);
+            const fragment = siphonHere(sim, boss, tile.x + 0.5, tile.y + 0.5)!;
+            expect(fragment).toBeDefined();
+            expectFlungWell(sim, fragment);
+            const nearest = nearestQuadrants(sim);
+            const corner = quadrantOf(sim, tileOf(sim, fragment.x, fragment.y));
+            expect(corner).toBeDefined();
+            expect(nearest.find((q) => q.corner === corner)!.steps).toBe(nearest[0].steps);
+            return corner;
+        };
+        // The Heart's corner tile nearest each quadrant: that quadrant
+        for (const corner of CORNERS) {
+            const dir = { x: Math.cos(CORNER_ANGLE[corner]), y: Math.sin(CORNER_ANGLE[corner]) };
+            const toward = (i: number) => {
+                const tile = floor.tileOf(i);
+                return (tile.x + 0.5 - M.x) * dir.x + (tile.y + 0.5 - M.y) * dir.y;
+            };
+            const i = heart.reduce((a, b) => (toward(b) > toward(a) ? b : a));
+            expect(check(i)).toBe(corner);
+        }
+        // Stones, a few of each seam's
+        let stood = 0;
+        for (const [k, i] of stones.entries()) {
+            if (k % 5 === 0 && floor.isStanding(i)) {
+                check(i);
+                stood++;
+            }
+        }
+        expect(stood).toBeGreaterThanOrEqual(6);
+        // With the north-east and south-west gone, the Heart's north-east corner: the nearest of
+        // the two left
+        unleashQuadrant(sim, boss, "ne");
+        unleashQuadrant(sim, boss, "sw");
+        const ne = heart.reduce((a, b) => {
+            const at = (i: number) => floor.tileOf(i).x + floor.tileOf(i).y;
+            return at(b) > at(a) ? b : a;
+        });
+        expect(["nw", "se"]).toContain(check(ne));
+    });
+
+    test("on an island: that island; with it going under you, the nearest quadrant through its gate", () => {
+        const sim = createSim();
+        const boss = startFight(sim);
+        const gate = toIslands(sim, boss);
+        boss.speed = 0;
+        const island = new Set(sim.floor!.layout.groups.get(gate.island!)!);
+        walkInto(sim, gate.a);
+        expect(island.has(tileOf(sim, sim.player.x, sim.player.y))).toBe(true);
+        const fragment = siphonHere(sim, boss, sim.player.x, sim.player.y)!;
+        expect(island.has(tileOf(sim, fragment.x, fragment.y))).toBe(true);
+        expectFlungWell(sim, fragment);
+        // Stayed on till it's devoured, shaking: the nearest quadrant, through the gate
+        const devoured = sim.islandsDevoured;
+        sim.fragments = [];
+        run(sim, 6.2);
+        expect(sim.islandsDevoured).toBe(devoured + 1);
+        const under = tileOf(sim, sim.player.x, sim.player.y);
+        expect(sim.floor!.dropWarnAt[under]).not.toBe(-1);
+        const next = siphonHere(sim, boss, sim.player.x, sim.player.y)!;
+        expectFlungWell(sim, next);
+        const corner = quadrantOf(sim, tileOf(sim, next.x, next.y));
+        const nearest = nearestQuadrants(sim);
+        expect(nearest.find((q) => q.corner === corner)!.steps).toBe(nearest[0].steps);
+    });
+
+    test("your quadrant shaking to an Unleash: the nearest other standing, on foot", () => {
+        for (const gone of [undefined, "ne"]) {
+            const sim = createSim();
+            const boss = startFight(sim);
+            toLatePhase(sim, boss, 3);
+            boss.speed = 0;
+            if (gone) {
+                unleashQuadrant(sim, boss, gone);
+            }
+            const spot = from(8, CORNER_ANGLE.se);
+            place(sim, spot.x, spot.y);
+            use(sim, boss, "Unleash");
+            run(sim, 0.2);
+            expect(QUADRANT(sim, "se").every((i) => !sim.floor!.isStanding(i))).toBe(true);
+            const fragment = siphonHere(sim, boss, spot.x, spot.y)!;
+            expectFlungWell(sim, fragment);
+            const corner = quadrantOf(sim, tileOf(sim, fragment.x, fragment.y));
+            expect(corner).not.toBe("se");
+            expect(corner).not.toBe(gone);
+            const nearest = nearestQuadrants(sim);
+            expect(nearest.map((q) => q.corner)).not.toContain("se");
+            expect(nearest.find((q) => q.corner === corner)!.steps).toBe(nearest[0].steps);
+        }
+    });
+
+    test("nowhere to fling it (every quadrant shaking, you on the Heart): it's not torn out", () => {
+        const sim = createSim();
+        const boss = startFight(sim);
+        toLatePhase(sim, boss, 3);
+        boss.speed = 0;
+        const floor = sim.floor!;
+        for (const corner of CORNERS) {
+            floor.doom(QUADRANT(sim, corner), sim.tick, sim.tick + 10 * TICKS_PER_SECOND, true);
+        }
+        const hp = sim.player.maxHp;
+        expect(siphonHere(sim, boss, M.x, M.y)).toBeUndefined();
+        expect(sim.player.hp).toBe(hp);
+        expect(sim.fragments).toHaveLength(0);
+    });
+
+    test("in phase 4 as before: the disc's far side from you, whatever quadrant that was", () => {
+        const sim = createSim();
+        const boss = startFight(sim);
+        toLatePhase(sim, boss, 4);
+        for (const corner of CORNERS) {
+            quiet(sim, boss);
+            const spot = from(4, CORNER_ANGLE[corner]);
+            const fragment = siphonHere(sim, boss, spot.x, spot.y)!;
+            expectFlungWell(sim, fragment);
+            // Across the Heart from you
+            const dx = fragment.x - M.x;
+            const dy = fragment.y - M.y;
+            expect(dx * (spot.x - M.x) + dy * (spot.y - M.y)).toBeLessThan(0);
+            expect(Math.hypot(fragment.x - spot.x, fragment.y - spot.y)).toBeGreaterThan(6);
+            expect(quadrantOf(sim, tileOf(sim, fragment.x, fragment.y))).not.toBe(corner);
+        }
+    });
 });
 
 // ---- The Archive Guardian (the design's 16.2) ----
