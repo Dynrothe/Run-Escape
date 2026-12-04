@@ -137,6 +137,11 @@ const CHILLED_TINT = 0xd4ecff;
 // Tiles past a sheltered swing's shelter its storm's edge starts, closing in as it winds up
 // (BossAttackDef.outside)
 const STORM_EDGE = 9;
+// A soft shadow (GroundPatternDef.shadow "soft"): discs one inside another, each this dark, out to
+// this much past what it'll hit, so its middle's darkest and its edge fades
+const SOFT_SHADOW_RINGS = 5;
+const SOFT_SHADOW_ALPHA = 0.16;
+const SOFT_SHADOW_SPREAD = 1.35;
 // Co-op teammates' names and arrows, like a friend's name in the client, and
 // the name of one who's down (out of the run)
 export const TEAMMATE_COLOR = "#00ff80";
@@ -251,6 +256,9 @@ const POOL_DRY_TICKS = 50;
 const POOL_SCALE = 2.2;
 // Tiles apart a tether's spot animations are laid along it (BossAttackDef.tether)
 const TETHER_GAP = 1;
+// A soul fragment's arc up as it's flung (tiles), and how big it's drawn
+const FRAGMENT_ARC = 2.5;
+const FRAGMENT_SCALE = 1.5;
 // Swooshes are white, apart from these weapons' (r, g, b)
 const SLASH_COLORS: Record<string, string> = {
     abyssal_whip: "180, 60, 60",
@@ -689,7 +697,11 @@ export class GameView {
                 case "bossImpact":
                     // Faint: a lightning strike's or his gaze's light, not a power-up's
                     if (event.flash) {
-                        this.flash = { color: event.flash, start: now, strength: IMPACT_FLASH };
+                        this.flash = {
+                            color: event.flash,
+                            start: now,
+                            strength: event.strength ?? IMPACT_FLASH,
+                        };
                     }
                     break;
                 case "bossSwing":
@@ -1088,6 +1100,16 @@ export class GameView {
         for (const tether of sim.tethers) {
             this.drawTether(actors, sim, tether, alpha);
         }
+        // Hitpoints torn out (BossAttackDef.siphon), and what beams to its summoner
+        // (EnemyDef.siphons)
+        for (const fragment of sim.fragments) {
+            this.drawFragment(actors, sim, fragment, alpha);
+        }
+        for (const enemy of sim.enemies) {
+            if (enemy.def.siphons && !enemy.dead) {
+                this.drawSiphonBeam(actors, sim, enemy, alpha);
+            }
+        }
 
         const teleporter = sim.raidTeleporter;
         if (teleporter) {
@@ -1113,6 +1135,7 @@ export class GameView {
         actors.unlitAtLeast = 1;
         this.fight.submitActors(actors, sim, alpha);
         actors.unlitAtLeast = 0;
+        this.floor.viewFrom = { x: camera.pos[0], y: camera.pos[2] };
         this.floor.submitActors(actors, sim, alpha);
         const focus = (sim.heroes[this.viewHero] ?? sim.heroes[sim.focus]).player;
         this.roots.submitActors(actors, sim, focus.x, focus.y);
@@ -1462,21 +1485,61 @@ export class GameView {
         if (woken && !prop.awake) {
             return;
         }
+        // Only where the fight is, on a map of places (ArenaFeatures.places)
+        if (prop.place !== undefined && sim.place && sim.place.id !== prop.place) {
+            return;
+        }
         const look = woken ? prop.awake! : prop;
         const model = this.assets.get(getPropKey(look.npcId));
         if (!model) {
             return;
         }
-        const anim = model.getAnim(look.seq);
+        // Unseen till the sim poses it, and gone once it's hidden it (MapPropDef unseen)
+        const shown = prop.id === undefined ? undefined : sim.propPoses.get(prop.id);
+        if ((prop.unseen && !shown) || shown?.hidden) {
+            return;
+        }
+        // Falling out of the sky into place (Sim.dropProp), unseen till it starts
+        let lift = 0;
+        const fall = shown?.fall;
+        if (fall) {
+            const t = (sim.tick + alpha - fall.startTick) / (fall.endTick - fall.startTick);
+            if (t < 0) {
+                return;
+            }
+            lift = fall.height * (1 - Math.min(1, t) ** 2);
+        }
+        // A prop that acts plays its pose from when it was set, and on into the next (MapPropDef
+        // poses)
+        let seq = look.seq;
+        let ticks = sim.tick + alpha;
+        let loop = true;
+        const posed = prop.id === undefined ? undefined : sim.propPoses.get(prop.id);
+        const pose = posed && prop.poses?.[posed.pose];
+        if (posed && pose) {
+            seq = pose.seq;
+            ticks -= posed.tick;
+            loop = !pose.then;
+            // Played once, then on into what follows it (held there if that's played once too)
+            const then = pose.then === undefined ? undefined : prop.poses?.[pose.then];
+            const length = model.getAnim(seq).totalTicks;
+            if (then && ticks >= length) {
+                seq = then.seq;
+                ticks -= length;
+                loop = !then.then;
+            }
+        }
+        const anim = model.getAnim(seq);
         const { x, y } = prop;
         actors.draw(
             model,
             anim,
-            anim.getFrame(sim.tick + alpha),
+            anim.getFrame(Math.max(0, ticks), loop),
             x,
-            this.ground(sim, x, y),
+            this.ground(sim, x, y) - lift,
             y,
-            prop.yaw ?? 0,
+            // Turned as the sim says (the Guardian to whom it focuses on)
+            posed?.yaw ?? prop.yaw ?? 0,
             {
                 scale: prop.scale ?? 1,
             },
@@ -2421,6 +2484,78 @@ export class GameView {
         });
     }
 
+    // A soul fragment (BossAttackDef.siphon): flying out in an arc, then drifting, bobbing a little
+    private drawFragment(
+        actors: ActorRenderer,
+        sim: Sim,
+        fragment: Sim["fragments"][number],
+        alpha: number,
+    ): void {
+        const siphon = fragment.attack.siphon!;
+        const flying = sim.tick < fragment.landTick;
+        const spotAnim = flying ? (siphon.flightSpotAnim ?? siphon.spotAnim) : siphon.spotAnim;
+        const model = spotAnim !== undefined ? this.assets.get("spot:" + spotAnim) : undefined;
+        if (!model) {
+            return;
+        }
+        const at = sim.fragmentAt(fragment, sim.tick - 1 + alpha);
+        const f = Math.min(
+            1,
+            (sim.tick + alpha - fragment.startTick) /
+                Math.max(1, fragment.landTick - fragment.startTick),
+        );
+        const arc = flying ? FRAGMENT_ARC * 4 * f * (1 - f) : 0;
+        const bob = 0.15 * Math.sin((sim.tick + alpha) / 8);
+        const anim = model.anims[0];
+        const frame = anim ? anim.getFrame(sim.tick - fragment.startTick, true) : 0;
+        actors.draw(
+            model,
+            anim,
+            frame,
+            at.x,
+            this.ground(sim, at.x, at.y) - PROJECTILE_HEIGHT - arc - bob,
+            at.y,
+            0,
+            { unlit: 1, scale: FRAGMENT_SCALE },
+        );
+    }
+
+    // A beam from what siphons to its boss (EnemyDef.siphons), as a tether's drawn: bright while
+    // it heals the boss, faint while a hero's across it
+    private drawSiphonBeam(actors: ActorRenderer, sim: Sim, enemy: Enemy, alpha: number): void {
+        const siphons = enemy.def.siphons!;
+        const boss = sim.siphonTarget(enemy);
+        const model =
+            siphons.spotAnim !== undefined
+                ? this.assets.get("spot:" + siphons.spotAnim)
+                : undefined;
+        if (!model || !boss || enemy.flung) {
+            return;
+        }
+        const ax = lerp(enemy.prevX, enemy.x, alpha);
+        const ay = lerp(enemy.prevY, enemy.y, alpha);
+        const bx = lerp(boss.prevX, boss.x, alpha);
+        const by = lerp(boss.prevY, boss.y, alpha);
+        const length = Math.hypot(bx - ax, by - ay);
+        if (length < 0.01) {
+            return;
+        }
+        const dirX = (bx - ax) / length;
+        const dirY = (by - ay) / length;
+        const yaw = yawFromVector(dirX, dirY);
+        const anim = model.anims[0];
+        const frame = anim ? anim.getFrame(sim.tick, true) : 0;
+        const blocked = sim.heroAcrossBeam(enemy, boss, siphons.width) !== undefined;
+        for (let at = TETHER_GAP / 2; at < length - boss.radius; at += TETHER_GAP) {
+            const x = ax + dirX * at;
+            const y = ay + dirY * at;
+            actors.draw(model, anim, frame, x, this.ground(sim, x, y) - PROJECTILE_HEIGHT, y, yaw, {
+                alpha: blocked ? 0.35 : 1,
+                unlit: 1,
+            });
+        }
+    }
+
     // A tether between two bosses (BossAttackDef.tether): its spot animation laid along the way
     // from one to the other, as an impact's trail is, faint until it's armed
     private drawTether(
@@ -2480,7 +2615,7 @@ export class GameView {
         const x = lerp(projectile.prevX, projectile.x, alpha);
         const y = lerp(projectile.prevY, projectile.y, alpha);
         const scale = Math.max(
-            look?.scale ?? 1,
+            look?.scale ?? attack.projectileScale ?? 1,
             (projectile.radius * 128) / Math.max(1, model.radius),
         );
         actors.draw(
@@ -3023,7 +3158,8 @@ export class GameView {
             return;
         }
         const scale = polymorph && look ? getPolymorphScale(enemy, polymorph) : enemy.scale;
-        const idleSeq = look?.idleSeq ?? def.idleSeq;
+        // (a boss's form for its phase stands as its own, BossPhasesDef look)
+        const idleSeq = look?.idleSeq ?? enemy.formIdleSeq ?? def.idleSeq;
         const deathSeq = look?.deathSeq ?? def.deathSeq;
         // (a golden sheep fighting on: a headbutt for every attack)
         const attackSeq = look ? (look.attackSeq ?? -1) : enemy.attackSeq;
@@ -3034,7 +3170,8 @@ export class GameView {
         let sink = 0;
         if (enemy.dead) {
             const t = tick - enemy.deathTick;
-            if (deathSeq !== -1) {
+            // (a form without that death, on another skeleton, sinks as itself)
+            if (deathSeq !== -1 && (!enemy.def.lookSeqs || model.hasAnim(deathSeq))) {
                 anim = model.getAnim(deathSeq);
                 // A final boss whose fall the run waits for plays all of its
                 // death (BossDef.fallSeconds); the rest are cut short
@@ -3059,12 +3196,16 @@ export class GameView {
             anim = model.getAnim(def.jumpSeq);
             frame = anim.getFrame(tick - enemy.animStart, false);
         } else if (enemy.anim === "attack" && attackSeq !== -1) {
-            anim = model.getAnim(attackSeq);
+            // A form baked with its own moves (EnemyDef.lookSeqs) plays its idle for one it
+            // hasn't: another form's, made for another skeleton, would disfigure it
+            anim = enemy.def.lookSeqs
+                ? model.getAnimOr(attackSeq, idleSeq)
+                : model.getAnim(attackSeq);
             frame = anim.getFrame(tick - enemy.animStart, false);
         } else {
             const moving =
                 Math.abs(enemy.x - enemy.prevX) + Math.abs(enemy.y - enemy.prevY) > 0.002;
-            const walkSeq = look?.walkSeq ?? def.walkSeq;
+            const walkSeq = look?.walkSeq ?? enemy.formWalkSeq ?? def.walkSeq;
             anim = model.getAnim(moving && enemy.frozen === 0 ? walkSeq : idleSeq);
             // Offset by uid so a crowd doesn't move in lockstep
             frame = anim.getFrame(tick + enemy.uid * 7);
@@ -3072,6 +3213,19 @@ export class GameView {
         let height =
             this.groundUnder(sim, x, y, (model.radius * scale) / 128) +
             (sink * model.height * scale) / 128;
+        // Up in the air (BossPhasesDef lift)
+        if (enemy.boss && enemy.bossState?.lift && !enemy.dead) {
+            height -= sim.liftHeight(enemy, sim.tick - 1 + alpha);
+        }
+        // Falling out of the sky into place (the Blade onto the Guardian), unseen till then
+        const dropIn = enemy.dropIn;
+        if (dropIn) {
+            const t = (tick + alpha - dropIn.startTick) / (dropIn.endTick - dropIn.startTick);
+            if (t < 0) {
+                return;
+            }
+            height -= dropIn.height * (1 - Math.min(1, t) ** 2);
+        }
         // Thrown out by a boss: up and over in an arc (negative is up)
         const flung = enemy.flung;
         if (flung) {
@@ -3440,11 +3594,39 @@ export class GameView {
         // edge of a mark whose own look doesn't reach as far as it hits (GroundPatternDef.edge)
         for (const hazard of sim.hazards) {
             const ground = hazard.attack.ground;
+            // A spoke's strip (GroundPatternDef spokes), filling from the boss out as a lunge's does
+            const strip = hazard.strip;
+            if (strip && sim.tick < hazard.landTick && sim.tick >= hazard.startTick) {
+                const t = windupProgress(sim, alpha, hazard.startTick, hazard.landTick);
+                const line = { width: hazard.radius * 2, length: strip.length };
+                const { x, y } = hazard;
+                this.drawFilling(overlay, t, (whole) =>
+                    this.fight.traceGround(
+                        overlay,
+                        sim,
+                        stripCorners(x, y, strip.dirX, strip.dirY, line, whole ? 1 : t),
+                    ),
+                );
+                continue;
+            }
             if ((!ground?.shadow && !ground?.edge) || sim.tick >= hazard.landTick) {
                 continue;
             }
             const t = windupProgress(sim, alpha, hazard.startTick, hazard.landTick);
-            if (ground.shadow) {
+            const half = hazard.half;
+            if (ground.edge && half !== undefined) {
+                // A square (GroundPatternDef middle's square: the Guardian's vines), from its
+                // middle out
+                this.drawFilling(overlay, t, (whole) =>
+                    this.fight.traceGround(
+                        overlay,
+                        sim,
+                        squareCorners(hazard.x, hazard.y, whole ? half : half * t),
+                    ),
+                );
+            } else if (ground.shadow === "soft") {
+                this.drawSoftShadow(overlay, sim, hazard.x, hazard.y, hazard.radius, t);
+            } else if (ground.shadow) {
                 this.drawShadow(overlay, sim, hazard.x, hazard.y, hazard.radius, t);
             } else {
                 this.drawFillingCircle(overlay, sim, hazard.x, hazard.y, hazard.radius, t);
@@ -3551,9 +3733,15 @@ export class GameView {
                     : windup.targets.map((spot) =>
                           squareCorners(spot.x, spot.y, (square! / 2) * t),
                       );
+                // (the Blade's void shows the strip itself: only a faint edge, BossAttackDef.voids)
+                const faint = windup.attack.voids !== undefined;
                 for (let i = 0; i < shapes.length; i++) {
-                    this.drawFilling(overlay, t, (whole) =>
-                        this.fight.traceGround(overlay, sim, whole ? shapes[i] : filled[i]),
+                    this.drawFilling(
+                        overlay,
+                        t,
+                        (whole) =>
+                            this.fight.traceGround(overlay, sim, whole ? shapes[i] : filled[i]),
+                        faint,
                     );
                 }
             } else if (kind === "swing" || kind === "blast") {
@@ -3584,9 +3772,22 @@ export class GameView {
 
     // A swing's mark: all it'll hit outlined in red, filling in as it comes (t, 0 to 1). trace
     // traces the whole shape, or with whole false, the part filled so far.
-    private drawFilling(overlay: Overlay, t: number, trace: (whole: boolean) => void): void {
+    private drawFilling(
+        overlay: Overlay,
+        t: number,
+        trace: (whole: boolean) => void,
+        faint = false,
+    ): void {
         const ctx = overlay.ctx;
         trace(true);
+        if (faint) {
+            ctx.fillStyle = `rgba(60, 10, 90, ${0.08 + 0.08 * t})`;
+            ctx.fill();
+            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = `rgba(200, 130, 255, ${0.35 + 0.35 * t})`;
+            ctx.stroke();
+            return;
+        }
         ctx.fillStyle = `rgba(200, 20, 20, ${0.1 + 0.12 * t})`;
         ctx.fill();
         ctx.lineWidth = 2;
@@ -3628,6 +3829,32 @@ export class GameView {
         this.traceGroundCircle(overlay, sim, x, y, radius);
         ctx.lineWidth = 2;
         ctx.strokeStyle = `rgba(255, 228, 170, ${0.45 + 0.45 * t})`;
+        ctx.stroke();
+    }
+
+    // A shadow on the floor (GroundPatternDef.shadow "soft"): what's coming down's dark, soft at
+    // its edge and deepest at its middle, a little bigger than it'll hit (a shadow spreads) as it
+    // comes, and only a faint rim at its reach, so it reads as a shadow, not a ring
+    private drawSoftShadow(
+        overlay: Overlay,
+        sim: Sim,
+        x: number,
+        y: number,
+        radius: number,
+        t: number,
+    ): void {
+        const ctx = overlay.ctx;
+        const strength = 0.25 + 0.75 * t;
+        const grown = 0.6 + 0.4 * t;
+        for (let k = 0; k < SOFT_SHADOW_RINGS; k++) {
+            const share = 1 - k / SOFT_SHADOW_RINGS;
+            this.traceGroundCircle(overlay, sim, x, y, radius * SOFT_SHADOW_SPREAD * grown * share);
+            ctx.fillStyle = `rgba(6, 4, 14, ${(SOFT_SHADOW_ALPHA * strength).toFixed(3)})`;
+            ctx.fill();
+        }
+        this.traceGroundCircle(overlay, sim, x, y, radius);
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = `rgba(255, 228, 170, ${(0.12 + 0.18 * t).toFixed(3)})`;
         ctx.stroke();
     }
 

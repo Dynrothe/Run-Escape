@@ -187,10 +187,12 @@ export class ArenaGrid {
 
     // An open tile's floor falls away (MapDef.floor): it's blocked floor, as water is, until it's
     // put back. Grids are kept between runs, so a run with a floor puts them all back first. A
-    // floor's pillar (pillar) blocks the same way, as an object would.
+    // floor's pillar (pillar) blocks the same way, as an object would. A run's object standing on
+    // it (setObjects: a floor's rubble) doesn't keep it up: it's gone under it, there once the
+    // object's taken away.
     dropTile(tileX: number, tileY: number, pillar = false): void {
         const i = this.indexOf(tileX, tileY);
-        if (i < 0 || this.dropped[i] || this.isSolid(tileX, tileY)) {
+        if (i < 0 || this.dropped[i] || (this.flags[i] & SOLID_FLAGS) !== 0) {
             return;
         }
         this.dropped[i] = pillar ? 2 : 1;

@@ -89,3 +89,47 @@ describe("a trailer's sound", () => {
         ]);
     });
 });
+
+describe("the music", () => {
+    let now = 0;
+    let audio: GameAudio;
+
+    beforeEach(() => {
+        now = 1000;
+        vi.useFakeTimers();
+        vi.spyOn(performance, "now").mockImplementation(() => now);
+        vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+        vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+        vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+        // Playing, as far as the fade's concerned
+        vi.spyOn(HTMLMediaElement.prototype, "paused", "get").mockReturnValue(false);
+        audio = new GameAudio();
+    });
+
+    afterEach(() => {
+        audio.dispose();
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+    });
+
+    test("crossfades to a phase's track: the old one quiet as the new one comes up", () => {
+        audio.playMusic("/a.ogg");
+        const state = audio as unknown as {
+            music: { element: HTMLAudioElement };
+            fading?: { element: HTMLAudioElement };
+        };
+        const old = state.music.element;
+        const full = old.volume;
+        audio.playMusic("/b.ogg", 2);
+        const next = state.music.element;
+        expect(state.fading?.element).toBe(old);
+        now = 2000;
+        vi.advanceTimersByTime(60);
+        expect(next.volume).toBeCloseTo(full / 2, 2);
+        expect(old.volume).toBeCloseTo(full / 2, 2);
+        now = 3100;
+        vi.advanceTimersByTime(60);
+        expect(next.volume).toBeCloseTo(full, 5);
+        expect(state.fading).toBeUndefined();
+    });
+});

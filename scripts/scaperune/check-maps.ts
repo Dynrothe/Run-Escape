@@ -1223,15 +1223,35 @@ function checkReach(
     let open = 0;
     let stranded = 0;
     const rooms: string[] = [];
+    // Each region's open tiles its start doesn't reach, and what every start reaches: a tile in
+    // two regions' rects (an island's corner in the square round an arena) is stranded only if
+    // neither reaches it
+    const tileOf = (x: number, y: number) => x - game.baseX + (y - game.baseY) * game.sizeX;
+    const reachedAny = new Uint8Array(game.sizeX * game.sizeY);
+    const unreached: number[][] = [];
     for (const region of regions) {
         const from = world(region.from.x, region.from.y);
+        const rect = toWorld(region.rect);
+        countStranded(game, from.x, from.y, rect, field);
+        const missed: number[] = [];
+        for (let y = game.baseY; y < game.baseY + game.sizeY; y++) {
+            for (let x = game.baseX; x < game.baseX + game.sizeX; x++) {
+                if (field.isReachable(x, y)) {
+                    reachedAny[tileOf(x, y)] = 1;
+                } else if (!game.isSolid(x, y) && isInRect(rect, x, y)) {
+                    missed.push(tileOf(x, y));
+                }
+            }
+        }
+        unreached.push(missed);
+    }
+    for (const [r, region] of regions.entries()) {
+        const from = world(region.from.x, region.from.y);
         const counts = countStranded(game, from.x, from.y, toWorld(region.rect), field);
+        const lost = unreached[r].filter((i) => !reachedAny[i]).length;
         open += counts.open;
-        stranded += counts.stranded;
-        rooms.push(
-            `${region.name} ${counts.open}` +
-                (counts.stranded ? ` (${counts.stranded} stranded)` : ""),
-        );
+        stranded += lost;
+        rooms.push(`${region.name} ${counts.open}` + (lost ? ` (${lost} stranded)` : ""));
         if (counts.leaked > 0) {
             problems.push(
                 `${region.name} leaks: its start reaches ${counts.leaked} open tiles outside it`,

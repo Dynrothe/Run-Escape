@@ -63,6 +63,8 @@ export type LocBakeRequest = {
     locId: number;
     animated?: boolean;
     seqs?: number[];
+    // Faces wholly lower than this (model units, down from its origin) left out
+    cutBelow?: number;
 };
 
 // A model made into a floor's tile (the game's FloorSkinDef): a spot animation's model (with its

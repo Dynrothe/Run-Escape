@@ -4282,12 +4282,14 @@ describe("maps", () => {
                     expect(getEnemy(map.events[0].enemyId).boss?.intro?.alone).toBe(true);
                 }
                 // Opened by beating another map: a campaign map, or another fight that is (the
-                // Owl's trial after the Wolf's), never round in a circle
-                let requires = getMap(map.fight.requires);
-                for (let i = 0; requires.fight && i < MAPS.length; i++) {
-                    requires = getMap(requires.fight.requires);
+                // Owl's trial after the Wolf's), never round in a circle; or open from the start
+                if (map.fight.requires) {
+                    let requires = getMap(map.fight.requires);
+                    for (let i = 0; requires.fight?.requires && i < MAPS.length; i++) {
+                        requires = getMap(requires.fight.requires);
+                    }
+                    expect(requires.fight).toBeUndefined();
                 }
-                expect(requires.fight).toBeUndefined();
                 expect(CHARACTERS.some((c) => c.id === map.fight!.character)).toBe(true);
                 continue;
             }

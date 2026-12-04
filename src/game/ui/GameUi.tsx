@@ -4209,9 +4209,65 @@ function DevGodButton({ client }: { client: GameClient }): JSX.Element | null {
         return null;
     }
     return (
-        <button className="ui-button ui-button-small" onClick={() => client.toggleDevGod()}>
-            God mode (dev): {on ? "on" : "off"}
-        </button>
+        <>
+            <button className="ui-button ui-button-small" onClick={() => client.toggleDevGod()}>
+                God mode (dev): {on ? "on" : "off"}
+            </button>
+            {/* A long fight's phases one at a time (Ocellus's): on to the next */}
+            {client.sim?.map.fight && (
+                <button className="ui-button ui-button-small" onClick={() => client.devNextPhase()}>
+                    Next phase (dev)
+                </button>
+            )}
+            {/* A map of places (ArenaFeatures.places): on to the next (Ocellus's) */}
+            {client.sim?.map.features?.places && (
+                <button className="ui-button ui-button-small" onClick={() => client.devNextPlace()}>
+                    Next place (dev): {client.sim.place?.name}
+                </button>
+            )}
+            {/* Its props that act (MapPropDef poses), each pose (the Archive Guardian's) */}
+            {client.sim?.map.props?.flatMap((prop) =>
+                Object.keys(prop.poses ?? {}).map((pose) => (
+                    <button
+                        key={`${prop.id}:${pose}`}
+                        className="ui-button ui-button-small"
+                        onClick={() => client.devPropPose(prop.id!, pose)}
+                    >
+                        {prop.id} {pose} (dev)
+                    </button>
+                )),
+            )}
+            {/* A boss's hazard actor's attacks (BossHazardActorDef: the Guardian's), each now */}
+            {client.sim?.hazardActor?.def.phases
+                .flatMap((phase) => phase.attacks.map((a) => a.attack))
+                .concat(
+                    client.sim.shownBoss?.def.boss?.phases?.phases
+                        .map((p) => p.collapse?.attack)
+                        .filter((a): a is string => a !== undefined) ?? [],
+                )
+                .map((name) => (
+                    <button
+                        key={name}
+                        className="ui-button ui-button-small"
+                        onClick={() => client.devHazardAttack(name)}
+                    >
+                        {name} (dev)
+                    </button>
+                ))}
+            {/* A floor's big pieces (FloorDef.pieces), each falling on its own */}
+            {client.sim?.floor?.def.pieces?.map(
+                (piece, i) =>
+                    piece.fall && (
+                        <button
+                            key={i}
+                            className="ui-button ui-button-small"
+                            onClick={() => client.devDropPiece(i)}
+                        >
+                            Drop {piece.name ?? piece.group} (dev)
+                        </button>
+                    ),
+            )}
+        </>
     );
 }
 
@@ -4660,6 +4716,17 @@ function BossBar({ mapId, client }: { mapId: string; client: GameClient }): JSX.
                         }
                         style={{ transform: `scaleX(${boss.fraction})` }}
                     />
+                </div>
+            )}
+            {boss.fight?.charge && (
+                <div className="ui-boss-charge">
+                    <div className="ui-boss-charge-name">{tl(boss.fight.charge.name)}</div>
+                    <div className="ui-boss-bar ui-boss-charge-bar">
+                        <div
+                            className="ui-boss-fill ui-boss-fill-charge"
+                            style={{ transform: `scaleX(${boss.fight.charge.fraction})` }}
+                        />
+                    </div>
                 </div>
             )}
             {boss.fight && (

@@ -1397,10 +1397,165 @@ A boss's fight is in its `BossDef` and `BossAttackDef`, with no boss named in `S
       one its rig can play. Name only a phase's attacks to keep it to that phase. The bot reads
       every strip winding up (`lungeStrips`), and with two or more steps to the nearest spot
       none reaches (`sharedPocket`); with one it steps across it as before.
+    - A fight on a floor that falls (Ocellus's, `content/archiveHeart.ts`, the floor laid in
+      pieces: the platform and four islands). `ArenaFloor` keeps a floor from being cut into more
+      pieces than it's in (`splits`, by counting them), not from being in more than one, so a floor
+      laid with islands still lets tiles go. A tile can be `cracked`: it falls on a fragile tile's
+      shorter warning, and it's whole again once it's fallen and back. `ArenaFloor.hold` keeps
+      what's within a radius of a point from falling till a tick (it cracks instead, and what was
+      going there is kept, cracked); `rend` cracks a whole tile and drops a cracked one. A blast's
+      `floorAt: "landing"` does its `floor` action as it lands, at each spot (his earth's
+      `dropUnder`), and its `flight` is how long its `spotAnim`'s seen flying in. A ground
+      attack's `spokes` spots are strips out from the boss, evenly round from `offset` degrees, to
+      the floor's edge inside the `bossArena` (`spokeLength`), each a `GroundHazard` with a `strip`
+      hit as `inStrip`, landing `then` seconds after the rest; `rends` rends the tiles under each
+      strip's line (`rendAlong`). Its marks are one `cast`, so `opens` drops the guard only once
+      the last of them has landed with none catching anyone (`castsHit`), and `missSeq` plays as
+      a miss drops it. `whileHp` keeps an attack to above or below a share of the boss's
+      hitpoints within a phase, `windupSpotAnim` shows on it through a windup, a teleport's `rim`
+      takes it to a ring round the arena's middle, as far round from where it stood as it can be
+      while near to far from the player, with `arriveSeq`, and a `toMiddle` attack doesn't jump
+      on the spot when the boss is there already (`TO_MIDDLE_THERE`). A boss fought by its
+      hitpoints begins its first phase with that phase's `opener` too (his seal: the bridge
+      falls). `FightAbilityDef.anchor` is a button thrown down where the hero stands, boss near
+      or not (`fireAnchor`, `Sim.anchors`): its loc stands for `seconds` with the floor held round
+      it, and the boss within `reach` (`openReach` with its guard down) is stunned with its guard
+      down, as `stun` does, through `stunGrace`. `BossFightView` draws the anchor, its chain to the
+      boss it caught and the ring it holds, a spoke's cracks laid down it lit violet (the crack
+      model is the Archive's own tiles breaking, lost on them unlit), and `FloorView` a cracked
+      tile as a fragile one near giving way. `guideText` gives the button's hint its own words.
+      The bot's read is `anchorFightMove` and `anchorPress` (`bossReads.ts`); `ANCHOR=never` is
+      `SMITE=0`.
+    - Portals (Ocellus's phase 2, `core/portals.ts`, `Sim.portals`): pairs of mouths, each a line
+      across the way it faces (`PortalMouthDef`). A map's `ArenaFeatures.gates` are open in the
+      phases that say `gates` (shut while the floor behind `b`, its `island`, is gone); a
+      `BossAttackDef.rift` opens a pair as its attack begins, one behind the boss and its twin
+      beside the player, shut `seconds` after it lands. A hero pressing into a mouth from just in
+      front of it comes out of the twin (`heroThroughPortal`: untouchable a moment, and that
+      portal won't take them again for 1.5 s); a hero's bolt or a boss's bullet crossing one comes
+      out of the twin turned with it, once (`boltThroughPortal`, `bulletsThroughPortals`,
+      `BulletPool.through`). A rift's one way for bolts, into the twin, and a bolt fired from in
+      front of the twin at its boss is aimed into it (`Projectile.via`), coming out behind the
+      boss for `behindDamage`. A pattern with `origin: "rift"` fires out of the twin. Co-op's
+      movement prediction doesn't know portals: the fight's solo.
+    - A phase of a boss on its hitpoints can have its own form (`phases[i].look`, an index into
+      `EnemyDef.looks`, with `lookSeqs` saying what each look bakes), its own changes to the
+      threshold into it (`phases[i].threshold`), an enemy standing at the arena's middle through it
+      (`stands`: Ocellus's Blade, an `EnemyDef.charge` that's charged, not hurt, by hits and more
+      by the boss's own bullets, and full throws its boss off, `stepCharges`), hands that turn
+      about the middle all the time (`hands`, each a `BossAttackDef.hand`: a line with a moving
+      notch, `Sim.hands`, `onHand`), and islands it devours (`devours`: a floor group a hero stays
+      on too long drops whole, `FloorActionDef` drop `whole`). `BossAttackDef.discharge` is a ring
+      out from the middle as it lands, with gaps where the hands are and evenly round
+      (`Sim.discharges`). `enterPhase` does a phase's changes as it begins. `BossFightView` draws
+      the portals (a gate's `spotAnim`, a rift's tinted), the hands' strips and the discharge's
+      warning and ring; the HUD's boss bar has the charge's bar under it (`BossView.fight.charge`).
+      The bot's read is `bladeFightMove` and `handPlan` (`bossReads.ts`); `GATES=never` never takes
+      a gate.
+    - Ocellus's phases 3 and 4. A phase can start walking (`walk`, tiles a second), take its new
+      form partway through its threshold (`threshold.form`, playing `formSeq`), act on the floor as
+      it begins (`threshold.floor`, its `delay`s kept) and take so many of its `devours` groups at
+      once (`threshold.devour`). `BossAttackDef.unleash` takes the floor group its target stands on
+      (`startUnleash`: the tiles doomed from the start, `ArenaFloor.doom`), unless an anchor stands
+      on it during the windup (`windup.anchored`: `ArenaFloor.spare` cracks it instead), dropping
+      with it whatever it cuts off from the middle (`ArenaFloor.cutOff`); `attackOpen` keeps it to
+      `most` a phase and never below `keep`, nor while its target's on an island. `siphon` tears a
+      share of the target's hitpoints into a `SoulFragment` (`Sim.fragments`) flung to the farthest
+      standing floor of its groups (an island only through an open gate), drifting back to the
+      boss: caught, it heals its hero (`back` of what it held); reaching the boss, the boss (to
+      its phase's top, `phaseTop`). A line swing's `shatters` drops a group's tiles under its strip, a cone swing's
+      `scars` leaves lingering round marks across its wedge, `spaced` keeps a group of attacks so
+      many seconds apart, and a summon's `thrown.onGroups` lands it on a group no hero's on.
+      `EnemyDef.siphons` beams to its summoner, healing it unless a hero's across the beam
+      (`stepSiphonBeams`), and `bursts.shootable` makes a flare one to shoot down. A phase's
+      `rings` drop all but a disc as it begins (from the edge in, for good, `ArenaFloor.lost`) and
+      then a ring at a time on a clock (`stepVoidRings`); the last is the middle's, and the run's
+      lost (`ascend`, `Sim.endCause`, the results' "ui.result.ascension"). Its `lift` has the boss
+      up over the middle (`BossState.lift`, `isLifted`, `liftHeight` for the view), taking `share`
+      of each hit, dragged down by an anchor within `reach` (`dragDown`: guard down, the last
+      ring back, `ringBack`). `BossDef.fallRebuild` brings the floor back from the middle out as a
+      final boss falls (stepped through the fall). A ground mark's `tile` spot is the middle of the
+      player's tile, and `rends` on a round mark rends the tile under it. The bot's reads are in
+      `anchorFightMove`: `escapeFloor` and `walkVia` (a walk over floor that's still there),
+      `fetchFragment`, `voidStand`, and the drag-down in `anchorPress`; `TRACE=1` prints where the
+      bot and its boss are every 2 s.
+    - Ocellus's islands and the rest. `ArenaFeatures.artefacts` stands `ArenaArtefactDef`s on the
+      floor (`Sim.artefacts`, each standing, taken or lost): walked onto, one's the hero's
+      (`Hero.artefacts`) with its `ArtefactBoon`, and one whose floor goes is lost to the boss,
+      healing it `heal` of its hitpoints (`stepArtefacts`); `threshold.devour` takes the groups
+      with one still on them first. The boons are read where they act: `warn` in
+      `startBossAttack`, `spare` in `damagePlayer`, `shots` in `fireMissiles` (`empowerShot`),
+      `chain` in `abilityReach` and `fireAnchor`. The HUD's row beside the fight's button is
+      `AbilityView.artefacts` (`ArtefactRow`), and `BossFightView` draws them and the ring round a
+      standing one. A phase's `music` is crossfaded to as it begins (`GameAudio.playMusic`'s
+      `fade`), its `threshold.sound` plays at its threshold, and `rings.hardEvery` is its clock
+      on hard mode. `BossAttackDef.hard` is an attack only hard mode has, and `EnemyDef.quickens`
+      a summon that, while up, shortens its boss's time between attacks (the Void Augmenter).
+      `BossIntroDef.before` puts a name on screen first, as what the boss seems. `FloorDef.below`
+      scatters locs far under a floor, drawn only near a hole (`FloorView.drawBelow`: the lower
+      Archive). `MapDef.fight.weaponDamage` scales its adventurer's weapons there, so a fight tuned
+      to a weapon keeps its numbers when the weapon's made stronger for other runs (the Ascension
+      crossbows, its reward). `Sim.devNextPhase` is `?devtools`' Next phase button. The bot crosses
+      to an island for its artefact (`artefactTrip`), stands on a quadrant whose island's gone
+      while he can still unleash (`spareQuadrants`, in `clearSpot`'s score), and walks the long
+      way round to him over the floor (`walkVia`) when no straight walk reaches.
+    - A chase between a boss's phases (`phases[i].chase`, a `BossChaseDef`: Ocellus's Rift,
+      before Unbound). At the last phase's threshold `passThreshold` starts it (`startChase`)
+      rather than the next phase (`nextPhase`): the boss is held there (its `pauseEnd` far off,
+      `shieldEnd` too, so its hazard actor, hands and collapse stand still and nothing hurts it),
+      steps through its portal (`exit`; its portals are its rift's look, `Portal.shown`, taking
+      nothing through), and the heroes are moved to the chase's place in a flash
+      (`runChase`, `moveToPlace`). `Sim.chase` (`BossChase`) steps each tick (`stepChase`): each of
+      its islands (floor groups) falls `shake` seconds after a hero first stands on it, or on the
+      timer behind them (`behind`), for good (`ArenaFloor.doom`); an anchor thrown on one holds it
+      (`chaseAnchor`, `ArenaFloor.spare`); debris falls ahead, a ground mark with a `shadow`, and
+      the tile it lands on goes (`stepChaseDebris`), never where it'd leave no way on past it
+      (`chaseWayOn`: the tile and those beside it gone); the boss stands at its `perches` and
+      throws its `volley` (`stepChaseBoss`; `stepBoss` only lands its windup meanwhile), unseen
+      while it teleports (`Enemy.dropIn` far off: nothing pushes or moves what's unseen). A hero
+      on floor that falls is lost (`lostToChase`, `Sim.endCause` "rift", the results'
+      "ui.result.rift"); one at its portal ends it (`chaseOut`'s white flash, then `endChase`
+      into the next phase's threshold, in its own place). The HUD's bar reads the chase's
+      `status`. `?devtools`' Next phase goes through a chase at once (`devEndChase`). The bot's
+      read is `chaseMove` (a timed way over the islands: off each before it falls, beside debris
+      only once it's gone, across his bolts with time to spare) and `chasePress` (the anchor when
+      there's no way on); `simulate-run.ts` counts the chase apart from the phases.
+    - A phase's way in (`phases[i].arrival`, a `BossArrivalDef`: Ocellus's arrival in the Vault
+      and the Pull, after the chase). `nextPhase` begins the phase (its index, so the HUD names
+      it) but runs `startArrival` instead of its threshold: the fight moved to the phase's place,
+      the heroes frozen there, the boss unseen (`dropIn` far off), held (`pauseEnd` and
+      `shieldEnd` far off). `Sim.arrival` (`BossArrival`) steps each tick (`stepArrival`): its
+      props fall out of the sky (`Sim.dropProp`: a prop that acts, `MapPropDef.unseen` till it's
+      posed, falling from `height` tiles up; `hideProp` once it's gone), the crash (its pose,
+      fire, shake, and the phase's `bossStage`, so its music starts there, not at the
+      threshold), the explosion, the boss out of its portal and walking to the wreck. Nothing
+      hurts the heroes through the cut-scene (`damagePlayer`), the fight's button doesn't go
+      (`fireAbility`), and `stepBoss` does nothing of the boss's (`arriving`). Then the pull: its
+      guard down (`dropGuard`), `pauseEnd` cleared so hits land; an anchor that binds it then
+      (`fireAnchor`, `anchorPull`) makes the pull `bind` seconds longer, stunned through, and
+      without one its phase's first unleash is wound up in `quick` seconds (`BossPhase.quickUnleash`,
+      `startBossAttack`). At its end `beginPhase` (the threshold half of `nextPhase`) runs, once,
+      and the pulled prop is hidden as the boss's new look comes. The client leans the camera
+      to the place's middle through the cut-scene (`getIntroPan`). `?devtools`' Next phase skips
+      it (`devEndArrival`); the bot shoots it through the pull and goes in to anchor it
+      (`anchorFightMove`).
+    - A boss's hazard actor (`BossDef.hazardActor`, `BossHazardActorDef`: Ocellus's Archive
+      Guardian, `Sim.hazardActor`, `stepHazardActor`) acts from where its prop is, on clocks of its
+      own. Its `keepsOff` keeps its boss that far from it wherever he's put (`keepOffHazardActor`,
+      each tick and as the floor re-places him). Its `beam` attack follows the nearest hero, holds
+      (its strip a warning only), then plays the cache's own beam (`spotAnim`, its frame
+      `fireFrame` as it fires, turned down the line), and what it hurts is what's drawn of it over
+      the floor: `sweep`, the stretch `[tail, front]` of the line by ticks after it fires
+      (`beamStretch`, `stepHazardBeam`), nothing stopping it, its boss in it hit too. A stood
+      enemy's `charge.lash` lashes out to its boss where he stands (`lashFrom`) instead of putting
+      him beside it and throwing him (`flingOff`). The bot steps off the beam's line sideways as it
+      follows, holds and fires (`lineDodge`, `beamLive`), and first puts the boss in its way when it
+      can in time (`lineUpHim`).
 - A map's `music` names an OSRS track, and its recording (from the OSRS Wiki) goes in
   `src/media/music` as the name in lower case with underscores: `the_bane_of_ashihama.ogg` for
   Phosani's Nightmare. `GameClient` finds the files with a glob, so a track can be named before
-  its recording is in: the map is silent until it is, and nothing breaks.
+  its recording is in: the map is silent until it is, and nothing breaks. A phased boss's phase
+  can change it (`BossPhasesDef.phases[i].music`, crossfaded).
 - `MapDef.fight` makes a map one fight (Phosani's Nightmare, `content/phosani.ts`): no waves, its
   final boss event at 0, and the adventurer's starting weapon at `weaponLevel` from the first tick,
   with nothing in the fight dropping anything (`dropLoot` keeps only the collection log's
@@ -1908,7 +2063,10 @@ adventurers' effects. `EnemyDef.minionAttacks` lets a summoned (non-boss) enemy 
   such as a person standing guard (Vardhelm's two knights at the keep's door) or someone playing
   a skeletal animation (Yama on his throne). They're baked as the map's travelled to
   (`GameAssets.loadProps`), each NPC once, with what every map plays on it, as the slim cache
-  keeps them (with the pets): a model has one key, whichever map baked it.
+  keeps them (with the pets): a model has one key, whichever map baked it. A prop that acts has
+  an `id` and `poses` (each an animation, played once into its `then` or looped), and the sim
+  says which it's in (`Sim.setPropPose`, `propPoses`): Ocellus's Archive Guardian. `place`
+  draws it only while the fight's in that place of a map of several (`ArenaFeatures.places`).
 - **`MapDef.cinematic`** (`CinematicDef`): an opening cinematic, played as a run starts on the
   map (`GameClient.enterRun`), not on a retry (`startRun(mapId, false)`). It's data: a `cast` of
   NPCs posed like props (`CinematicActorDef`; `prop` stands one in for a map prop while it plays,
@@ -2835,8 +2993,9 @@ opens the original map viewer (loaded only then), `?bgtick` (dev only) keeps the
 browser tab that isn't being painted, `?notice` shows the notice even after it's been closed,
 `?movementDiagnostics` enables local co-op prediction measurements (see below),
 `?raidtest` (dev only) speeds up a raid (see Raids), `?devtools` (dev only) shows the Tombs of
-Amascut's testing buttons (skip to boss, straight to any boss or the Wardens) and an
-act that isn't out yet (`ActDef.released`),
+Amascut's testing buttons (skip to boss, straight to any boss or the Wardens), a boss
+fight's Next phase (Ocellus's, a phase at a time) and an act that isn't out yet
+(`ActDef.released`),
 `?director=battle_for_varrock` (dev only) opens the shot editor on a map's cinematics (see Props
 and opening cinematics), `?wholeFrames` bakes actors' frames as posed copies of their models, not
 as positions (see What gets drawn), `?sprites` draws actors as 2D sprites (see Sprite mode). F3

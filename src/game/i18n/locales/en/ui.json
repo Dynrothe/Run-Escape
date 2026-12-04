@@ -494,6 +494,8 @@
     "ui.relics.with": "with {relics}",
     "ui.result.and_more.one": "{n} more",
     "ui.result.and_more.other": "{n} more",
+    "ui.result.ascension": "He ascended. The void has taken you.",
+    "ui.result.rift": "You fell into the Rift. The void has taken you.",
     "ui.result.back_party": "Back to the party",
     "ui.result.back_title": "Back to the title",
     "ui.result.bosses": "Bosses",

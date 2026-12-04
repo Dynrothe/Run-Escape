@@ -791,6 +791,18 @@ whisker over a map's own ground instead, with no pit (the Battle for Varrock's p
 under it, no cut edges, and its tiles drawn as their tops unless they're coming up, which is what keeps a moving
 floor of paving in a phone's budget. Nothing on it should fall.
 
+**Big pieces over its tiles** (`FloorDef.pieces`, `FloorPieceDef`): a group of tiles can be drawn as locs of any
+size instead of tiles, and break on their own animations as the group falls: the Fractured Archive's real slices and
+straights in Ocellus's arena (`maps/archiveHeart.ts`) and the dev map `maps/ocellusSlices.ts`. The tiles under a
+piece aren't drawn; a piece is whole until one of them is warned (trembling, sagging and pulsing with the floor's
+`glow` through its warning), then each of its parts plays its loc's fall on its seq, timed (`at`) so its tiles go as
+it's seen to break away, and backwards as they're rebuilt. Its layout comes from the models' flat tops, worked out with
+the cache by `scripts/cache/ocellus-slices-layout.ts` (it writes `content/ocellusSlicesLayout.ts`, and the real room's
+kit, `maps/archiveSlices.ts`, that the arena lays out): run it again after changing the layout. `piecesCut` leaves out
+faces deep under the floor, for a phone. A piece can't show a hole of its own, so make its tiles `reinforced` (nothing
+small drops them) and list it in `FloorDef.units`, so what takes the floor in pieces (a phase's rings obliterating it
+from the edge in) takes it whole, its stages staged, none sooner than it would have gone.
+
 **A minimal floor** is the Wardens' numbers with a script of your own. Everything else has a default: the whole
 box is floor, of the Wardens' slab, all normal tiles:
 
@@ -843,6 +855,9 @@ Anything without its own rise animation rises in code (`rise: "code"`): lifted, 
 way the wave goes, then settled back. A tile falls the same way in code (`fall: "code"`). Only the Wardens' 1 by
 1 slab tumbles (`fall: "tumble"`, `drop.spotAnim`).
 
+A skin's `under` is drawn at its own height, not the skin's: a model sunk with `height` (the Archive's dais, a column
+six tiles deep with its top the dais) can stand on a plain tile.
+
 A skin should be one tile across and centred, like a floor decoration (the cues' edge light assumes it). A model made
 bigger says so with `size` (tiles across): a 2 by 2 pillar is `size: 2` on a 2 by 2 slab.
 
@@ -860,6 +875,7 @@ bright tiles a stronger, hotter one, and a recoloured slab a quieter one.
 | A decal                           | `rune`                                                                    |
 | Pillars                           | `stonePillar`, `tombsPillar` (2 by 2)                                     |
 | Tiles that do something (effects) | `lava`, `ice`, `mud`, `sand`, `healGlyph` (a decal), `speedPlate`         |
+| The Fractured Archive's           | `archiveTile`, `archiveInsetTile`, `archiveRock`, `archiveDais` (5 by 5)  |
 
 Most of the cache's 1 by 1 floor models are see-through overlays or invisible hitboxes:
 
@@ -1950,6 +1966,12 @@ What the Owl's Court (`owlsCourt.ts`, `docs/design/justiciar-zachariah.md`) lear
 - **What the cache can't do is the fight's to draw.** Nothing in the cache casts a pillar's shadow, so the gaze's safe ground
   is a colour overlay the fight draws (the design doc's section 9). Keep that for what has to be read exactly.
 
+The Archive's Heart (`archiveHeart.ts`, Ocellus's) is the first arena whose every walked tile is a floor that fights
+back: platform, islands and bridge are one `FloorDef` over a pit, written as an ascii map by the recipe so the content
+names its parts as groups (`ARCHIVE_CHARS`). Its scenery stands on the bridge's level (level 1) beside or on the floor's
+tiles; on a tile, give that tile the `pillar` type so the floor knows it's blocked. Islands only a portal reaches are
+regions of their own in `sealFrom`, and `floorLint` counts them as pieces cut off, which its test allows.
+
 ### How big a map can be
 
 Measured in Node on this VM, on a forest-bound meadow with default settings otherwise, through `preview.ts`:
@@ -2045,7 +2067,8 @@ Measured in Node on this VM, on a forest-bound meadow with default settings othe
 - **Squares must be free.** Nothing in the cache uses x 70-99, y 66-199, and the map manager stops at x 100,
   y 200. Each recipe needs its own, and nothing checks that: see `devMaps.ts` and each map's `mapX`, `mapY`. The
   shipped maps have Hallowed Night at x 72-76, y 72-76, the Sisterhood Sanctuary at x 78-80, y 72-74, the Owl's Court at
-  x 82-84, y 76-78 and the Tombs of Amascut (and Beneath Cursed Sands, the same squares) at x 86-93, y 66-69. The
+  x 82-84, y 76-78, Ocellus's map (the Vault, the Rift and the Archive) at x 90-92, y 80-85 and the Tombs of Amascut (and Beneath Cursed
+  Sands, the same squares) at x 86-93, y 66-69. The
   map generator's screen, and scripts given settings, have x 70-99 from y 134 on.
 - **A loc on a scene's outermost tile is skipped.** It doesn't matter inside a grid, but don't stand
   anything on the outer edge of one.

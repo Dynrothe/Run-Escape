@@ -1750,10 +1750,15 @@ export function isMapUnlocked(save: SaveData, mapId: string): boolean {
             ((save.mapVictories[act.requires] ?? 0) > 0 || (save.mapVictories[mapId] ?? 0) > 0)
         );
     }
-    // A boss fight opens once the map it's the hard mode of has been beaten
+    // A boss fight opens once the map it's the hard mode of has been beaten, or from the start
+    // when it names none (Ocellus)
     const fight = MAP_BY_ID.get(mapId)?.fight;
     if (fight) {
-        return (save.mapVictories[fight.requires] ?? 0) > 0 || (save.mapVictories[mapId] ?? 0) > 0;
+        return (
+            !fight.requires ||
+            (save.mapVictories[fight.requires] ?? 0) > 0 ||
+            (save.mapVictories[mapId] ?? 0) > 0
+        );
     }
     const index = MAPS.findIndex((m) => m.id === mapId);
     return (

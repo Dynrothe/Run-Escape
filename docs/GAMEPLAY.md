@@ -178,6 +178,7 @@ version and how to run it.
     | Void knight         | Melee       | Bronze scimitar        | Hits 10% harder                                   | Destroying the purple portal in Pest Control          |
     | Inquisitor          | Ranged      | Armadyl crossbow       | 20% faster, 20% more hitpoints                    | Phosani's Nightmare only (everyone plays them there)  |
     | Saradominist        | Magic       | Saradomin Strike       | 20% faster, 20% more hitpoints, heals 10 a minute | Justiciar Zachariah only (everyone plays them there)  |
+    | Archivist           | Ranged      | Ascension crossbows    | 20% faster                                        | Ocellus only (everyone plays them there)              |
     | Avian Assaulter     | Melee       | Rubber chicken         | Hits birds 15% harder, 45% faster, 180% more HP   | Thanksgiving Harvest only (everyone plays them there) |
 
 - **Traits**: Act II's adventurers have a trait, a way to play, rather than a bonus. The
@@ -231,7 +232,8 @@ version and how to run it.
       crossbow**'s bolts upgrade from bronze to steel, mithril, runite, then dragon. They go
       through what they hit and one in five is enchanted (a ruby takes a share of what's left of
       its hitpoints, a diamond pierces more, a dragonstone burns), and the **Crystal bow**'s
-      arrows split into three where they first hit.
+      arrows split into three where they first hit. The **Ascension crossbows**, Ocellus's, fire
+      from the left and the right in turn, bolts that pass through two enemies at their top.
     - **Magic**: **Tumeken's shadow** fires splashing shadow blasts and triples your damage
       bonus for them. The **Harmonised nightmare staff** casts Fire Surge faster than anything
       else. The **Sanguinesti staff** casts blood blasts, and one hit in six heals you for half
@@ -272,6 +274,7 @@ version and how to run it.
     | Awakened Whisperer | The Wisp                                         |                                                                                                      |
     | Awakened Duke      | Baron                                            |                                                                                                      |
     | Awakened Leviathan | Lil'viathan                                      |                                                                                                      |
+    | Ocellus            |                                                  | Ascension crossbows (Ocellus)                                                                        |
 
 - **Fun maps**: the Grand Exchange, East Varrock, Falador, Last Man Standing, Castle Wars and Pest
   Control are open from the start and always endless. They have no final boss: a new round starts
@@ -386,7 +389,7 @@ version and how to run it.
   leaves him open. He never starts one while your gaze is too far from ready. Killing him wins
   the run, and dying to him ends it.
 - **Boss fights**: a map that's one fight (Phosani's Nightmare, Justiciar Zachariah, Beneath Cursed
-  Sands, Awakened Vardorvis, the Awakened Whisperer, the Awakened Duke Sucellus, the Awakened Leviathan), on the map screen's Bosses tab, open once the map before it has been beaten. Its boss rises as the run begins, there are
+  Sands, Awakened Vardorvis, the Awakened Whisperer, the Awakened Duke Sucellus, the Awakened Leviathan, Ocellus), on the map screen's Bosses tab, open once the map before it has been beaten (Ocellus from the start). Its boss rises as the run begins, there are
   no picks and no items (its adventurer's kit is the whole run), and killing it wins the run as any
   final boss does: it counts as a win on the map, with its quest and its hard mode. It's never
   endless.
@@ -575,7 +578,8 @@ version and how to run it.
   run, but a mask found is yours to wear in the Wardrobe, and finding one is the only way to get
   it.
 - **Pets**: a pet found as a drop (the Little Nightmare from The Nightmare, Lil' Zik from
-  Verzik with its looks from expert clears, and the Dark squirrel from Justiciar Zachariah) can be
+  Verzik with its looks from expert clears, the Dark squirrel from Justiciar Zachariah and Orion from
+  Ocellus) can be
   taken along, picked under the adventurers. It
   follows just behind you, keeping clear of your thralls, on every map. Most are only for looks,
   and in co-op the party sees each other's. **Butch**, from Awakened Vardorvis, fights: every 6
@@ -736,6 +740,37 @@ version and how to run it.
       no picks, no items: you play the Lantern-bearer with Fire spells at their top level and
       **Shadow**. It rises with you south of its pool, to Colossus of the Deep. It can't be endless;
       it has a hard mode once it's beaten. Beating it finds **Lil'viathan**, its pet, every time.
+    - **Ocellus** (a boss fight, open from the start, played on your own): the Fractured
+      Archive's last boss, a Guardian of Guthix who'd take Guthix's place, on the Archive's
+      Heart, a platform over the void with four islands off its corners. No waves, no picks, no
+      items: you play the Archivist with the Ascension crossbows (fired left and right in turn)
+      and **the Anchor**, thrown down where you stand: it holds the floor within 2 tiles, binds
+      him if he's within 4 as it lands, and in his last phase drags him out of the sky. Every hit
+      goes through armour. Four phases by his hitpoints: **the Keeper** (earth that cracks the
+      floor, water that pushes, a step round the rim, the Rending Charge down the floor's spokes;
+      a charge that catches no one leaves him spent); **the Blade** (it rises from the Heart, its
+      hand sweeping the platform and its ring going out across it, his rifts open behind you and
+      your bolts go back through them, and the Blade, charged by bolts, throws him off; the gates
+      to the islands open); then **the chase**: he flees through a portal into the Rift and you
+      follow, over islands that fall as you step on them, round debris landing ahead and across
+      the bolts he throws back, two forks each a long way round or a short way across, to his
+      portal out (falling's a loss); out of it, in the Vault, the Guardian crashes down with the
+      Blade still in it and blows apart, and **the Pull**: he drags the Blade out of the wreck for
+      6 seconds, his guard down (double damage); anchored then, he's bound 4 seconds more and his
+      first Unleash comes with its full warning (otherwise it comes quick); **Unbound** (the seams fall and two islands with them, he walks after
+      you with the Blade: Shadow Slash, Cleave, a void bolt, Unleash on the quadrant you're on
+      unless it's anchored, the Soul Siphon's fragment to fetch back, void entities to shoot
+      down); and **Ascension** (all but a disc round the Heart falls, he rises, the void takes a
+      ring every 12 seconds, chains crash on your tile and the Beam runs through you; when the
+      Heart goes, the run's lost). On the islands are four **artefacts**, each a boon for the rest
+      of the fight when walked onto: the Lantern (every warning a quarter of a second longer),
+      the Mask (the next hit that would kill you leaves 1 hitpoint, once), the Fresnel casing
+      (your next ten bolts hit three times as hard) and the Chainlinks (the Anchor reaches 2
+      tiles further and binds a second longer). He devours an island you stay on, and its
+      artefact with it. Artifacts of Old plays, then Ascension from his third phase. Hard mode
+      has his hits half as hard again, no artefacts, a ring every 10 seconds and the Void
+      Augmenter, which quickens him while it's up. Beating him brings the **Ascension crossbows** into other runs, and finds
+      **Orion**, his pet, 1 time in 10 (every time on hard mode).
 - **Act II, the Fallen Empire**: a tab of the map screen beside Act I, opened by beating the
   Inferno. Its four maps (the Stranglewood, the Lassar Undercity, Ghorrock and the Scar) are
   played in any order, each a normal fifteen-minute run with a rule of its own. Each is

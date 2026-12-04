@@ -65,7 +65,12 @@ const BOSS_TEXT_LEAVES = new Set([
     "resistShout",
     "shieldMessage",
     "blastMessage",
+    // An arrival's pull, anchored (BossArrivalDef)
+    "boundMessage",
 ]);
+
+// What's said deeper in an attack's definition
+const ATTACK_TEXT_LEAVES = new Set(["message", "shout", "anchoredMessage"]);
 
 function walkBoss(
     messages: Messages,
@@ -81,8 +86,13 @@ function walkBoss(
             return;
         }
         if (path[0] === "attacks") {
-            // attacks.<i>.shout|message are enemy.<id>.attack.<i>.shout|message
-            if (/^attacks\.\d+\.(shout|message)$/.test(rest)) {
+            // attacks.<i>.shout|message are enemy.<id>.attack.<i>.shout|message, and so is what's
+            // said deeper in one (an unleash held, a siphon's fragment):
+            // enemy.<id>.attack.<i>.<field>.<leaf>
+            if (
+                /^attacks\.\d+\.(shout|message)$/.test(rest) ||
+                (path.length > 3 && ATTACK_TEXT_LEAVES.has(leaf))
+            ) {
                 put(messages, `enemy.${id}.${rest.replace(/^attacks\./, "attack.")}`, value);
             }
             return;
@@ -115,6 +125,9 @@ function enemyMessages(): Messages {
         put(messages, `enemy.${enemy.id}.name`, enemy.name);
         put(messages, `enemy.${enemy.id}.spawn`, enemy.spawnMessage);
         put(messages, `enemy.${enemy.id}.shield`, enemy.shield?.message);
+        // What a charge says as it's full (EnemyDef.charge: the Blade refusing Ocellus)
+        put(messages, `enemy.${enemy.id}.charge.shout`, enemy.charge?.shout);
+        put(messages, `enemy.${enemy.id}.charge.message`, enemy.charge?.message);
         enemy.chat?.forEach((line, i) => put(messages, `enemy.${enemy.id}.chat.${i}`, line));
         if (enemy.boss) {
             walkBoss(messages, enemy.id, enemy.boss, [], effects);
@@ -132,6 +145,16 @@ function mapMessages(): Messages {
         put(messages, `map.${map.id}.warning`, map.finalBossWarning);
         put(messages, `map.${map.id}.victory`, map.victoryText);
         put(messages, `map.${map.id}.ability`, map.fight?.ability?.name);
+        // Its coaching hint's own words (FightAbilityDef.guideText), round the button's name
+        put(messages, `map.${map.id}.ability.guide.before`, map.fight?.ability?.guideText?.[0]);
+        put(messages, `map.${map.id}.ability.guide.after`, map.fight?.ability?.guideText?.[1]);
+        // Its artefacts (ArenaFeatures.artefacts): each one's name and what it does, and what's
+        // said as one's lost
+        for (const artefact of map.features?.artefacts?.list ?? []) {
+            put(messages, `map.${map.id}.artefact.${artefact.id}.name`, artefact.name);
+            put(messages, `map.${map.id}.artefact.${artefact.id}.desc`, artefact.description);
+        }
+        put(messages, `map.${map.id}.artefacts.shout`, map.features?.artefacts?.shout);
         map.raid?.rooms.forEach((room, i) => put(messages, `raid.${map.id}.room.${i}`, room.name));
         put(messages, `fun.${map.id}.together`, map.fun?.bosses?.together?.message);
         map.fun?.playerChat?.lines.forEach((line, i) =>

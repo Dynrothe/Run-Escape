@@ -1,7 +1,11 @@
 import type { Rarity } from "../content/rarity";
 import {
+    ArenaArtefactDef,
     ArenaStatue,
+    BossArrivalDef,
     BossAttackDef,
+    BossChaseDef,
+    BossHazardActorDef,
     CasketTier,
     EnemyDef,
     ImpactDef,
@@ -68,6 +72,14 @@ export type BossWindup = {
     // Where it's cast from, where that isn't where the boss is as it begins (toMiddle's leap):
     // a gaze's shadows are from here from the start (BossAttackDef.cover)
     at?: { x: number; y: number };
+    // A rift's (BossAttackDef.rift): its portal's uid
+    rift?: number;
+    // A discharge's (BossAttackDef.discharge): its gaps' middles, in radians, fixed as it began
+    gaps?: number[];
+    // An unleash's (BossAttackDef.unleash): the group it's to take, and whether an anchor's
+    // stood on it since it began (it holds)
+    group?: string;
+    anchored?: boolean;
     // What the boss has taken while winding it up, towards breaking it (BossAttackDef.breakable)
     taken?: number;
 };
@@ -115,8 +127,98 @@ export type BossPhase = {
     // up again at pauseEnd
     riseTick?: number;
     pauseEnd?: number;
+    // Its new form comes this far into its threshold (BossPhasesDef threshold.form), till then
+    // the last phase's
+    formTick?: number;
     // When the finale's over and it falls
     finaleEnd?: number;
+    // Groups fallen to its unleashes (BossAttackDef.unleash) this phase
+    unleashed?: number;
+    // Its place falling apart (BossPhasesDef collapse): pieces gone so far, when the next is due,
+    // when the last went, and when the room next trembles
+    collapsed?: number;
+    collapseNext?: number;
+    collapseLast?: number;
+    shakeNext?: number;
+    // When the last piece's attack (BossCollapseDef attack) is due, ticks
+    collapseAttack?: number;
+    // Its first unleash this phase wound up this quick (seconds), its arrival's pull not anchored
+    // (BossArrivalDef pull.quick)
+    quickUnleash?: number;
+};
+
+// A chase between a boss's phases (BossChaseDef: Ocellus's Rift) under way: stepping through its
+// portal (exit) till runTick, then the chase in its place, and out from outTick (the flash), on
+// into phase (its index) at doneTick
+export type BossChase = {
+    def: BossChaseDef;
+    bossUid: number;
+    phase: number;
+    stage: "exit" | "run" | "out";
+    startTick: number;
+    runTick: number;
+    outTick: number;
+    doneTick: number;
+    // By floor tile: its way (the carve's tag, RIFT_TAGS: 0 off it), whether it's a fork, a bend
+    // or a meeting, the walk from the start's back (the wave's measure, tiles, -1 none) and to
+    // the portal (tiles, 4-way, -1 none)
+    way: Uint8Array;
+    junction: Uint8Array;
+    from: Float32Array;
+    toPortal: Int16Array;
+    // The way's tiles nearest the start's back first, how many the wave's reached, those it's
+    // reached that an anchor holds (to go when it lets go), the anchors' holds, and when the
+    // wave's front set off
+    order: number[];
+    waved: number;
+    held: number[];
+    holds: { x: number; y: number; radius: number; until: number }[];
+    waveTick: number;
+    // Tiles the front's been pulled on past its own pace, to keep it on the heroes' heels
+    // (BossChaseDef wave behind)
+    pulled: number;
+    // Where it stands ahead of them, in turn (the carve's points)
+    perches: { x: number; y: number }[];
+    // The tiles debris has taken (kept from an anchor's hold), and is falling onto (landing
+    // then); when the next lot's due
+    debrisTiles: number[];
+    debrisFalling: { tile: number; landTick: number }[];
+    debrisNext: number;
+    // The perch it's at, or going to (unseen till appearTick, there from then); its next volley
+    perch: number;
+    appearTick: number;
+    volleyNext: number;
+    // Gone through the portal at the end, ahead of them
+    gone: boolean;
+};
+
+// A phase's way in under way (BossArrivalDef: Ocellus's arrival in the Vault): its cut-scene from
+// startTick (the heroes held till pullTick), its boss out of its portal at appearTick, then the
+// pull till pullEnd (later if anchored), then its threshold (stage "threshold") till its prop's
+// gone with its new look
+export type BossArrival = {
+    def: BossArrivalDef;
+    bossUid: number;
+    stage: "scene" | "pull" | "threshold";
+    startTick: number;
+    pullTick: number;
+    pullEnd: number;
+    // Where its props land (the place's middle), where it steps out of its portal, and where
+    // it stands to pull
+    x: number;
+    y: number;
+    from: { x: number; y: number };
+    beside: { x: number; y: number };
+    // An anchor bound it as it pulled (pull.bind more)
+    anchored: boolean;
+};
+
+// A floor's rubble, thrown (FloorDef.rubble, Sim.throwRubble): when each piece was thrown and
+// lands, and whether each lies there now, blocking (landed, and every tile under it standing)
+export type FloorRubble = {
+    thrownTicks: number[];
+    landTicks: number[];
+    there: boolean[];
 };
 
 // Enemies walking to a boss to be absorbed (BossAttackDef summon.walkTo)
@@ -221,6 +323,46 @@ export type BossState = {
     };
     // One's due but waiting for expert's projectile to land: no more of expert's own meanwhile
     ordealHeld?: boolean;
+    // Up in the air (BossPhasesDef lift): from its threshold, dragged down till downEnd (an
+    // anchor's), and when it last left or reached the ground, for how high it's drawn
+    // Where it's drifting to while it's up (BossPhasesDef lift drift), and when it's chosen again
+    lift?: {
+        downEnd: number;
+        changeTick: number;
+        up: boolean;
+        to?: { x: number; y: number };
+        retarget?: number;
+    };
+    // When each group of its spaced attacks can next be used (BossAttackDef.spaced)
+    spacedUntil?: Record<string, number>;
+    // The floor's rings (BossPhasesDef rings): the next to fall, when, and the tiles each one
+    // that's fallen took (the last first back)
+    rings?: { next: number; dueTick: number; taken: number[][]; startTick: number };
+};
+
+// A hero's hitpoints torn out by a boss (BossAttackDef.siphon): flying from (fromX, fromY) to (x,
+// y) till landTick, then drifting back to the boss; caught by its hero, or the boss
+export type SoulFragment = {
+    uid: number;
+    hero: number;
+    bossUid: number;
+    attack: BossAttackDef;
+    hp: number;
+    x: number;
+    y: number;
+    fromX: number;
+    fromY: number;
+    startTick: number;
+    landTick: number;
+};
+
+// An artefact of the map's (ArenaFeatures.artefacts): standing on its plinth, taken by a hero
+// (by index), or lost with its floor to a boss, since tick
+export type ArtefactState = {
+    def: ArenaArtefactDef;
+    state: "standing" | "taken" | "lost";
+    hero?: number;
+    tick: number;
 };
 
 // A rhythm of a boss's (BossAttackDef.cycle) since startTick: when each player
@@ -311,6 +453,9 @@ export type EnemyLeaving = {
 export type GroundHazard = {
     uid: number;
     enemyUid: number;
+    // Heard as it lands, for one that no windup of its boss's lands (a hazard actor's, the chase's
+    // debris): its attack's sound
+    landSound?: number;
     // Its boss's EnemyDef id, kept for once the boss is gone (what its hits are said to be from,
     // and its armour cap)
     enemyId: string;
@@ -340,6 +485,96 @@ export type GroundHazard = {
     // Its glow in place of its ground's (GroundPatternDef.light): an Akkha mark's quadrant's
     // element (BossAttackDef.elemental). Only drawn.
     light?: LightLook;
+    // A strip out from x, y this long the way it says, radius either side, rather than a circle
+    // (GroundPatternDef spokes)
+    strip?: { dirX: number; dirY: number; length: number };
+    // The cast it's one of (the uid of the first of its marks), when its attack opens the boss's
+    // guard only if all of them miss (a spokes attack's)
+    cast?: number;
+};
+
+// A fight's anchor thrown down (FightAbilityDef.anchor), by hero, standing from from till until
+// (ticks); and the boss its chain caught, by uid, held till then
+// A boss's hand turning about the arena's middle (BossAttackDef.hand, BossPhasesDef hands): at
+// angle (radians) at startTick, there from then
+export type BossHand = {
+    enemyUid: number;
+    attack: BossAttackDef;
+    x: number;
+    y: number;
+    angle: number;
+    startTick: number;
+    // Which of its phase's hands it is
+    slot: number;
+};
+
+// A discharge's ring on its way out (BossAttackDef.discharge), from startTick; who it's hit, by
+// hero
+export type BossDischarge = {
+    enemyUid: number;
+    attack: BossAttackDef;
+    x: number;
+    y: number;
+    gaps: number[];
+    startTick: number;
+    endTick: number;
+    hit: number[];
+    // Shown on the floor from this tick, its way and its gaps, before it goes out at startTick
+    // (a hazard actor's: the Guardian's Thrash, which has no windup of its boss's)
+    warnTick?: number;
+};
+
+// A boss's hazard actor (BossHazardActorDef: Ocellus's Archive Guardian), at x, y: what it is
+// now, the phase its clocks are for (by index, -1 before its first) and when each of that phase's
+// attacks next begins (ticks), its yaw (turned to whom it focuses on), and its beam: focusing
+// (from startTick, following until lockTick, firing at fireTick, along dirX, dirY to length) and
+// the last fired (at firedTick, ending at its stop, hitting its boss or not), for drawing
+export type HazardActor = {
+    def: BossHazardActorDef;
+    bossUid: number;
+    x: number;
+    y: number;
+    state: "flying" | "pinned" | "gone";
+    phase: number;
+    next: number[];
+    yaw: number;
+    // The Blade falling onto it (BossHazardActorDef.pin), from fallTick, landing at landTick
+    pin?: { fallTick: number; landTick: number; landed: boolean };
+    focus?: {
+        attack: BossAttackDef;
+        startTick: number;
+        lockTick: number;
+        fireTick: number;
+        dirX: number;
+        dirY: number;
+        length: number;
+        // The cache's beam played on it (Effect uid), turned with it as it follows
+        effect?: number;
+    };
+    // Fired (BossAttackDef.beam): down its line from firedTick, over the stretch its sweep says;
+    // the heroes it's hit (by index), whether it's hit its boss, and how far out it's cracked the
+    // floor
+    beam?: {
+        attack: BossAttackDef;
+        dirX: number;
+        dirY: number;
+        firedTick: number;
+        hit: number[];
+        boss: boolean;
+        swept: number;
+        effect?: number;
+    };
+    // Held still by a test or a dev (nothing of its begins)
+    quiet?: boolean;
+};
+
+export type Anchor = {
+    hero: number;
+    x: number;
+    y: number;
+    from: number;
+    until: number;
+    bound?: { uid: number; until: number };
 };
 
 // A boss's corpse flowers (BossAttackDef quarters), crossing at (x, y). The
@@ -531,6 +766,14 @@ export type Enemy = {
     // One of a boss's totems (BossPhasesDef): its hitpoints are the charge it
     // still needs, and it can't die
     totemOf?: Enemy;
+    // A charge's (EnemyDef.charge): what it's taken towards its full, and the boss that stood it
+    // there (BossPhasesDef stands)
+    charge?: number;
+    chargeOf?: Enemy;
+    // A boss's form for its phase (BossPhasesDef look): what it stands as, in place of its def's
+    // idle
+    formIdleSeq?: number;
+    formWalkSeq?: number;
     // Walking to this boss to be absorbed (BossAttackDef summon.walkTo)
     walksTo?: Enemy;
     // Rolling straight on, so far a tick, till endTick (Ba-Ba's cracked boulder:
@@ -578,6 +821,9 @@ export type Enemy = {
     // spot to the other between these ticks, and nothing to the fight until
     // it lands
     flung?: EnemyFlung;
+    // Falling out of the sky into where it stands (the Blade onto the Guardian,
+    // BossHazardActorDef.pin): not there before startTick, height tiles up then, landing at endTick
+    dropIn?: { startTick: number; endTick: number; height: number };
     // Copying a boss's lunge (EnemyDef.echoes): winding its own up (drawn as the boss's strip
     // is), then dashing down it with what it throws up where it stops, and nothing else till
     // it's done
@@ -656,8 +902,17 @@ export type Projectile = {
     orbit?: Orbit;
     // Splits at its first hit (WeaponDef.split); gone once it has
     split?: { count: number; damage: number; pierce: number };
+    // Steering into a rift's mouth to come out by its boss (BossAttackDef.rift): that portal's
+    // uid, until it's through; and once it's been through a portal, which (it goes through one)
+    via?: number;
+    through?: number;
+    // Out of a rift by its boss: so much more damage to it (BossAttackDef.rift behindDamage)
+    behind?: { enemyUid: number; damage: number };
     // Fired as its weapon's special (WeaponDef.siphon): what it deals heals the player
     siphon?: boolean;
+    // A shot an artefact makes hit harder (ArenaFeatures.artefacts: the Fresnel casing): drawn
+    // bigger
+    empowered?: boolean;
     // Ticks left
     life: number;
     radius: number;
@@ -1026,6 +1281,9 @@ export type WeaponState = {
     healGain?: { chance: number; hp: number };
     // Attacks made, for special attacks
     uses: number;
+    // Attacks shown, for a weapon taking turns with two animations (WeaponDef.alternateSeq): for
+    // show alone, so in no hash
+    shown?: number;
 };
 
 // Burning ground a weapon left (Toktz-mej-tal's): hurts what's in it every so
@@ -1179,7 +1437,15 @@ type SimEventBody =
       }
     // Something of a fight's landed hard at (x, y): the camera shakes (0 to 1) and the screen
     // can flash (ImpactDef)
-    | { type: "bossImpact"; x: number; y: number; shake: number; flash?: string }
+    | {
+          type: "bossImpact";
+          x: number;
+          y: number;
+          shake: number;
+          flash?: string;
+          // Of a full flash (the screen white): a boss's impact's own when unset
+          strength?: number;
+      }
     // A boss's guard is down (BossDef.guard): exposed, or stunned, and by what (the attack's
     // name: its own that missed, or its arena's that caught it, or "Pillar")
     | {
@@ -1305,6 +1571,11 @@ type SimEventBody =
       }
     // A boss said something over its head
     | { type: "bossShout"; enemyUid: number; text: string }
+    // A hero through a portal (Sim.portals), from where they were to where they came out
+    | { type: "portal"; x: number; y: number; toX: number; toY: number }
+    // An artefact (ArenaFeatures.artefacts) taken by the current hero, or lost to the boss; a
+    // Mask's that spared them (spared)
+    | { type: "artefact"; artefactId: string; taken: boolean; spared?: boolean }
     // Any enemy said something over its head, with a sound (a polymorphed sheep's "Baa!"), up for
     // seconds if it's not as long as overhead chat
     | {

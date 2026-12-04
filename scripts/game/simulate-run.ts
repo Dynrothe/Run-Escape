@@ -26,6 +26,9 @@
 //                    # meteor, unstopped, still kills)
 //   FUNNEL=1 ...     # always takes its best weapon's next level when it's offered
 //   SMITE=0 ...      # never presses a fight's button (MapDef.fight.ability); by default it does
+//   ANCHOR=never ... # the same, said as Ocellus's design says it (his Anchor)
+//   GATES=never ...  # a fight with gates to take (Ocellus's islands): never takes one
+//   TRACE=1 ...      # where the bot and its boss are, every 2 s of a fight
 //                    # whenever the boss's guard is down (BossDef.guard) and it's in reach
 //   MAP=tombs_of_amascut ...   # the Tombs of Amascut, the whole raid (tombsBot.ts)
 //   INVOCATIONS=run_glass_cannon,run_blood_moon MAP=desert ...  # a run's invocations, on a map
@@ -161,7 +164,10 @@ let ARENA = map.arena;
 const finalBoss = process.env.FINAL_BOSS;
 const fresh = process.env.FRESH === "1";
 const dodges = process.env.DODGE === "1";
-const smites = process.env.SMITE !== "0";
+// ANCHOR=never is SMITE=0 for a fight whose button's an anchor (Ocellus's), as the design names it
+const smites = process.env.SMITE !== "0" && process.env.ANCHOR !== "never";
+// GATES=never: a fight with portals for gates (Ocellus's) played without ever taking one
+const gatesTaken = process.env.GATES !== "never";
 const sloppy = process.env.SLOPPY === "1";
 // A person's reaction time (REACT, in seconds): the bot otherwise steps out of a windup on the tick
 // it starts, so a shorter warning costs it far less than it costs a person
@@ -192,6 +198,7 @@ const DARK_SEEKS = process.env.DARK !== "0";
 configureBot({
     dodges,
     smites,
+    gatesTaken,
     sloppy,
     gazePlay: process.env.GAZE ?? "meteor",
     realmDives: REALM_DIVES,
@@ -362,6 +369,8 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
     const startTime = performance.now();
     // Each tick's cost in ms (TICKS=1), and the most there was at once
     const tickMs: number[] | undefined = process.env.TICKS === "1" ? [] : undefined;
+    const arrivalMs: number[] = [];
+    const chaseMs: number[] = [];
     let mostEnemies = 0;
     let mostPickups = 0;
     if (fresh && finalBoss) {
@@ -381,6 +390,8 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
     dimTicks = 0;
     // A boss's finale (its last stand), counted on its own, not in its last phase
     let finaleTicks = 0;
+    // A chase between its phases (Ocellus's Rift), counted on its own, not in the phase before
+    let chaseTicks = 0;
     // The lair it's going for
     const lair = prepareLair(sim);
     let lairWoken = false;
@@ -400,6 +411,8 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
     // How many of each walking swarm got to its boss (BossAttackDef summon.walkTo)
     const absorbed: number[] = [];
     const broken: string[] = [];
+    // A fight with an anchor for its button: how often it went, bound the boss, and his guard fell
+    const guards = { pressed: 0, binds: 0, downs: 0 };
     // Each of the shown boss's exhumes (BossDef.exhumes): how long, and how many were left
     const ordeals: { from: number; seconds?: number; left?: number }[] = [];
     let ordealLeft = 0;
@@ -519,8 +532,17 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
         const pressed = uncursed(sim, taken);
         if (tickMs) {
             const before = performance.now();
+            const arriving = sim.arrival !== undefined;
             sim.step(pressed.x, pressed.y);
             tickMs.push(performance.now() - before);
+            // Through an arrival (BossArrivalDef: the cut-scene, the pull, the threshold after)
+            if (arriving || sim.arrival) {
+                arrivalMs.push(tickMs[tickMs.length - 1]);
+            }
+            // and a chase's run (BossChaseDef: the Rift's wave, its debris, him ahead)
+            if (sim.chase?.stage === "run") {
+                chaseMs.push(tickMs[tickMs.length - 1]);
+            }
             mostEnemies = Math.max(mostEnemies, sim.enemies.length);
             mostPickups = Math.max(mostPickups, sim.pickups.length);
         } else {
@@ -580,6 +602,8 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
             const at = fighting.index;
             if (fighting.stage === "finale") {
                 finaleTicks++;
+            } else if (sim.chase) {
+                chaseTicks++;
             } else {
                 phaseTicks[at] = (phaseTicks[at] ?? 0) + 1;
             }
@@ -630,10 +654,36 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
             } else if (event.type === "bossGuard" && event.cause.endsWith(" (broken)")) {
                 // A channelled spell broken by the fight's button (BossAttackDef.channel)
                 broken.push(event.cause.slice(0, -" (broken)".length));
+            } else if (event.type === "bossGuard") {
+                guards.downs++;
+                // Stunned by the fight's button (an anchor's bind)
+                if (event.stunned && event.cause === sim.ability?.name) {
+                    guards.binds++;
+                }
+            } else if (event.type === "ability") {
+                guards.pressed++;
             }
         }
         while (recentHits.length > 0 && recentHits[0].tick < sim.tick - 30 * TICKS_PER_SECOND) {
             recentHits.shift();
+        }
+        // TRACE=1: where the bot and its boss are, every couple of seconds of a fight
+        if (process.env.TRACE === "1" && sim.tick % (2 * TICKS_PER_SECOND) === 0) {
+            const boss = sim.shownBoss;
+            const p = sim.player;
+            const tile = sim.floor?.index(Math.floor(p.x), Math.floor(p.y)) ?? -1;
+            const group = sim.floor
+                ? [...sim.floor.layout.groups].find(([, t]) => t.includes(tile))?.[0]
+                : undefined;
+            console.log(
+                `  ${formatClock(sim.seconds)} at ${p.x.toFixed(1)},${p.y.toFixed(1)} ${group ?? "-"}` +
+                    ` hp ${p.hp}` +
+                    (boss
+                        ? ` boss ${boss.x.toFixed(1)},${boss.y.toFixed(1)} hp ${boss.hp}` +
+                          ` ${boss.bossState?.windup?.attack.name ?? ""}`
+                        : "") +
+                    ` frags ${sim.fragments.length} alive ${sim.enemies.filter((e) => !e.dead).length}`,
+            );
         }
         if (sim.seconds >= nextReport) {
             nextReport += REPORT_SECONDS;
@@ -684,7 +734,11 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
         const byEnemy = new Map<string, number>();
         for (const { event } of recentHits) {
             if (event.type === "playerHit") {
-                const key = event.enemyId + (event.elite ? " (elite)" : "");
+                // and by the attack that did it, for a boss's (its name on the hit)
+                const key =
+                    event.enemyId +
+                    (event.elite ? " (elite)" : "") +
+                    (event.attack ? ` (${event.attack})` : "");
                 byEnemy.set(key, (byEnemy.get(key) ?? 0) + event.amount);
             }
         }
@@ -697,9 +751,45 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
     if (fightTicks > 0) {
         console.log(
             `  fight: ${(fightTicks / TICKS_PER_SECOND).toFixed(0)}s, ` +
-                (fight ? `phase ${fight.index + 1} ${fight.stage}, ` : "") +
+                (fight
+                    ? `phase ${fight.index + 1} ${sim.chase ? `chase ${sim.chase.stage}` : fight.stage}, `
+                    : "") +
                 `maxHp ${sim.player.maxHp}, armour ${sim.stats.armor}, ` +
-                `taken ${sim.damageTaken}, dps ${Math.round(sim.dps)}`,
+                `taken ${sim.damageTaken}, dps ${Math.round(sim.dps)}` +
+                (sim.ability?.anchor
+                    ? `, ${guards.pressed} anchors, ${guards.binds} binds, ${guards.downs} guard downs`
+                    : "") +
+                (sim.map.features?.gates
+                    ? `, ${sim.portalsTaken} gates, ${sim.boltsThroughRifts} bolts back through rifts, ` +
+                      `${sim.refusals} refused, ${sim.islandsDevoured} islands devoured, ` +
+                      `${sim.unleashesLanded} unleashed (${sim.unleashesHeld} held), ` +
+                      `${sim.fragmentsCaught}/${sim.fragmentsCaught + sim.fragmentsLost} fragments, ` +
+                      `${sim.stonesShattered} stone tiles shattered, ${sim.beamHealed} siphoned ` +
+                      `(${sim.beamBlocked} s stood in), ${sim.ringsTaken} rings taken, ` +
+                      `${sim.ringsBack} back, ${sim.dragDowns} drag-downs` +
+                      (sim.map.props?.some((prop) => prop.poses)
+                          ? `, ${sim.beamsOnBoss} beams on him, ${sim.collapses} pieces collapsed`
+                          : "") +
+                      (sim.artefacts.length > 0
+                          ? `, artefacts ${
+                                sim.artefacts
+                                    .filter((a) => a.state === "taken")
+                                    .map((a) => a.def.id)
+                                    .join("+") || "none"
+                            } ` + `(${sim.artefactsLost} lost)`
+                          : "") +
+                      (sim.chases > 0
+                          ? `, chase ${sim.chasesDone}/${sim.chases} (` +
+                            (sim.chaseLeads.length > 0
+                                ? `${sim.chaseLeads[0].toFixed(1)} s ahead of the wave, `
+                                : "") +
+                            `${sim.chaseAnchors} anchored)`
+                          : "") +
+                      (sim.arrivals > 0
+                          ? `, pull ${sim.pullsAnchored ? "anchored" : "free"}`
+                          : "") +
+                      (sim.endCause ? `, lost to ${sim.endCause}` : "")
+                    : ""),
         );
         if (phaseTicks.length > 1 || sim.map.fight?.strikeReach !== undefined) {
             console.log(
@@ -715,6 +805,9 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
                         .join(", ") +
                     (finaleTicks > 0
                         ? `, last stand ${(finaleTicks / TICKS_PER_SECOND).toFixed(0)}s`
+                        : "") +
+                    (chaseTicks > 0
+                        ? `, chase ${(chaseTicks / TICKS_PER_SECOND).toFixed(1)}s`
                         : ""),
             );
         }
@@ -802,7 +895,21 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
         console.log(
             `  ticks: ${tickMs.length}, mean ${mean.toFixed(3)}ms, p50 ${at(0.5)}, p95 ${at(0.95)}, ` +
                 `p99 ${at(0.99)}, p99.9 ${at(0.999)}, worst ${at(1)}; most enemies ${mostEnemies}, ` +
-                `most pickups ${mostPickups}; heap ${(process.memoryUsage().heapUsed / 1048576).toFixed(1)} MB`,
+                `most pickups ${mostPickups}; heap ${(process.memoryUsage().heapUsed / 1048576).toFixed(1)} MB` +
+                (arrivalMs.length > 0
+                    ? `; arrival ${arrivalMs.length} ticks, mean ${(
+                          arrivalMs.reduce((sum, t) => sum + t, 0) / arrivalMs.length
+                      ).toFixed(3)}ms, worst ${Math.max(...arrivalMs).toFixed(3)}`
+                    : "") +
+                (chaseMs.length > 0
+                    ? `; chase ${chaseMs.length} ticks, mean ${(
+                          chaseMs.reduce((sum, t) => sum + t, 0) / chaseMs.length
+                      ).toFixed(3)}ms, p99 ${[...chaseMs]
+                          .sort((a, b) => a - b)
+                          [
+                              Math.floor(chaseMs.length * 0.99)
+                          ].toFixed(3)}, worst ${Math.max(...chaseMs).toFixed(3)}`
+                    : ""),
         );
     }
     runs++;

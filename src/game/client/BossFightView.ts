@@ -2,7 +2,7 @@ import { ActorAnim, ActorModel, ActorRenderer } from "../../mapviewer/webgl/acto
 import { getEnemy } from "../content/enemies";
 import { getBossPrayerStyles, isPrayerIgnored } from "../content/raidBosses";
 import { ZEBAK } from "../content/tombs";
-import { ArenaStatue, BossAttackDef, EnemyDef } from "../content/types";
+import { ArenaStatue, BossAttackDef, EnemyDef, VoidPoolsDef } from "../content/types";
 import {
     FREEZE_SPOTANIM,
     METEOR_FIT,
@@ -38,6 +38,46 @@ import { Overlay, ScreenPoint } from "./Overlay";
 // it is warned on the ground, so anything here that's hard to read is a bug.
 
 const BEAM_MS = 700;
+// Ocellus's: a portal's look drawn this far behind its mouth's face, turned this much more than
+// the way it faces (RS yaw), how long a rift's opening and shutting play, and how strongly its
+// tint glows; the Blade's hand's strip and its edge (the hand is its strip: the cache's shadow
+// slashes are a dark cloud of 3,193 triangles, 4335, or don't show at its size, 4337), and a
+// discharge's ring going out; arcs on the floor in steps of about this long
+const PORTAL_BACK = 0.3;
+const PORTAL_YAW = 0;
+const PORTAL_OPEN_TICKS = 30;
+// A chase's portals and the Vault's (Portal.shown), this much bigger than a rift's: the way out,
+// not a side door
+const SHOWN_PORTAL_SCALE = 1.9;
+// A lash (EnemyDef.charge lash) along the floor: seen this long, a jagged line of so many pieces
+// across this far either side, its kinks moving every few ticks
+const LASH_TICKS = 70;
+const LASH_KINK = 0.35;
+const LASH_STEP = 0.9;
+const LASH_FLICKER = 3;
+const PORTAL_TINT = 0.6;
+// (with its void, BossAttackDef.voids, H8: only a faint edge, the void's the strip)
+const HAND_FILL = "rgba(255, 40, 120, 0.32)";
+const HAND_EDGE = "rgba(255, 170, 210, 0.75)";
+const VOID_FILL = "rgba(60, 10, 90, 0.12)";
+const VOID_EDGE = "rgba(200, 130, 255, 0.45)";
+const DISCHARGE_FILL = "rgba(255, 70, 140, 0.6)";
+// A discharge's void pools are drawn this many tiles either way of the hero, no further; and the
+// hand's and the ring's pools a whisker over the floor (tiles), so they're never under its top
+// (out over the Archive's raised rim, past the floor, the rim still hides the hand's last tile)
+const DISCHARGE_VOID_VIEW = 14;
+const VOID_RISE = 0.08;
+const RING_STEP = 0.8;
+// A boss up in the air (BossPhasesDef lift, H9: Ocellus drifts round the disc): its shadow on the
+// floor under it, discs one inside another out to this many tiles, and the drag-down's reach
+// round that point, a faint violet ring, brighter while the anchor's ready and you're in it
+const LIFT_SHADOW = 1.4;
+const LIFT_SHADOW_RINGS = 4;
+const LIFT_SHADOW_ALPHA = 0.16;
+const LIFT_SHADOW_RIM = "rgba(255, 228, 170, 0.4)";
+const LIFT_REACH_DIM = "rgba(200, 140, 255, 0.28)";
+const LIFT_REACH_READY = "rgba(200, 140, 255, 0.6)";
+const LIFT_REACH_IN = "rgba(156, 240, 138, 0.75)";
 const MAX_TOTEM_BEAMS = 32;
 // Tiles either way from the player that flowers and lines are drawn: enough to
 // fill the screen at the widest zoom, and no more
@@ -62,6 +102,100 @@ const FADE_TICKS = 40;
 // Warnings on the ground (her marks, lanes, cones and aim) are drawn nearly see
 // through, so what's under them shows and they're there to be read, not stared at
 const WARNING_ALPHA = 0.1;
+// Seconds a swing's void stays, shrinking away, after it lands (BossAttackDef.voids)
+const VOID_LINGER = 0.45;
+
+// Where a swing's void pools go (BossAttackDef.voids): across its wedge in rings out from the
+// boss, or along its strip in rows, every so many tiles, each turned its own way
+export function windupVoidSpots(
+    x: number,
+    y: number,
+    windup: Pick<BossWindup, "attack" | "dirX" | "dirY">,
+): { x: number; y: number; yaw: number }[] {
+    const attack = windup.attack;
+    const voids = attack.voids!;
+    const spots: { x: number; y: number; yaw: number }[] = [];
+    const base = Math.atan2(windup.dirY, windup.dirX);
+    const yaw = (k: number) => (k * 733) % 2048;
+    if (attack.cone !== undefined) {
+        const reach = attack.radius ?? 2;
+        for (let r = voids.every * 0.75; r <= reach - voids.fit * 0.35; r += voids.every) {
+            const across = attack.cone * r;
+            const count = Math.max(1, Math.round(across / voids.every));
+            for (let k = 0; k < count; k++) {
+                const angle = base - attack.cone / 2 + (attack.cone * (k + 0.5)) / count;
+                spots.push({
+                    x: x + Math.cos(angle) * r,
+                    y: y + Math.sin(angle) * r,
+                    yaw: yaw(spots.length + 1),
+                });
+            }
+        }
+        return spots;
+    }
+    const line = attack.line;
+    if (line) {
+        const rows = Math.max(1, Math.round(line.width / voids.every));
+        const nx = -windup.dirY;
+        const ny = windup.dirX;
+        // (evenly from end to end)
+        const count = Math.max(1, Math.round(line.length / voids.every));
+        for (let n = 0; n < count; n++) {
+            const d = (line.length * (n + 0.5)) / count;
+            for (let k = 0; k < rows; k++) {
+                const side = (k + 0.5 - rows / 2) * (line.width / rows);
+                spots.push({
+                    x: x + windup.dirX * d + nx * side,
+                    y: y + windup.dirY * d + ny * side,
+                    yaw: yaw(spots.length + 1),
+                });
+            }
+        }
+    }
+    return spots;
+}
+// Where a hand's void pools go (BossAttackDef.voids on a hand, H8): along its line from from to
+// to, tiles out, evenly, each pool's middle on it; the notch's left out by the caller
+export function handVoidSpots(from: number, to: number, every: number): number[] {
+    const length = to - from;
+    if (length <= 0.05) {
+        return [];
+    }
+    const count = Math.max(1, Math.round(length / every));
+    return Array.from({ length: count }, (_, n) => from + (length * (n + 0.5)) / count);
+}
+
+// Where a ring's void pools go (a discharge's, BossAttackDef.voids, H8): round it at radius, about
+// every so many tiles, none in its gaps (gapWidth degrees round each); angles in radians
+export function ringVoidSpots(
+    radius: number,
+    gaps: number[],
+    gapWidth: number,
+    every: number,
+): number[] {
+    const half = (gapWidth * Math.PI) / 360;
+    const sorted = [...gaps].sort((a, b) => a - b);
+    const arcs: [number, number][] =
+        sorted.length === 0
+            ? [[0, Math.PI * 2]]
+            : sorted.map((gap, i) => {
+                  const next = i + 1 < sorted.length ? sorted[i + 1] : sorted[0] + Math.PI * 2;
+                  return [gap + half, next - half];
+              });
+    const angles: number[] = [];
+    for (const [from, to] of arcs) {
+        const length = (to - from) * radius;
+        if (length <= 0) {
+            continue;
+        }
+        const count = Math.max(1, Math.round(length / every));
+        for (let n = 0; n < count; n++) {
+            angles.push(from + ((to - from) * (n + 0.5)) / count);
+        }
+    }
+    return angles;
+}
+
 // The curse's pink pulses this many times a second, quicker on its last
 // attack, and flashes this long from this alpha as it lifts
 const CURSE_PULSE = 3;
@@ -116,6 +250,39 @@ const HINT_ARROW_BOB = 10;
 // A boss's overhead prayer: drawn that much bigger, and this many tiles over its head
 export const OVERHEAD_SCALE = 1.5;
 export const OVERHEAD_GAP = 0.3;
+
+// A spoke's cracks (GroundPatternDef spokes): one this many tiles along it, from this far out,
+// turned this much more than its way (the crack's model lies along its own z)
+const SPOKE_CRACK_GAP = 5;
+const SPOKE_CRACK_FROM = 1.5;
+const SPOKE_CRACK_YAW = 0;
+// A thin line on the ground as the cache has it, under the top of the floor's tiles: lifted onto
+// them, and drawn bigger
+const SPOKE_CRACK_LIFT = 0.12;
+const SPOKE_CRACK_SCALE = 1.6;
+// The cracks are the floor's own stone breaking up, the colour of the Archive's tiles: lit from
+// inside with the void's purple as the spoke's lit, or they'd be lost on it
+const SPOKE_GLOW = 0xb070ff;
+const SPOKE_GLOW_STRENGTH = 0.55;
+// An anchor thrown down (FightAbilityDef.anchor): ticks it takes to come down and to sink away,
+// from how high and how deep (tiles), turned this way
+const ANCHOR_FALL_TICKS = 6;
+const ANCHOR_FALL_HEIGHT = 3;
+const ANCHOR_SINK = 1;
+const ANCHOR_YAW = 0;
+// The ring of floor it holds: this solid, its fill this, fading over its last seconds
+const HELD_ALPHA = 0.55;
+const HELD_FILL = 0.06;
+const HELD_FADE_SECONDS = 1;
+// Its chain: a link this many tiles apart, rising to this many tiles up at the boss
+const CHAIN_GAP = 0.8;
+const CHAIN_HEIGHT = 1.5;
+// An artefact on its stand (ArenaFeatures.artefacts): taken, it rises and fades over so many
+// ticks; lost, it falls with its island into the void
+const ARTEFACT_TAKEN_TICKS = 20;
+const ARTEFACT_RISE = 1.2;
+const ARTEFACT_LOST_TICKS = 30;
+const ARTEFACT_FALL = 8;
 
 // A loc's rotation as the map turns it (a quarter turn west each), as an actor's yaw
 export function locYaw(rotation = 0): number {
@@ -193,6 +360,22 @@ export class BossFightView {
     };
     // What each statue the fight draws is playing (Sim's statueSeq), and since
     // which tick, by loc and tile
+    // The void laid over each swing as it winds up, by its windup, kept a moment after it lands
+    private readonly voidLays = new Map<
+        object,
+        {
+            spots: { x: number; y: number; yaw: number }[];
+            voids: VoidPoolsDef;
+            startTick: number;
+            landTick: number;
+            x: number;
+            y: number;
+        }
+    >();
+    // The floor's tiles a pool of its void goes on as they're warned (FloorDef.voids), once a
+    // floor's layout
+    private voidTiles: number[] = [];
+    private voidTilesFor: object | undefined;
     private statueSeqs = new Map<string, { seq: number; tick: number }>();
 
     constructor(private readonly assets: GameAssets) {}
@@ -217,8 +400,10 @@ export class BossFightView {
         }
     }
 
+    // On a floor's raised tiles and ramps too (FloorTileRuleDef.height, FloorDef.levels)
     private ground(sim: Sim, x: number, y: number): number {
-        return sim.grid.getHeight(x, y) / 128;
+        const lift = sim.floor?.hasLevels ? sim.floor.liftAt(x, y) : 0;
+        return sim.grid.getHeight(x, y) / 128 - lift;
     }
 
     // ---- In the 3D view ----
@@ -245,6 +430,642 @@ export class BossFightView {
         for (const hazard of sim.hazards) {
             this.drawHazard(actors, sim, hazard);
         }
+        this.drawAnchors(actors, sim, alpha);
+        this.drawPortals(actors, sim, alpha);
+        this.drawWindupVoids(actors, sim, alpha);
+        this.drawHandVoids(actors, sim, alpha);
+        this.drawDischargeVoids(actors, sim, alpha);
+        this.drawFloorVoids(actors, sim);
+        if (sim.artefacts.length > 0) {
+            this.drawArtefacts(actors, sim, alpha);
+        }
+    }
+
+    // The void over a swing's wedge or strip as it winds up (BossAttackDef.voids): its pools laid
+    // across what it'll hit, growing in as it comes, and shrinking away for a moment once it's
+    // landed (VOID_LINGER), so what's drawn is what's hit
+    private drawWindupVoids(actors: ActorRenderer, sim: Sim, alpha: number): void {
+        const now = sim.tick + alpha;
+        const live = new Set<object>();
+        for (const enemy of sim.enemies) {
+            const windup = enemy.bossState?.windup;
+            const voids = windup?.attack.voids;
+            if (!windup || !voids || enemy.dead) {
+                continue;
+            }
+            live.add(windup);
+            let laid = this.voidLays.get(windup);
+            if (!laid) {
+                laid = {
+                    spots: windupVoidSpots(0, 0, windup),
+                    voids,
+                    startTick: windup.startTick,
+                    landTick: windup.landTick,
+                    x: enemy.x,
+                    y: enemy.y,
+                };
+                this.voidLays.set(windup, laid);
+            }
+            // (from where he is: it's his swing's, wherever he's got to)
+            laid.x = enemy.x;
+            laid.y = enemy.y;
+        }
+        for (const [windup, laid] of this.voidLays) {
+            if (!live.has(windup) && now > laid.landTick + VOID_LINGER * TICKS_PER_SECOND) {
+                this.voidLays.delete(windup);
+                continue;
+            }
+            const model = this.assets.get("loc:" + laid.voids.locId);
+            if (!model) {
+                continue;
+            }
+            const anim = model.anims[0];
+            const t = clamp01((now - laid.startTick) / Math.max(1, laid.landTick - laid.startTick));
+            const after = Math.max(0, now - laid.landTick) / (VOID_LINGER * TICKS_PER_SECOND);
+            // From half its size to all of it as it comes; then away
+            const grow = after > 0 ? Math.max(0, 1 - after) : 0.5 + 0.5 * t;
+            if (grow <= 0) {
+                continue;
+            }
+            const scale = (laid.voids.fit * grow * 128) / Math.max(1, model.radius);
+            const options = { scale, alpha: Math.min(1, 0.55 + 0.45 * t) };
+            const frame = anim.getFrame(Math.floor(now - laid.startTick));
+            for (const spot of laid.spots) {
+                const x = laid.x + spot.x;
+                const y = laid.y + spot.y;
+                actors.draw(model, anim, frame, x, this.ground(sim, x, y), y, spot.yaw, options);
+            }
+        }
+    }
+
+    // A hand's void (BossAttackDef.voids, H8: its strip alone was a pink box): pools of it laid
+    // along its line as wide as it hits, its notch left out, turning with it every frame
+    private drawHandVoids(actors: ActorRenderer, sim: Sim, alpha: number): void {
+        for (const hand of sim.hands) {
+            const voids = hand.attack.voids;
+            const def = hand.attack.hand!;
+            if (!voids || sim.tick < hand.startTick) {
+                continue;
+            }
+            const model = this.assets.get("loc:" + voids.locId);
+            if (!model) {
+                continue;
+            }
+            const anim = model.anims[0];
+            const angle =
+                sim.handAngle(hand) + (alpha * def.turn * Math.PI) / 180 / TICKS_PER_SECOND;
+            const dirX = Math.cos(angle);
+            const dirY = Math.sin(angle);
+            const notch = sim.handNotch(hand);
+            const half = def.notch.width / 2;
+            const reach = sim.handReach(hand, angle);
+            const scale = (voids.fit * 128) / Math.max(1, model.radius);
+            const frame = anim.getFrame(sim.tick - hand.startTick);
+            const pieces: [number, number][] = [
+                [def.from, Math.min(reach, Math.max(def.from, notch - half))],
+                [Math.min(reach, notch + half), reach],
+            ];
+            let k = 0;
+            for (const [from, to] of pieces) {
+                for (const at of handVoidSpots(from, to, voids.every)) {
+                    const x = hand.x + dirX * at;
+                    const y = hand.y + dirY * at;
+                    k++;
+                    const height = this.ground(sim, x, y) - VOID_RISE;
+                    actors.draw(model, anim, frame, x, height, y, (k * 733) % 2048, { scale });
+                }
+            }
+        }
+    }
+
+    // A discharge's ring of void going out (BossAttackDef.voids, H8: it was a pink band): pools
+    // round it as wide as it hits, none in its gaps; only those near the hero (the rest are off
+    // the screen, and a whole ring at the rim is a hundred of them)
+    private drawDischargeVoids(actors: ActorRenderer, sim: Sim, alpha: number): void {
+        const player = sim.player;
+        for (const ring of sim.discharges) {
+            const def = ring.attack.discharge!;
+            const voids = ring.attack.voids;
+            if (!voids || sim.tick < ring.startTick) {
+                continue;
+            }
+            const model = this.assets.get("loc:" + voids.locId);
+            if (!model) {
+                continue;
+            }
+            const anim = model.anims[0];
+            const radius =
+                def.from + (def.speed * (sim.tick + alpha - ring.startTick)) / TICKS_PER_SECOND;
+            if (radius > def.to) {
+                continue;
+            }
+            const scale = (voids.fit * 128) / Math.max(1, model.radius);
+            const frame = anim.getFrame(sim.tick - ring.startTick);
+            let k = 0;
+            for (const angle of ringVoidSpots(radius, ring.gaps, def.gapWidth, voids.every)) {
+                const x = ring.x + Math.cos(angle) * radius;
+                const y = ring.y + Math.sin(angle) * radius;
+                k++;
+                if (
+                    Math.abs(x - player.x) > DISCHARGE_VOID_VIEW ||
+                    Math.abs(y - player.y) > DISCHARGE_VOID_VIEW
+                ) {
+                    continue;
+                }
+                const height = this.ground(sim, x, y) - VOID_RISE;
+                actors.draw(model, anim, frame, x, height, y, (k * 733) % 2048, { scale });
+            }
+        }
+    }
+
+    // The void up through the floor's tiles as they're warned to go (FloorDef.voids): a pool on
+    // every so many of them in its groups, the nearest the hero few
+    private drawFloorVoids(actors: ActorRenderer, sim: Sim): void {
+        const floor = sim.floor;
+        const voids = floor?.def.voids;
+        if (!floor || !voids) {
+            return;
+        }
+        const model = this.assets.get("loc:" + voids.locId);
+        if (!model) {
+            return;
+        }
+        const tick = sim.tick;
+        const layout = floor.layout;
+        if (this.voidTilesFor !== layout) {
+            const tiles: number[] = [];
+            for (const group of voids.groups) {
+                for (const i of layout.groups.get(group) ?? []) {
+                    const { x, y } = floor.tileOf(i);
+                    if (x % voids.every === 0 && y % voids.every === 0) {
+                        tiles.push(i);
+                    }
+                }
+            }
+            this.voidTiles = tiles;
+            this.voidTilesFor = layout;
+        }
+        const player = sim.player;
+        const warned: { i: number; d: number }[] = [];
+        for (const i of this.voidTiles) {
+            const warn = floor.dropWarnAt[i];
+            if (warn === -1 || tick < warn || floor.isGone(i, tick)) {
+                continue;
+            }
+            const { x, y } = floor.tileOf(i);
+            warned.push({ i, d: Math.hypot(x + 0.5 - player.x, y + 0.5 - player.y) });
+        }
+        if (warned.length === 0) {
+            return;
+        }
+        warned.sort((a, b) => a.d - b.d);
+        const anim = model.anims[0];
+        const options = { scale: 1, alpha: 1 };
+        for (const { i } of warned.slice(0, voids.most ?? 12)) {
+            const warn = floor.dropWarnAt[i];
+            const t = clamp01((tick - warn) / Math.max(1, floor.dropAt[i] - warn));
+            const { x, y } = floor.tileOf(i);
+            // Off its tile's middle and a size of its own, so they're not seen to be in rows
+            const h = Math.imul(i, 2654435761) >>> 0;
+            const cx = x + 0.5 + ((h & 255) / 255 - 0.5) * 0.9;
+            const cy = y + 0.5 + (((h >>> 8) & 255) / 255 - 0.5) * 0.9;
+            const size = 0.85 + (((h >>> 16) & 255) / 255) * 0.3;
+            options.scale = (voids.fit * size * (0.4 + 0.6 * t) * 128) / Math.max(1, model.radius);
+            actors.draw(
+                model,
+                anim,
+                anim.getFrame(tick - warn),
+                cx,
+                this.ground(sim, cx, cy),
+                cy,
+                ((i * 389) % 2048) | 0,
+                options,
+            );
+        }
+    }
+
+    // The map's artefacts on their stands (ArenaFeatures.artefacts), until they're taken (up and
+    // gone) or lost (down into the void with their island)
+    private drawArtefacts(actors: ActorRenderer, sim: Sim, alpha: number): void {
+        const now = sim.tick + alpha;
+        for (const artefact of sim.artefacts) {
+            const def = artefact.def;
+            const model = this.assets.get("loc:" + def.locId);
+            if (!model) {
+                continue;
+            }
+            let up = 0;
+            let fade = 1;
+            if (artefact.state === "taken") {
+                const t = (now - artefact.tick) / ARTEFACT_TAKEN_TICKS;
+                if (t >= 1) {
+                    continue;
+                }
+                up = t * ARTEFACT_RISE;
+                fade = 1 - t;
+            } else if (artefact.state === "lost") {
+                const t = (now - artefact.tick) / ARTEFACT_LOST_TICKS;
+                if (t >= 1) {
+                    continue;
+                }
+                up = -t * t * ARTEFACT_FALL;
+                fade = 1 - t;
+            }
+            actors.draw(
+                model,
+                model.anims[0],
+                0,
+                def.x,
+                this.ground(sim, def.x, def.y) - up,
+                def.y,
+                locYaw(def.rotation),
+                fade < 1 ? { scale: 1, alpha: fade } : { scale: 1 },
+            );
+        }
+    }
+
+    // A spoke's cracks (GroundPatternDef spokes): its spot animation laid down it, end to end and
+    // turned along it, as plain as the strip under it, so the rose's spoke is seen to split
+    private drawSpoke(actors: ActorRenderer, sim: Sim, hazard: GroundHazard): void {
+        const strip = hazard.strip!;
+        const ground = hazard.attack.ground!;
+        const model =
+            ground.spotAnim !== undefined ? this.assets.get("spot:" + ground.spotAnim) : undefined;
+        if (!model) {
+            return;
+        }
+        const anim = model.anims[0];
+        const frame = anim.getFrame(sim.tick - hazard.startTick, true);
+        const yaw = yawFromVector(strip.dirX, strip.dirY) + SPOKE_CRACK_YAW;
+        for (let at = SPOKE_CRACK_FROM; at < strip.length; at += SPOKE_CRACK_GAP) {
+            const along = Math.min(at + SPOKE_CRACK_GAP / 2, strip.length - SPOKE_CRACK_GAP / 2);
+            const x = hazard.x + strip.dirX * along;
+            const y = hazard.y + strip.dirY * along;
+            const up = SPOKE_CRACK_LIFT;
+            actors.draw(model, anim, frame, x, this.ground(sim, x, y) - up, y, yaw, {
+                scale: SPOKE_CRACK_SCALE,
+                unlit: 1,
+                tint: SPOKE_GLOW,
+                flash: -SPOKE_GLOW_STRENGTH,
+            });
+        }
+    }
+
+    // Each anchor thrown down (FightAbilityDef.anchor): the loc where it landed, coming down into
+    // the floor and sinking back into it as it goes, and its chain to the boss it's caught, laid
+    // from one to the other while he's held
+    private drawAnchors(actors: ActorRenderer, sim: Sim, alpha: number): void {
+        const def = sim.ability?.anchor;
+        if (!def || sim.anchors.length === 0) {
+            return;
+        }
+        const model = this.assets.get("loc:" + def.locId);
+        const chain =
+            def.chainSpotAnim !== undefined
+                ? this.assets.get("spot:" + def.chainSpotAnim)
+                : undefined;
+        const now = sim.tick + alpha;
+        for (const anchor of sim.anchors) {
+            if (now >= anchor.until) {
+                continue;
+            }
+            if (model) {
+                // Down out of the air over its first ticks, and back into the floor over its last
+                const fall = clamp01((now - anchor.from) / ANCHOR_FALL_TICKS);
+                const sink = clamp01((anchor.until - now) / ANCHOR_FALL_TICKS);
+                const up = (1 - fall) * ANCHOR_FALL_HEIGHT - (1 - sink) * ANCHOR_SINK;
+                actors.draw(
+                    model,
+                    model.anims[0],
+                    0,
+                    anchor.x,
+                    this.ground(sim, anchor.x, anchor.y) - up,
+                    anchor.y,
+                    ANCHOR_YAW,
+                    { scale: 1 },
+                );
+            }
+            const bound = anchor.bound;
+            const boss = bound && sim.enemies.find((e) => e.uid === bound.uid && !e.dead);
+            if (!chain || !boss || now >= bound!.until) {
+                continue;
+            }
+            const bx = lerp(boss.prevX, boss.x, alpha);
+            const by = lerp(boss.prevY, boss.y, alpha);
+            const length = Math.hypot(bx - anchor.x, by - anchor.y);
+            if (length < 0.01) {
+                continue;
+            }
+            const dirX = (bx - anchor.x) / length;
+            const dirY = (by - anchor.y) / length;
+            const yaw = yawFromVector(dirX, dirY);
+            const anim = chain.anims[0];
+            const frame = anim.getFrame(sim.tick - anchor.from, true);
+            for (let at = CHAIN_GAP / 2; at < length - boss.radius * 0.5; at += CHAIN_GAP) {
+                const x = anchor.x + dirX * at;
+                const y = anchor.y + dirY * at;
+                const height = CHAIN_HEIGHT * (at / length);
+                actors.draw(chain, anim, frame, x, this.ground(sim, x, y) - height, y, yaw, {
+                    unlit: 1,
+                });
+            }
+        }
+    }
+
+    // ---- Ocellus's: portals, the Blade's hand, its discharge ----
+
+    // Each portal open (Sim.portals): its look at both mouths, turned to face out of them, a little
+    // past the face, on the floor in front of it: a gate's (ArenaFeatures.gates spotAnim), a rift's
+    // (BossAttackDef.rift), opening as it opens
+    private drawPortals(actors: ActorRenderer, sim: Sim, alpha: number): void {
+        if (sim.portals.length === 0) {
+            return;
+        }
+        const gates = sim.map.features?.gates;
+        for (const portal of sim.portals) {
+            if (!sim.portalUsable(portal)) {
+                continue;
+            }
+            let spotAnim: number | undefined;
+            let tint: number | undefined;
+            // Played once from this tick (a rift opening or shutting), or looping
+            let from: number | undefined;
+            if (portal.kind === "gate") {
+                spotAnim = gates?.find((g) => g.a === portal.a)?.spotAnim;
+            } else {
+                const boss = sim.enemies.find((e) => e.uid === portal.enemyUid);
+                const rift = boss?.def.boss?.attacks.find((a) => a.rift)?.rift;
+                tint = rift?.tint;
+                // Opening, standing, and shutting at the end
+                const opened = sim.tick - portal.openTick;
+                const left = portal.closeTick - sim.tick;
+                spotAnim =
+                    opened < PORTAL_OPEN_TICKS && rift?.openSpotAnim !== undefined
+                        ? rift.openSpotAnim
+                        : left < PORTAL_OPEN_TICKS && rift?.closeSpotAnim !== undefined
+                          ? rift.closeSpotAnim
+                          : rift?.spotAnim;
+                from =
+                    spotAnim === rift?.openSpotAnim
+                        ? portal.openTick
+                        : spotAnim === rift?.closeSpotAnim
+                          ? portal.closeTick - PORTAL_OPEN_TICKS
+                          : undefined;
+            }
+            const model = spotAnim !== undefined ? this.assets.get("spot:" + spotAnim) : undefined;
+            if (!model) {
+                continue;
+            }
+            const anim = model.anims[0];
+            const frame = !anim
+                ? 0
+                : from === undefined
+                  ? anim.getFrame(sim.tick + portal.uid * 13, true)
+                  : anim.getFrame(sim.tick - from, false);
+            for (const mouth of [portal.a, portal.b]) {
+                const x = mouth.x - mouth.nx * PORTAL_BACK;
+                const y = mouth.y - mouth.ny * PORTAL_BACK;
+                const floorX = mouth.x + mouth.nx * 0.5;
+                const floorY = mouth.y + mouth.ny * 0.5;
+                actors.draw(
+                    model,
+                    anim,
+                    frame,
+                    x,
+                    this.ground(sim, floorX, floorY),
+                    y,
+                    yawFromVector(mouth.nx, mouth.ny) + PORTAL_YAW,
+                    {
+                        unlit: 1,
+                        ...(portal.shown && { scale: SHOWN_PORTAL_SCALE }),
+                        ...(tint !== undefined && { tint, flash: -PORTAL_TINT }),
+                    },
+                );
+            }
+        }
+    }
+
+    // A hand's line on the floor, as wide as it hits, with its notch left out: there all the time,
+    // a warning that never goes
+    private drawHandStrips(overlay: Overlay, sim: Sim, alpha: number): void {
+        const ctx = overlay.ctx;
+        for (const hand of sim.hands) {
+            if (sim.tick < hand.startTick) {
+                continue;
+            }
+            const def = hand.attack.hand!;
+            const angle =
+                sim.handAngle(hand) + (alpha * def.turn * Math.PI) / 180 / TICKS_PER_SECOND;
+            const dirX = Math.cos(angle);
+            const dirY = Math.sin(angle);
+            const sideX = -dirY * (def.width / 2);
+            const sideY = dirX * (def.width / 2);
+            const notch = sim.handNotch(hand);
+            const half = def.notch.width / 2;
+            // Stopped by the first pillar in its way (Sim.handReach)
+            const reach = sim.handReach(hand, angle);
+            const pieces: [number, number][] = [
+                [def.from, Math.min(reach, Math.max(def.from, notch - half))],
+                [Math.min(reach, notch + half), reach],
+            ];
+            for (const [from, to] of pieces) {
+                if (to - from < 0.05) {
+                    continue;
+                }
+                const ax = hand.x + dirX * from;
+                const ay = hand.y + dirY * from;
+                const bx = hand.x + dirX * to;
+                const by = hand.y + dirY * to;
+                this.traceGround(overlay, sim, [
+                    { x: ax + sideX, y: ay + sideY },
+                    { x: bx + sideX, y: by + sideY },
+                    { x: bx - sideX, y: by - sideY },
+                    { x: ax - sideX, y: ay - sideY },
+                ]);
+                ctx.fillStyle = hand.attack.voids ? VOID_FILL : HAND_FILL;
+                ctx.fill();
+                ctx.strokeStyle = hand.attack.voids ? VOID_EDGE : HAND_EDGE;
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+            }
+        }
+    }
+
+    // A discharge (BossAttackDef.discharge): through its windup, the floor it'll pass over filling
+    // red, its gaps left clear; once it's going, its ring, bright, with the gaps in it
+    private drawDischarges(overlay: Overlay, sim: Sim, alpha: number): void {
+        const ctx = overlay.ctx;
+        const middle = sim.arenaMiddle;
+        for (const enemy of sim.enemies) {
+            const windup = enemy.bossState?.windup;
+            const discharge = windup?.attack.discharge;
+            if (!windup || !discharge || enemy.dead) {
+                continue;
+            }
+            const t = clamp01(
+                (sim.tick + alpha - windup.startTick) /
+                    Math.max(1, windup.landTick - windup.startTick),
+            );
+            ctx.fillStyle = `rgba(255, 40, 70, ${(0.08 + 0.2 * t).toFixed(3)})`;
+            this.fillRing(
+                overlay,
+                sim,
+                middle,
+                windup.attack,
+                windup.gaps ?? [],
+                discharge.from,
+                discharge.to,
+            );
+            // Where it starts from, brighter as it comes
+            ctx.fillStyle = `rgba(255, 60, 120, ${(0.25 + 0.5 * t).toFixed(3)})`;
+            this.fillRing(
+                overlay,
+                sim,
+                middle,
+                windup.attack,
+                windup.gaps ?? [],
+                discharge.from,
+                discharge.from + discharge.width,
+            );
+        }
+        for (const ring of sim.discharges) {
+            const def = ring.attack.discharge!;
+            // Still to go (a hazard actor's, shown from warnTick): as a windup's is
+            if (ring.warnTick !== undefined && sim.tick < ring.startTick) {
+                const t = clamp01(
+                    (sim.tick + alpha - ring.warnTick) /
+                        Math.max(1, ring.startTick - ring.warnTick),
+                );
+                ctx.fillStyle = `rgba(255, 40, 70, ${(0.08 + 0.2 * t).toFixed(3)})`;
+                this.fillRing(overlay, sim, ring, ring.attack, ring.gaps, def.from, def.to);
+                ctx.fillStyle = `rgba(255, 60, 120, ${(0.25 + 0.5 * t).toFixed(3)})`;
+                this.fillRing(
+                    overlay,
+                    sim,
+                    ring,
+                    ring.attack,
+                    ring.gaps,
+                    def.from,
+                    def.from + def.width,
+                );
+                continue;
+            }
+            const radius =
+                def.from + (def.speed * (sim.tick + alpha - ring.startTick)) / TICKS_PER_SECOND;
+            ctx.fillStyle = ring.attack.voids ? VOID_FILL : DISCHARGE_FILL;
+            this.fillRing(
+                overlay,
+                sim,
+                ring,
+                ring.attack,
+                ring.gaps,
+                Math.max(def.from, radius - def.width / 2),
+                radius + def.width / 2,
+            );
+        }
+    }
+
+    // A hazard actor's beam (BossAttackDef.beam: the Guardian's Hyper Beam) focusing: a thin red
+    // line from its eye down to where it'd end, through whoever it follows (pulsing, steady once
+    // it's locked, its strip filling then: GameView). Fired, the beam's the cache's own (the
+    // effect the sim plays on it), not drawn here
+    private drawHazardBeam(overlay: Overlay, sim: Sim, alpha: number): void {
+        const actor = sim.hazardActor!;
+        const ctx = overlay.ctx;
+        const now = sim.tick + alpha;
+        const eye = this.ground(sim, actor.x, actor.y) - actor.def.eye;
+        const line = (
+            dirX: number,
+            dirY: number,
+            from: number,
+            to: number,
+            up: number,
+            fromEye: boolean,
+        ): boolean => {
+            const sx = actor.x + dirX * from;
+            const sy = actor.y + dirY * from;
+            const ex = actor.x + dirX * to;
+            const ey = actor.y + dirY * to;
+            const a = fromEye
+                ? overlay.project(actor.x, eye, actor.y, this.a)
+                : overlay.project(sx, this.ground(sim, sx, sy) - up, sy, this.a);
+            const b = overlay.project(ex, this.ground(sim, ex, ey) - up, ey, this.b);
+            if (a.behind || b.behind) {
+                return false;
+            }
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            return true;
+        };
+        const focus = actor.focus;
+        if (focus) {
+            const locked = sim.tick >= focus.lockTick;
+            const pulse = locked ? 1 : 0.6 + 0.4 * Math.sin((now - focus.startTick) * 0.5);
+            const scale = overlay.uiScale;
+            if (line(focus.dirX, focus.dirY, 0, focus.length, 0.1, true)) {
+                ctx.lineCap = "round";
+                ctx.strokeStyle = `rgba(255, 20, 20, ${(0.3 * pulse).toFixed(3)})`;
+                ctx.lineWidth = (locked ? 9 : 7) * scale;
+                ctx.stroke();
+                ctx.strokeStyle = `rgba(255, 70, 50, ${(0.9 * pulse).toFixed(3)})`;
+                ctx.lineWidth = (locked ? 3.5 : 2.5) * scale;
+                ctx.stroke();
+                ctx.lineCap = "butt";
+            }
+        }
+    }
+
+    // The ring between two radii round a middle, but for a discharge's gaps, filled as it's set
+    private fillRing(
+        overlay: Overlay,
+        sim: Sim,
+        middle: { x: number; y: number },
+        attack: BossAttackDef,
+        gaps: number[],
+        inner: number,
+        outer: number,
+    ): void {
+        const half = (attack.discharge!.gapWidth * Math.PI) / 360;
+        const sorted = [...gaps].sort((a, b) => a - b);
+        const pieces: [number, number][] =
+            sorted.length === 0
+                ? [[0, Math.PI * 2]]
+                : sorted.map((gap, i) => {
+                      const next = i + 1 < sorted.length ? sorted[i + 1] : sorted[0] + Math.PI * 2;
+                      return [gap + half, next - half];
+                  });
+        const ctx = overlay.ctx;
+        for (const [from, to] of pieces) {
+            if (to <= from) {
+                continue;
+            }
+            const steps = Math.max(2, Math.ceil(((to - from) * outer) / RING_STEP));
+            ctx.beginPath();
+            let first = true;
+            const point = (angle: number, radius: number) => {
+                const x = middle.x + Math.cos(angle) * radius;
+                const y = middle.y + Math.sin(angle) * radius;
+                const p = overlay.project(x, this.ground(sim, x, y) - 0.1, y, this.a);
+                if (p.behind) {
+                    return;
+                }
+                if (first) {
+                    ctx.moveTo(p.x, p.y);
+                    first = false;
+                } else {
+                    ctx.lineTo(p.x, p.y);
+                }
+            };
+            for (let i = 0; i <= steps; i++) {
+                point(lerp(from, to, i / steps), outer);
+            }
+            for (let i = steps; i >= 0; i--) {
+                point(lerp(from, to, i / steps), inner);
+            }
+            ctx.closePath();
+            ctx.fill();
+        }
     }
 
     // Her real portals and spores, at the size of what they do: nothing else marks
@@ -252,6 +1073,10 @@ export class BossFightView {
     private drawHazard(actors: ActorRenderer, sim: Sim, hazard: GroundHazard): void {
         // A checker's second colour isn't shown till the first lands
         if (sim.tick < hazard.startTick) {
+            return;
+        }
+        if (hazard.strip) {
+            this.drawSpoke(actors, sim, hazard);
             return;
         }
         const ground = hazard.attack.ground!;
@@ -266,7 +1091,8 @@ export class BossFightView {
         }
         if (model) {
             const anim = model.anims[0];
-            const frame = anim.getFrame(sim.tick - hazard.startTick, true);
+            // Played once and held (GroundPatternDef.once: a mushroom popping up), or looped
+            const frame = anim.getFrame(sim.tick - hazard.startTick, !ground.once);
             const lit = hazard.fuseTick !== -1 ? FUSE_FLASH : 0;
             const fit = ground.fit ?? 1;
             actors.draw(
@@ -278,7 +1104,9 @@ export class BossFightView {
                 hazard.y,
                 0,
                 {
-                    scale: (fit * hazard.radius * 128) / Math.max(1, model.radius),
+                    scale: ground.asIs
+                        ? fit
+                        : (fit * hazard.radius * 128) / Math.max(1, model.radius),
                     flash: lit,
                     // An exhumed or a safe pool is somewhere to go, not to keep off: as it is
                     alpha: ground.alpha ?? (ground.smother || ground.safe ? 1 : WARNING_ALPHA),
@@ -631,7 +1459,6 @@ export class BossFightView {
     // lands for the last of its windup: what's coming, and from where
     private drawFlights(actors: ActorRenderer, sim: Sim, alpha: number): void {
         const tick = sim.tick + alpha;
-        const flight = FLIGHT_SECONDS * TICKS_PER_SECOND;
         for (const enemy of sim.enemies) {
             const windup = enemy.bossState?.windup;
             const attack = windup?.attack;
@@ -645,6 +1472,8 @@ export class BossFightView {
             }
             const model = this.assets.get("spot:" + attack.spotAnim);
             const left = windup.landTick - tick;
+            // Seen flying its own seconds (BossAttackDef.flight), or a moment at the end
+            const flight = (attack.flight ?? FLIGHT_SECONDS) * TICKS_PER_SECOND;
             if (!model || left > flight || left < 0) {
                 continue;
             }
@@ -815,9 +1644,23 @@ export class BossFightView {
 
     drawGround(overlay: Overlay, sim: Sim, alpha: number, now: number, scale: number): void {
         this.drawSquareEdge(overlay, sim, scale);
+        this.drawHeld(overlay, sim, alpha, scale);
+        if (sim.artefacts.length > 0) {
+            this.drawArtefactRings(overlay, sim, alpha, scale);
+        }
         this.fadeGaze(overlay, sim, now);
         this.drawReach(overlay, sim, alpha, scale);
+        this.drawLifted(overlay, sim, alpha, scale);
         this.flashQuarters(overlay, sim, alpha);
+        this.drawHandStrips(overlay, sim, alpha);
+        this.drawDischarges(overlay, sim, alpha);
+        if (sim.hazardActor) {
+            this.drawHazardBeam(overlay, sim, alpha);
+        }
+        if (sim.lashes.length > 0) {
+            this.drawLashes(overlay, sim, alpha, scale);
+        }
+        this.drawRiftBursts(overlay, sim, alpha, scale);
         for (const enemy of sim.enemies) {
             const state = enemy.bossState;
             if (!state || enemy.dead) {
@@ -852,6 +1695,139 @@ export class BossFightView {
                 }
             }
             ctx.globalAlpha = 1;
+        }
+    }
+
+    // What's to be shot down before it bursts (EnemyDef.bursts shootable: Ocellus's Void Rift):
+    // its reach outlined in red, filling as its fuse burns down
+    // A lash (EnemyDef.charge lash: the pinned Blade's at him) along the floor from it to him: a
+    // jagged line of its violet, white-hot at its heart, crackling as it fades, so it reads from
+    // the game's camera where its discharge spots alone are small. A colour overlay: no triangles
+    private drawLashes(overlay: Overlay, sim: Sim, alpha: number, scale: number): void {
+        const ctx = overlay.ctx;
+        const now = sim.tick + alpha;
+        for (const lash of sim.lashes) {
+            const age = now - lash.tick;
+            if (age < 0 || age >= LASH_TICKS) {
+                continue;
+            }
+            const fade = 1 - age / LASH_TICKS;
+            const dx = lash.toX - lash.x;
+            const dy = lash.toY - lash.y;
+            const length = Math.hypot(dx, dy);
+            if (length < 0.5) {
+                continue;
+            }
+            const nx = -dy / length;
+            const ny = dx / length;
+            const pieces = Math.max(2, Math.round(length / LASH_STEP));
+            // Its kinks, the same for a few ticks at a time
+            const beat = Math.floor(age / LASH_FLICKER) + lash.tick;
+            ctx.beginPath();
+            let drawn = false;
+            for (let k = 0; k <= pieces; k++) {
+                const t = k / pieces;
+                const noise = Math.sin((k + 1) * 12.9898 + beat * 78.233) * 43758.5453;
+                const kink = k === 0 || k === pieces ? 0 : (noise - Math.floor(noise)) * 2 - 1;
+                const x = lash.x + dx * t + nx * kink * LASH_KINK;
+                const y = lash.y + dy * t + ny * kink * LASH_KINK;
+                const p = overlay.project(x, this.ground(sim, x, y) - 0.08, y, this.a);
+                if (p.behind) {
+                    drawn = false;
+                    break;
+                }
+                if (k === 0) {
+                    ctx.moveTo(p.x, p.y);
+                } else {
+                    ctx.lineTo(p.x, p.y);
+                }
+                drawn = true;
+            }
+            if (!drawn) {
+                continue;
+            }
+            const crackle = 0.75 + 0.25 * Math.sin(age * 1.7);
+            ctx.lineCap = "round";
+            ctx.lineJoin = "round";
+            ctx.strokeStyle = `rgba(150, 60, 255, ${(0.35 * fade * crackle).toFixed(3)})`;
+            ctx.lineWidth = 14 * scale;
+            ctx.stroke();
+            ctx.strokeStyle = `rgba(200, 140, 255, ${(0.8 * fade * crackle).toFixed(3)})`;
+            ctx.lineWidth = 5 * scale;
+            ctx.stroke();
+            ctx.strokeStyle = `rgba(255, 245, 255, ${(0.95 * fade).toFixed(3)})`;
+            ctx.lineWidth = 2 * scale;
+            ctx.stroke();
+            ctx.lineCap = "butt";
+            ctx.lineJoin = "miter";
+        }
+    }
+
+    private drawRiftBursts(overlay: Overlay, sim: Sim, alpha: number, scale: number): void {
+        const ctx = overlay.ctx;
+        for (const enemy of sim.enemies) {
+            const bursts = enemy.def.bursts;
+            if (
+                !bursts?.shootable ||
+                bursts.radius <= 0 ||
+                enemy.dead ||
+                enemy.flung ||
+                enemy.burstTick === 0
+            ) {
+                continue;
+            }
+            const fuse = bursts.fuse * TICKS_PER_SECOND;
+            const t = clamp01(1 - (enemy.burstTick - sim.tick - alpha) / Math.max(1, fuse));
+            this.traceCircle(overlay, sim, enemy.x, enemy.y, bursts.radius, 32);
+            ctx.lineWidth = Math.max(1.5, 2.5 * scale);
+            ctx.strokeStyle = `rgba(255, 60, 80, ${0.5 + 0.4 * t})`;
+            ctx.stroke();
+            ctx.fillStyle = `rgba(255, 40, 60, ${0.06 + 0.22 * t * t})`;
+            ctx.fill();
+        }
+    }
+
+    // The floor an anchor holds (FightAbilityDef.anchor hold): a faint ring of Guthix's green round
+    // it, fading as it goes, so what it shields can be read. A colour overlay: the held tiles
+    // themselves look as they did.
+    private drawHeld(overlay: Overlay, sim: Sim, alpha: number, scale: number): void {
+        const hold = sim.ability?.anchor?.hold;
+        if (hold === undefined || sim.anchors.length === 0) {
+            return;
+        }
+        const ctx = overlay.ctx;
+        const now = sim.tick + alpha;
+        for (const anchor of sim.anchors) {
+            const left = (anchor.until - now) / TICKS_PER_SECOND;
+            if (left <= 0) {
+                continue;
+            }
+            const fade = Math.min(1, left / HELD_FADE_SECONDS);
+            this.traceCircle(overlay, sim, anchor.x, anchor.y, hold, 28);
+            ctx.lineWidth = Math.max(1.5, 2.5 * scale);
+            ctx.strokeStyle = `rgba(140, 240, 120, ${HELD_ALPHA * fade})`;
+            ctx.stroke();
+            ctx.fillStyle = `rgba(140, 240, 120, ${HELD_FILL * fade})`;
+            ctx.fill();
+        }
+    }
+
+    // A standing artefact's stand (ArenaFeatures.artefacts): a ring of Guthix's green round it on
+    // the floor, breathing, so it's seen as something to walk onto
+    private drawArtefactRings(overlay: Overlay, sim: Sim, alpha: number, scale: number): void {
+        const ctx = overlay.ctx;
+        const breath = 0.5 + 0.5 * Math.sin(((sim.tick + alpha) / TICKS_PER_SECOND) * Math.PI);
+        for (const artefact of sim.artefacts) {
+            if (artefact.state !== "standing") {
+                continue;
+            }
+            const { x, y, reach } = artefact.def;
+            this.traceCircle(overlay, sim, x, y, reach + 0.3, 24);
+            ctx.lineWidth = Math.max(1.5, 2.5 * scale);
+            ctx.strokeStyle = `rgba(156, 240, 138, ${0.45 + 0.35 * breath})`;
+            ctx.stroke();
+            ctx.fillStyle = `rgba(156, 240, 138, ${0.08 + 0.08 * breath})`;
+            ctx.fill();
         }
     }
 
@@ -1150,6 +2126,45 @@ export class BossFightView {
         ctx.stroke();
     }
 
+    // A boss up in the air (BossPhasesDef lift): its shadow under it, as dark as it's low, and,
+    // while it's up, the reach an anchor drags it down from round the point under it (the
+    // Anchor's green once you're in it with the Anchor ready, so it's the moment to throw it)
+    private drawLifted(overlay: Overlay, sim: Sim, alpha: number, scale: number): void {
+        const ctx = overlay.ctx;
+        for (const boss of sim.enemies) {
+            const lift = boss.bossState?.lift;
+            const phase = boss.bossState?.phase;
+            const def = phase ? boss.def.boss?.phases?.phases[phase.index]?.lift : undefined;
+            if (!lift || !def || boss.dead) {
+                continue;
+            }
+            const x = lerp(boss.prevX, boss.x, alpha);
+            const y = lerp(boss.prevY, boss.y, alpha);
+            const high = clamp01(sim.liftHeight(boss, sim.tick - 1 + alpha) / def.height);
+            for (let k = 0; k < LIFT_SHADOW_RINGS; k++) {
+                const share = 1 - k / LIFT_SHADOW_RINGS;
+                this.traceCircle(overlay, sim, x, y, LIFT_SHADOW * share * (0.7 + 0.3 * high), 24);
+                ctx.fillStyle = `rgba(6, 4, 14, ${(LIFT_SHADOW_ALPHA * (0.6 + 0.4 * high)).toFixed(3)})`;
+                ctx.fill();
+            }
+            // A pale rim, as a falling thing's shadow has: black alone is lost on the dark floor
+            this.traceCircle(overlay, sim, x, y, LIFT_SHADOW * (0.7 + 0.3 * high) * 0.75, 24);
+            ctx.lineWidth = Math.max(1, 1.5 * scale);
+            ctx.strokeStyle = LIFT_SHADOW_RIM;
+            ctx.stroke();
+            if (!sim.isLifted(boss) || sim.intro || phase?.pauseEnd !== undefined) {
+                continue;
+            }
+            const player = sim.player;
+            const ready = sim.ability?.anchor !== undefined && sim.abilitySecondsLeft() === 0;
+            const inside = Math.hypot(player.x - boss.x, player.y - boss.y) <= def.reach;
+            this.traceCircle(overlay, sim, x, y, def.reach, 48);
+            ctx.lineWidth = Math.max(1, (ready ? 2.5 : 1.5) * scale);
+            ctx.strokeStyle = ready ? (inside ? LIFT_REACH_IN : LIFT_REACH_READY) : LIFT_REACH_DIM;
+            ctx.stroke();
+        }
+    }
+
     // A fight in a set square (MapDef.bossArena) can't be walked out of, and on
     // open ground nothing else says why the player has stopped
     private drawSquareEdge(overlay: Overlay, sim: Sim, scale: number): void {
@@ -1277,6 +2292,16 @@ export class BossFightView {
             }
             this.traceGround(overlay, sim, points);
         };
+        // The Blade's void shows the wedge itself (BossAttackDef.voids): only a faint edge
+        if (attack.voids) {
+            wedge(radius);
+            ctx.fillStyle = `rgba(60, 10, 90, ${0.08 + 0.08 * t})`;
+            ctx.fill();
+            ctx.lineWidth = Math.max(1.5, 2 * scale);
+            ctx.strokeStyle = `rgba(200, 130, 255, ${0.35 + 0.35 * t})`;
+            ctx.stroke();
+            return;
+        }
         wedge(radius);
         ctx.fillStyle = `rgba(200, 20, 20, ${Math.min(1, (0.14 + 0.14 * t) * solid)})`;
         ctx.fill();
@@ -1307,6 +2332,34 @@ export class BossFightView {
             return;
         }
         const ctx = overlay.ctx;
+        // Out of a rift's twin (BulletPatternDef.origin "rift"): a line from it to whoever it's
+        // aimed at, following them, as each of its bolts is aimed afresh
+        const rift =
+            pattern.origin === "rift"
+                ? sim.portals.find((p) => p.uid === windup.rift)?.b
+                : undefined;
+        if (rift) {
+            const target = sim.player;
+            ctx.strokeStyle = "#e080ff";
+            ctx.globalAlpha = (0.3 + 0.6 * t) * 0.6;
+            ctx.lineWidth = Math.max(2, 3 * scale);
+            const from = overlay.project(
+                rift.x,
+                this.ground(sim, target.x, target.y),
+                rift.y,
+                this.a,
+            );
+            const length = Math.max(0.001, Math.hypot(target.x - rift.x, target.y - rift.y));
+            const x = rift.x + ((target.x - rift.x) / length) * (length + 3);
+            const y = rift.y + ((target.y - rift.y) / length) * (length + 3);
+            const to = overlay.project(x, this.ground(sim, x, y), y, this.b);
+            ctx.beginPath();
+            ctx.moveTo(from.x, from.y);
+            ctx.lineTo(to.x, to.y);
+            ctx.stroke();
+            ctx.globalAlpha = WARNING_ALPHA;
+            return;
+        }
         const base = Math.atan2(windup.dirY, windup.dirX);
         // A line where each of its bullets goes: hard mode's more of them, in a wider fan
         const shape = sim.volleyShape(pattern);
@@ -1692,12 +2745,34 @@ export class BossFightView {
         ctx.fillStyle = dark;
         ctx.fillRect(0, 0, width, height);
 
-        const title = clamp01((tick - intro.riseTick) / FADE_TICKS);
+        const def = intro.def.boss!.intro!;
+        // What it seems first (BossIntroDef.before), fading out as its own name comes
+        const before = def.before;
+        const swap = before ? intro.riseTick + before.until * TICKS_PER_SECOND : intro.riseTick;
+        const title = clamp01((tick - Math.max(intro.riseTick, swap)) / FADE_TICKS);
         const titleFade = Math.min(title, clamp01((intro.endTick - tick) / FADE_TICKS));
+        if (before && tick < swap + FADE_TICKS) {
+            const seemsFade = Math.min(
+                clamp01((tick - intro.riseTick) / FADE_TICKS),
+                clamp01((swap - tick) / FADE_TICKS),
+            );
+            if (seemsFade > 0) {
+                const pixel = Math.max(1, Math.round(scale * 2));
+                ctx.textAlign = "center";
+                ctx.textBaseline = "alphabetic";
+                ctx.globalAlpha = seemsFade;
+                ctx.font = `${20 * pixel}px "OSRS Bold", sans-serif`;
+                const y = height * 0.72;
+                ctx.fillStyle = "#000000";
+                ctx.fillText(tl(before.title), width / 2 + pixel, y + pixel);
+                ctx.fillStyle = look?.subtitle ?? "#e8d0ff";
+                ctx.fillText(tl(before.title), width / 2, y);
+                ctx.globalAlpha = 1;
+            }
+        }
         if (titleFade <= 0) {
             return;
         }
-        const def = intro.def.boss!.intro!;
         const pixel = Math.max(1, Math.round(scale * 2));
         ctx.textAlign = "center";
         ctx.textBaseline = "alphabetic";

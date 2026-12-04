@@ -18,8 +18,10 @@ import type { ArenaGrid } from "../../src/game/core/world/ArenaGrid";
 import { findFreeSpot } from "../../src/game/core/world/Collision";
 import { canWalkStraight } from "../../src/game/core/world/FlowField";
 import {
+    anchorFightMove,
     buttonMove,
     cageGap,
+    chaseMove,
     coneStep,
     darkFightMove,
     dodgeOrbs,
@@ -42,9 +44,10 @@ import {
 } from "./bossReads";
 
 // What the bot's told by whoever runs it (configureBot): simulate-run.ts from DODGE, SMITE, SLOPPY,
-// GAZE, REALM, COLD and DARK. Until then it plays as the dev menu's Auto play wants, dodging.
+// GAZE, REALM, COLD, DARK and GATES. Until then it plays as the dev menu's Auto play wants, dodging.
 let dodges = true;
 let smites = true;
+let gatesTaken = true;
 let sloppy = false;
 let gazePlay = "meteor";
 let REALM_DIVES = true;
@@ -54,8 +57,10 @@ let DARK_SEEKS = true;
 export type BotOptions = {
     // DODGE=1: keeps off what a boss marks on the ground, sidesteps its bullets
     dodges: boolean;
-    // SMITE=0 never presses a fight's button
+    // SMITE=0 (or ANCHOR=never) never presses a fight's button
     smites: boolean;
+    // GATES=never: a fight with portals for gates (Ocellus's) played without ever taking one
+    gatesTaken: boolean;
     // SLOPPY=1: backs off from a boss now and then, as a less careful person
     sloppy: boolean;
     // GAZE: "meteor" (by default), "never" or "waste"
@@ -71,6 +76,7 @@ export function configureBot(
     Object.assign(tuning, options.tune);
     dodges = options.dodges ?? dodges;
     smites = options.smites ?? smites;
+    gatesTaken = options.gatesTaken ?? gatesTaken;
     sloppy = options.sloppy ?? sloppy;
     gazePlay = options.gazePlay ?? gazePlay;
     REALM_DIVES = options.realmDives ?? REALM_DIVES;
@@ -740,6 +746,11 @@ function closeSwing(boss: Enemy, phaseIndex: number, reach: number): number | un
 // Without DODGE it only goes where the fight needs it to: the totems and the
 // sleepwalkers, without which it can't be won at all.
 export function fightMove(sim: Sim): { x: number; y: number } | undefined {
+    // A chase between a boss's phases (Ocellus's Rift): run, as nothing else will win it
+    const chased = chaseMove(sim);
+    if (chased) {
+        return chased;
+    }
     const boss = sim.shownBoss;
     const state = boss?.bossState;
     const phase = state?.phase;
@@ -795,6 +806,11 @@ export function fightMove(sim: Sim): { x: number; y: number } | undefined {
         return { x: (x - player.x) / length, y: (y - player.y) / length };
     };
     if (dodges) {
+        // A fight on a floor that falls, with an anchor for a button (Ocellus's): its own read
+        const anchored = anchorFightMove(sim, boss, gatesTaken);
+        if (anchored) {
+            return anchored;
+        }
         // A fight of two worlds (the Awakened Whisperer's): her souls in the realm first, and
         // nothing to step out of for a blow the realm's out of (her screech)
         const realm = realmMove(sim);
@@ -840,7 +856,7 @@ export function fightMove(sim: Sim): { x: number; y: number } | undefined {
         // person reads them (BossAttackDef.line, square, wave, boomerang): the near side, unless
         // that's into the square's edge
         const windup = state.windup;
-        const square = sim.map.bossArena;
+        const square = sim.bossSquare;
         // Phosani's and Zachariah's fights are read as they always were: bullets before a lunge, no
         // orbs of their own, and the near side of a strip whatever the square says (their squares
         // are smaller than the floor they're fought on). Later fights get everything below.
@@ -1073,7 +1089,7 @@ export function fightMove(sim: Sim): { x: number; y: number } | undefined {
     }
     // A fight in parts: back from the square's edges before they're a corner to be caught in,
     // away from the boss as it goes, as a person keeps room to step either way
-    const square = sim.map.bossArena;
+    const square = sim.bossSquare;
     if (dodges && sim.map.stages && square) {
         const mx = square.baseX + square.size / 2 - player.x;
         const my = square.baseY + square.size / 2 - player.y;

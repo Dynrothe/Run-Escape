@@ -1,5 +1,6 @@
 import { NPC_IDLE_SEQ, NPC_WALK_SEQ } from "../../mapviewer/webgl/actor/ActorBakeTypes";
 import { tr } from "../i18n";
+import { OCELLUS_ENEMIES } from "./archiveHeart";
 import { CURSED_SANDS_ENEMIES } from "./cursedSands";
 import { DUKE_ENEMIES } from "./duke";
 import { FUN_ENEMIES } from "./fun/enemies";
@@ -8432,6 +8433,7 @@ export const ENEMIES: EnemyDef[] = [
     ...NIGHTMARE_ENEMIES,
     ...PHOSANI_ENEMIES,
     ...ZACHARIAH_ENEMIES,
+    ...OCELLUS_ENEMIES,
     // Yama, in burnt Varrock's palace (yama.ts), his generals (xarth.ts, kril.ts) and the city's
     // hordes (varrockHordes.ts)
     ...YAMA_ENEMIES,

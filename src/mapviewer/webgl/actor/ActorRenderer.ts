@@ -114,6 +114,17 @@ export class ActorModel {
     getAnim(seqId: number): ActorAnim {
         return this.anims[this.animIndices.get(seqId) ?? 0];
     }
+
+    // Whether this model was baked with the animation
+    hasAnim(seqId: number): boolean {
+        return this.animIndices.has(seqId);
+    }
+
+    // The animation, or another if this model wasn't baked with it: a form that has no such
+    // move (another skeleton's) plays its own idle rather than whatever was baked first
+    getAnimOr(seqId: number, otherSeqId: number): ActorAnim {
+        return this.getAnim(this.animIndices.has(seqId) ? seqId : otherSeqId);
+    }
 }
 
 export type ActorDrawOptions = {

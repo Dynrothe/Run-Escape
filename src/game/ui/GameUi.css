@@ -2798,6 +2798,65 @@
     top: -4px;
 }
 
+/* The fight's artefacts (AbilityButton's ArtefactRow), in a row to the left of its button: out
+   on their islands faint, the player's lit, spent or lost greyed */
+.ui-artefacts {
+    position: absolute;
+    right: calc(100% + 8px);
+    bottom: 0;
+    display: flex;
+    gap: 3px;
+}
+
+.ui-artefact {
+    position: relative;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(62, 53, 41, 0.9);
+    border: 2px solid #000;
+    box-shadow: inset 0 0 0 1px var(--ui-edge-light);
+}
+
+.ui-artefact-standing {
+    opacity: 0.45;
+}
+
+.ui-artefact-held {
+    border-color: #6fbf5a;
+    box-shadow:
+        inset 0 0 0 1px #9cf08a,
+        0 0 6px 1px rgba(156, 240, 138, 0.6);
+}
+
+.ui-artefact-spent,
+.ui-artefact-lost {
+    opacity: 0.35;
+    filter: grayscale(1);
+}
+
+.ui-artefact-lost::after {
+    content: "";
+    position: absolute;
+    left: 2px;
+    right: 2px;
+    top: 50%;
+    border-top: 2px solid var(--ui-red-text, #e04030);
+    transform: rotate(-35deg);
+}
+
+.ui-artefact-count {
+    position: absolute;
+    right: 1px;
+    bottom: -2px;
+    font-family: "OSRS Small", sans-serif;
+    font-size: 12px;
+    color: var(--ui-yellow);
+    text-shadow: 1px 1px 0 #000;
+}
+
 /* A hero's own buttons (KitButtons), in a row with their keys */
 .ui-kit {
     display: flex;
@@ -3037,6 +3096,32 @@
 
 .ui-boss-fill-totem {
     background: linear-gradient(#ffe48f, #d6922a);
+}
+
+/* What stands for a phase and is charged (EnemyDef.charge: Ocellus's Blade): a thinner bar of
+   its own under his, in the Blade's violet */
+.ui-boss-charge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 3px;
+}
+
+.ui-boss-charge-name {
+    color: #d9b8ff;
+    font-size: 13px;
+    white-space: nowrap;
+    text-shadow: 1px 1px 0 #000;
+}
+
+.ui-boss-charge-bar {
+    flex: 1;
+    height: 8px;
+    background: #1c0b2e;
+}
+
+.ui-boss-fill-charge {
+    background: linear-gradient(#c58bff, #6a2bb8);
 }
 
 .ui-boss-totems {

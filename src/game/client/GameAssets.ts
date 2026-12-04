@@ -3,6 +3,7 @@ import {
     ActorBakeInput,
     ActorBakeResult,
     BakeRequest,
+    LocBakeRequest,
     NpcBakeRequest,
     PlayerBakeRequest,
 } from "../../mapviewer/webgl/actor/ActorBakeTypes";
@@ -393,6 +394,11 @@ export function getSpotAnimIds(): number[] {
     };
     for (const map of MAPS) {
         addImpact(map.fight?.ability?.impact);
+        // An anchor's landing, and its chain (FightAbilityDef.anchor)
+        addImpact(map.fight?.ability?.anchor?.land);
+        add(map.fight?.ability?.anchor?.chainSpotAnim);
+        // Its gates' mouths (ArenaFeatures.gates)
+        add(...(map.features?.gates ?? []).flatMap((gate) => [gate.spotAnim, gate.passSpotAnim]));
     }
     // The Tombs' button
     for (const map of ALL_MAPS) {
@@ -427,6 +433,10 @@ export function getSpotAnimIds(): number[] {
         add(map.floor?.slam.spotAnim, map.floor?.drop.spotAnim);
         const effects = map.floor?.effects;
         add(effects?.dust, effects?.fallDust, effects?.rock);
+        // and how it breaks up (FloorDef.collapse)
+        const collapse = map.floor?.collapse;
+        add(...(collapse?.bursts ?? []), ...(collapse?.bigBursts ?? []), collapse?.rubble);
+        add(...(collapse?.debris ?? []));
         // and each skin's own (FloorSkinDef.material)
         for (const skin of map.floor?.skins ?? []) {
             const { rise, fall, crack } = skin.material ?? {};
@@ -444,12 +454,43 @@ export function getSpotAnimIds(): number[] {
                 attack.impactSpotAnim,
                 attack.shards?.spotAnim,
             );
-            add(attack.ground?.spotAnim, attack.ground?.middleSpotAnim);
+            add(attack.ground?.spotAnim, attack.ground?.middleSpotAnim, attack.windupSpotAnim);
             // An exhumed's orb as it heals its boss, and its end as it's smothered
             add(attack.ground?.smother?.healSpotAnim, attack.ground?.smother?.smotheredSpotAnim);
             add(...(attack.impactSpotAnims ?? []));
             addImpact(attack.impact);
+            // A rift's mouths, opening and shutting (BossAttackDef.rift)
+            add(attack.rift?.spotAnim, attack.rift?.openSpotAnim, attack.rift?.closeSpotAnim);
+            // An unleash's glow on what it takes, a soul torn out, a slash's cracks
+            add(...(attack.unleash?.spotAnims ?? []), attack.scars?.spotAnim);
+            const siphon = attack.siphon;
+            add(siphon?.spotAnim, siphon?.flightSpotAnim, siphon?.pickupSpotAnim);
+            add(siphon?.bossSpotAnim);
+            // A hazard actor's beam, the cache's, played on it (BossAttackDef.beam)
+            add(attack.beam?.spotAnim);
         }
+        // The Blade falling onto its hazard actor (BossHazardActorDef.pin)
+        add(...(enemy.boss?.hazardActor?.pin?.spotAnims ?? []));
+        // A beam to its summoner (EnemyDef.siphons), and what plays as its boss falls
+        add(enemy.siphons?.spotAnim, ...(enemy.boss?.fallSpotAnims ?? []));
+        // Its phases' own thresholds, and what it devours (BossPhasesDef phases)
+        for (const phase of enemy.boss?.phases?.phases ?? []) {
+            add(phase.threshold?.spotAnim, phase.devours?.spotAnim);
+            add(phase.rings?.spotAnim, phase.lift?.spotAnim);
+            addImpact(phase.threshold?.impact);
+            // A chase on the way to it (BossChaseDef): its teleports, its debris (its portals
+            // are its boss's rift's)
+            const chase = phase.chase;
+            add(chase?.exit.spotAnim, chase?.teleport.out, chase?.teleport.in);
+            add(chase?.debris.spotAnim);
+            // Its arrival (BossArrivalDef): the crash, the explosion, the portal out, the pull
+            const arrival = phase.arrival;
+            add(...(arrival?.crash.spotAnims ?? []), arrival?.crash.debris?.spotAnim);
+            add(...(arrival?.explode.spotAnims.map((spot) => spot.spotAnim) ?? []));
+            add(arrival?.appear.spotAnim, arrival?.pull.spotAnim);
+        }
+        // What's thrown up as a charge throws its boss off (EnemyDef.charge), or lashes out at him
+        add(enemy.charge?.spotAnim, enemy.charge?.lash?.spotAnim, enemy.charge?.lash?.hitSpotAnim);
         // A meteor falling and its shadow, and what's left of it when it's stopped; what a boss
         // raises against a gaze throws up (BossDef.gazeWard)
         for (const attack of enemy.boss?.attacks ?? []) {
@@ -493,7 +534,11 @@ function getThrownObjIds(): number[] {
 
 // The animations the player does with these weapons
 function getWeaponSeqs(weapons: WeaponDef[]): number[] {
-    const seqs = weapons.flatMap((w) => [w.playerSeq, w.special?.playerSeq ?? -1]);
+    const seqs = weapons.flatMap((w) => [
+        w.playerSeq,
+        w.alternateSeq ?? -1,
+        w.special?.playerSeq ?? -1,
+    ]);
     return [...new Set(seqs.filter((id) => id !== -1))];
 }
 
@@ -524,7 +569,9 @@ export function getHeldRunPoses(
         weapon.runPose !== undefined &&
         attackSeqs.includes(weapon.playerSeq) &&
         weapon.levels.some((level) => level.objId === held)
-            ? [{ seqId: weapon.playerSeq, frame: weapon.runPose }]
+            ? [weapon.playerSeq, weapon.alternateSeq ?? -1]
+                  .filter((seqId) => seqId !== -1)
+                  .map((seqId) => ({ seqId, frame: weapon.runPose! }))
             : [],
     );
 }
@@ -711,6 +758,21 @@ export function getFloorPieceKey(locId: number): string {
     return "floorpiece:" + locId;
 }
 
+// A collapsing floor's crack, animated (FloorDef.collapse)
+export function getFloorCrackKey(locId: number): string {
+    return "floorcrack:" + locId;
+}
+
+// A big piece of a floor (FloorDef.pieces): a loc, still or on one animation
+export function getFloorPieceLocKey(locId: number, seq?: number): string {
+    return "floorpieceloc:" + locId + (seq !== undefined ? ":" + seq : "");
+}
+
+// Scenery standing on a floor (FloorDef.riders), on its own animation if animated
+export function getFloorRiderKey(locId: number, animated = false): string {
+    return "floorrider:" + locId + (animated ? ":a" : "");
+}
+
 // A floor's tile skin (FloorDef.skins): what it's baked from is all there is to it
 export function getFloorSkinKey(skin: FloorSkinDef): string {
     const { spotAnim, loc, model, recolor, retexture, scale } = skin;
@@ -831,7 +893,7 @@ function getRequestBody(request: BakeRequest): string {
             return request.key;
         case "loc":
             // A statue's (seqs) isn't plain scenery
-            return `loc:${request.locId}:${request.animated ? 1 : 0}${request.seqs ? ":" + request.seqs.join(",") : ""}`;
+            return `loc:${request.locId}:${request.animated ? 1 : 0}${request.seqs ? ":" + request.seqs.join(",") : ""}${request.cutBelow !== undefined ? ":cut" + request.cutBelow : ""}`;
     }
 }
 
@@ -915,12 +977,21 @@ export class GameAssets {
             enemy.blinks?.surface?.seq ?? -1,
             enemy.echoes?.seq ?? -1,
             ...(enemy.boss?.attacks.map((a) => a.seq ?? -1) ?? []),
+            // What it plays as it misses, and as it arrives from a step round the rim
+            ...(enemy.boss?.attacks.map((a) => a.missSeq ?? -1) ?? []),
+            ...(enemy.boss?.attacks.map((a) => a.rim?.arriveSeq ?? -1) ?? []),
             enemy.boss?.intro?.seq ?? -1,
             enemy.boss?.surgeSeq ?? -1,
             enemy.boss?.leash?.jump?.downSeq ?? -1,
             enemy.boss?.leash?.jump?.upSeq ?? -1,
             enemy.boss?.phases?.threshold?.seq ?? -1,
             enemy.boss?.phases?.threshold?.riseSeq ?? -1,
+            // Its phases' own thresholds' and what an unleash plays as it lands
+            ...(enemy.boss?.phases?.phases.flatMap((p) => [
+                p.threshold?.seq ?? -1,
+                p.threshold?.formSeq ?? -1,
+            ]) ?? []),
+            ...(enemy.boss?.attacks.map((a) => a.unleash?.outSeq ?? -1) ?? []),
             ...getTombsFightSeqs(enemy.id),
         ].filter((id, i, all) => id !== -1 && all.indexOf(id) === i);
         if (enemy.outfits) {
@@ -939,14 +1010,18 @@ export class GameAssets {
                 ? { kind: "obj", key: "npc:" + enemy.id, objId: enemy.objId, count: 1 }
                 : { kind: "npc", key: "npc:" + enemy.id, npcId: enemy.npcId, seqIds },
         ];
-        // Its other looks, with the same animations
+        // Its other looks, with the same animations, or each with its own (EnemyDef.lookSeqs)
+        const lookSeqs = enemy.lookSeqs;
+        if (lookSeqs && requests[0].kind === "npc") {
+            requests[0].seqIds = lookSeqs[0];
+        }
         enemy.looks?.forEach((npcId, variant) => {
             if (variant > 0) {
                 requests.push({
                     kind: "npc",
                     key: getEnemyModelKey(enemy, variant),
                     npcId,
-                    seqIds,
+                    seqIds: lookSeqs?.[variant] ?? seqIds,
                 });
             }
         });
@@ -975,6 +1050,8 @@ export class GameAssets {
                 quarters?.hurtLocId,
                 attack.ground?.locId,
                 attack.debris?.locId,
+                // The void laid over what it'll hit (BossAttackDef.voids)
+                attack.voids?.locId,
             ]) {
                 if (locId !== undefined) {
                     requests.push({ kind: "loc", key: "loc:" + locId, locId, animated: true });
@@ -1113,11 +1190,79 @@ export class GameAssets {
         for (const locId of wreckLocs) {
             requests.push({ kind: "loc", key: "loc:" + locId, locId, animated: true });
         }
+        // A fight's anchor thrown down (FightAbilityDef.anchor), and its artefacts on their stands
+        // (ArenaFeatures.artefacts)
+        const anchorLocs = new Set(
+            MAPS.flatMap((map) => [
+                ...(map.fight?.ability?.anchor ? [map.fight.ability.anchor.locId] : []),
+                ...(map.features?.artefacts?.list.map((artefact) => artefact.locId) ?? []),
+            ]).filter((locId) => !wreckLocs.has(locId)),
+        );
+        for (const locId of anchorLocs) {
+            requests.push({ kind: "loc", key: "loc:" + locId, locId });
+        }
         // What's under a floor (the Wardens', as its slabs are)
         for (const map of ALL_MAPS) {
-            for (const locId of Object.values(map.floor?.under ?? {})) {
+            for (const locId of [
+                ...Object.values(map.floor?.under ?? {}),
+                ...(map.floor?.below?.locs ?? []),
+                ...(map.floor?.drift?.locs ?? []),
+            ]) {
                 requests.push({ kind: "loc", key: getFloorPieceKey(locId), locId });
             }
+            // The void up through its tiles as they're warned (FloorDef.voids), as a ground
+            // attack's loc is
+            const voids = map.floor?.voids;
+            if (voids) {
+                requests.push({
+                    kind: "loc",
+                    key: "loc:" + voids.locId,
+                    locId: voids.locId,
+                    animated: true,
+                });
+            }
+            // What stands on it and goes with it (FloorDef.riders)
+            const riderLocs = new Map<string, LocBakeRequest>();
+            for (const rider of map.floor?.riders ?? []) {
+                for (const { loc, animated } of rider.locs) {
+                    const key = getFloorRiderKey(loc, animated);
+                    riderLocs.set(key, { kind: "loc", key, locId: loc, animated });
+                }
+            }
+            // and its rubble, drawn as they are (FloorDef.rubble)
+            for (const { loc } of map.floor?.rubble?.pieces ?? []) {
+                const key = getFloorRiderKey(loc);
+                riderLocs.set(key, { kind: "loc", key, locId: loc });
+            }
+            requests.push(...riderLocs.values());
+            // A collapsing floor's cracks, played as they open (FloorDef.collapse)
+            for (const locId of map.floor?.collapse?.cracks ?? []) {
+                requests.push({ kind: "loc", key: getFloorCrackKey(locId), locId, animated: true });
+            }
+            // Its big pieces (FloorDef.pieces), whole and on the animations they break on
+            const pieceLocs = new Map<string, LocBakeRequest>();
+            for (const piece of map.floor?.pieces ?? []) {
+                for (const at of [
+                    ...piece.whole,
+                    ...piece.parts.flatMap((part) => [part.warn, part.fall]),
+                ]) {
+                    if (at) {
+                        const key = getFloorPieceLocKey(at.loc, at.seq);
+                        pieceLocs.set(key, {
+                            kind: "loc",
+                            key,
+                            locId: at.loc,
+                            seqs: at.seq !== undefined ? [at.seq] : undefined,
+                            // what's deep under it left out (FloorDef.piecesCut, tiles)
+                            cutBelow:
+                                map.floor?.piecesCut !== undefined
+                                    ? Math.round(map.floor.piecesCut * 128)
+                                    : undefined,
+                        });
+                    }
+                }
+            }
+            requests.push(...pieceLocs.values());
             for (const skin of map.floor?.skins ?? []) {
                 requests.push(getFloorSkinRequest(skin), getFloorSkinRequest(skin, true));
             }
@@ -1403,6 +1548,11 @@ export class GameAssets {
         };
         for (const prop of maps.flatMap((map) => map.props ?? [])) {
             add(prop.npcId, [prop.seq]);
+            // and each pose it acts (MapPropDef poses)
+            add(
+                prop.npcId,
+                Object.values(prop.poses ?? {}).map((pose) => pose.seq),
+            );
             // and what it's drawn as once its lair's woken (MapPropDef.awake)
             if (prop.awake) {
                 add(prop.awake.npcId, [prop.awake.seq]);

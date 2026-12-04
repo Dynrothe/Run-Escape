@@ -56,6 +56,7 @@ export const COMBAT_SPEED_SECONDS = {
     awakenedWhisperer: 45,
     awakenedDuke: 110,
     awakenedLeviathan: 150,
+    ocellus: 330,
 };
 
 const ACT_II = ["stranglewood", "lassar_undercity", "ghorrock", "scar"];
@@ -63,6 +64,7 @@ const INVADER_IDS = INVADERS.map((invader) => invader.id);
 const NEX = ["nex", "nex_shadow", "nex_blood", "nex_ice"];
 const TOB_VERZIK = ["tob_verzik_vitur", "tob_verzik_vitur_risen", "tob_verzik_vitur_spider"];
 const ZACHARIAH = ["justiciar_zachariah"];
+const OCELLUS = ["ocellus"];
 const PHOSANI = ["phosanis_nightmare"];
 // The Nightmare's and Phosani's that no one can dodge, which tasks that avoid damage leave out: the
 // blast as her last sleepwalker goes (even with none let through) and a parasite bursting (a
@@ -753,6 +755,105 @@ export const COMBAT_TASKS: CombatTaskDef[] = [
         type: "perfection",
         mapId: "zachariah",
         goal: { kind: "win", maps: ["zachariah"], hard: true, damage: 0 },
+    },
+
+    // Ocellus, the Archive's Heart
+    {
+        id: "the_blade_rises",
+        name: "The Blade Rises",
+        description: "Reach Ocellus's second phase.",
+        tier: "easy",
+        type: "mechanical",
+        mapId: "ocellus",
+        goal: { kind: "reachPhase", bossId: "ocellus", phase: 2 },
+    },
+    {
+        id: "the_floor_gives_way",
+        name: "The Floor Gives Way",
+        description: "Reach Ocellus's last phase, Ascension.",
+        tier: "medium",
+        type: "mechanical",
+        mapId: "ocellus",
+        goal: { kind: "reachPhase", bossId: "ocellus", phase: 4 },
+    },
+    {
+        id: "keeper_of_relics",
+        name: "Keeper of Relics",
+        description: "Take all four of the islands' artefacts in one fight with Ocellus.",
+        tier: "hard",
+        type: "mechanical",
+        mapId: "ocellus",
+        goal: { kind: "artefacts", count: 4 },
+    },
+    {
+        id: "anchored",
+        name: "Anchored",
+        description: "In one fight, bind Ocellus with the Anchor six times.",
+        tier: "hard",
+        type: "mechanical",
+        mapId: "ocellus",
+        goal: { kind: "abilityHits", abilityId: "anchor", count: 6 },
+    },
+    {
+        id: "the_archive_kept",
+        name: "The Archive Kept",
+        description: "Kill Ocellus.",
+        tier: "elite",
+        type: "killCount",
+        mapId: "ocellus",
+        goal: { kind: "win", maps: ["ocellus"] },
+    },
+    {
+        id: "a_cleave_too_far",
+        name: "A Cleave Too Far",
+        description: "In one fight, make Ocellus's Cleave miss three times.",
+        tier: "elite",
+        type: "mechanical",
+        mapId: "ocellus",
+        goal: { kind: "guardDown", bossId: "ocellus", causes: ["Cleave"], count: 3 },
+    },
+    {
+        id: "nothing_will_remain",
+        name: "Nothing Will Remain",
+        description: "Kill Ocellus without being hit by Unleash or the Beam.",
+        tier: "master",
+        type: "mechanical",
+        mapId: "ocellus",
+        goal: { kind: "kill", bossIds: OCELLUS, without: [{ attacks: ["Unleash", "The Beam"] }] },
+    },
+    {
+        id: "outpaced",
+        name: "Outpaced",
+        description: `Kill Ocellus in under ${formatTime(COMBAT_SPEED_SECONDS.ocellus)}.`,
+        tier: "master",
+        type: "speed",
+        mapId: "ocellus",
+        goal: { kind: "win", maps: ["ocellus"], within: COMBAT_SPEED_SECONDS.ocellus },
+    },
+    {
+        id: "guthixs_balance",
+        name: "Guthix's Balance",
+        description: "Kill Ocellus on hard mode.",
+        tier: "master",
+        type: "killCount",
+        mapId: "ocellus",
+        goal: { kind: "win", maps: ["ocellus"], hard: true },
+    },
+    {
+        id: "untouched_by_the_void",
+        name: "Untouched by the Void",
+        description:
+            "Kill Ocellus on hard mode taking 15 damage or less, not counting his Soul Siphon.",
+        tier: "grandmaster",
+        type: "perfection",
+        mapId: "ocellus",
+        goal: {
+            kind: "win",
+            maps: ["ocellus"],
+            hard: true,
+            damage: 15,
+            except: ["Soul Siphon"],
+        },
     },
 
     // The Theatre of Blood

@@ -2,6 +2,7 @@ import { EquipSlot } from "../../rs/model/player/PlayerModelLoader";
 import { tr } from "../i18n";
 import { DURIAL_COLORS, DURIAL_EQUIPMENT, DURIAL_KITS, FUN_ITEMS } from "./fun/enemies";
 import { JUSTICIAR_ZACHARIAH } from "./justiciarKit";
+import { ARCHIVIST_EQUIPMENT, ARCHIVIST_ID, ASCENSION_CROSSBOWS_ID, OCELLUS_ID } from "./ocellus";
 import { CharacterDef } from "./types";
 
 // The first three are there from the start. Each map brings two more: one for
@@ -755,6 +756,27 @@ export const CHARACTERS: CharacterDef[] = [
         // long as their hitpoints.
         bonus: { moveSpeed: 0.2, maxHp: 0.3, regen: 10 },
         only: "beneath_cursed_sands",
+    },
+    {
+        id: ARCHIVIST_ID,
+        name: "Archivist",
+        description:
+            "Made for Ocellus, and everyone plays them there, and nowhere else: a keeper of " +
+            "Guthix's Archive, who starts with the Ascension crossbows and moves 20% faster.",
+        style: "ranged",
+        startingWeapon: ASCENSION_CROSSBOWS_ID,
+        // Guthix's vestments: the mitre, robes, cloak and stole (the crossbows are two-handed)
+        equipment: {
+            [EquipSlot.HEAD]: ARCHIVIST_EQUIPMENT.mitre,
+            [EquipSlot.TORSO]: ARCHIVIST_EQUIPMENT.robeTop,
+            [EquipSlot.LEGS]: ARCHIVIST_EQUIPMENT.robeLegs,
+            [EquipSlot.CAPE]: ARCHIVIST_EQUIPMENT.cloak,
+            [EquipSlot.AMULET]: ARCHIVIST_EQUIPMENT.stole,
+        },
+        // Feet, as the Inquisitor's, for a fight on a floor that's taken away: kiting him is the
+        // play. Hitpoints and the rest are the fight's to tune (docs/design/ocellus.md, 6 and 9).
+        bonus: { moveSpeed: 0.2 },
+        only: OCELLUS_ID,
     },
     {
         id: "avian_assaulter",
