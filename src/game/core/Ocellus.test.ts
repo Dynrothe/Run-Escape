@@ -2940,9 +2940,9 @@ describe("Ocellus, phase 3", () => {
         expect(floor.cutOff([], [...heart, ...islands])).toEqual([]);
     });
 
-    test("Soul Siphon: half your hitpoints into a fragment, flung across your quadrant; fetched, a quarter more than it took", () => {
-        expect(attackNamed("Soul Siphon").siphon!.back).toBe(1.25);
-        // Hurt (15 of 25): 7 torn, 8.75 back. Whole: 12 torn, 15 back, but never past the top.
+    test("Soul Siphon: half your hitpoints into a fragment, flung across your quadrant; fetched, a tenth more than it took", () => {
+        expect(attackNamed("Soul Siphon").siphon!.back).toBe(1.1);
+        // Hurt (15 of 25): 7 torn, 7.7 back. Whole: 12 torn, 13.2 back, but never past the top.
         for (const start of [0.6, 0]) {
             const sim = createSim();
             const boss = startFight(sim);
@@ -2970,7 +2970,7 @@ describe("Ocellus, phase 3", () => {
             run(sim, 0.05);
             expect(sim.fragments).toHaveLength(0);
             expect(sim.fragmentsCaught).toBe(1);
-            expect(sim.player.hp).toBeCloseTo(Math.min(top, hp - torn + torn * 1.25), 5);
+            expect(sim.player.hp).toBeCloseTo(Math.min(top, hp - torn + torn * 1.1), 5);
             // (counted as healed, what it really gave)
             expect(sim.healed - healed).toBeCloseTo(sim.player.hp - (hp - torn), 5);
             if (start) {

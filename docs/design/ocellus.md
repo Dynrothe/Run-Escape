@@ -3347,3 +3347,20 @@ north-west's far edge behind him (`-before`); now on the south-east's far corner
 - Hard mode's careful bot sits at 4.0% at 1.6 times his hitpoints, a point over its band; more
   hitpoints buy little. If it should be 1-3%, a lever in phase 3 (the hard mode's Siphon cooldown,
   or its `back`) is likelier to bite than hitpoints.
+
+### 16.19 A tenth more, for 0.40.1 (2026-12-05)
+
+The developer, releasing H11 as 0.40.1: catching the fragment heals **1.1 times** what it took
+(`siphon.back` 1.1, from H11's 1.25), still never past your hitpoints. Everything else is H11's.
+The same flags and seeds as 16.18 (`MAP=ocellus META=max ARMOURY=max DODGE=1`, the archivist):
+
+| Bot (seeds)                  | Main (0.40.0)                 | H11, 1.25                | **0.40.1, 1.1**                      |
+| ---------------------------- | ----------------------------- | ------------------------ | ------------------------------------ |
+| Careful (200)                | 17.5% (148 die in 3, 14 in 4) | 47.5% (92 in 3, 10 in 4) | **41.5%** (97 in 3, 17 in 4)         |
+| Reacting, `REACT=0.25` (300) | 0% (172 in 3, 6 in 4)         | 1.0% (154 in 3, 21 in 4) | **0.7%** (161 in 3, 15 in 4)         |
+| Careful, `HARD=1` at 1.6     |                               | 4.0%                     | **4.0%** (47 in 2, 125 in 3, 6 in 4) |
+
+Fragments caught: careful 984 of 1,535 (64%), hard 471 of 727, reacting 571 of 722. The smaller
+heal costs the careful bot about six wins in a hundred, spread over phases 3 and 4 (it reaches
+4 with less). Hard mode's hitpoints stay 1.6: the careful bot's 4.0% is what H11 had, a point
+over its band.

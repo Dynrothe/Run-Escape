@@ -1229,7 +1229,7 @@ const UNLEASH: BossAttackDef = {
 
 // Soul Siphon: his hand out, and half your hitpoints torn out as a fragment, flung to the far side
 // of the quadrant you're on (phase 3) or of the disc (phase 4). It drifts back to him at a tile and
-// a half a second: fetch it for a quarter more than it took; reaching him, he heals ten times what
+// a half a second: fetch it for a tenth more than it took; reaching him, he heals ten times what
 // it held. It can't be dodged, and never takes the last hitpoint.
 const SOUL_SIPHON: BossAttackDef = {
     name: "Soul Siphon",
@@ -1247,8 +1247,9 @@ const SOUL_SIPHON: BossAttackDef = {
     seq: OCELLUS_SEQS.soulStart,
     siphon: {
         share: 0.5,
-        // A quarter more than it took (half till H11: a fetch the fight rewards, design 16.18)
-        back: 1.25,
+        // A tenth more than it took (half till H11, a quarter in H11 till 0.40.1: a fetch the
+        // fight rewards, design 16.18)
+        back: 1.1,
         groups: [...QUADRANTS, ...ISLANDS, "stones", "seams", "heart"],
         // In phase 3, on the quadrant (or island) you're on, never across the Heart; off them (the
         // Heart, a stone) or with yours shaking, the nearest standing one you walk to (H11). Phase
