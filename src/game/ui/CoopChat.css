@@ -108,9 +108,12 @@
     z-index: 3;
 }
 
+/* Takes its own taps: the run's screen lets them through to the world (.ui-run), and on a touch
+   screen the stick's zone is under it, so a tap on the box to type moved the hero instead */
 .ui-coopchat-open {
     padding: 6px;
     box-sizing: border-box;
+    pointer-events: auto;
 }
 
 .ui-coopchat-open .ui-coopchat-log {
