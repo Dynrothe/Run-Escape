@@ -5,21 +5,15 @@ import java.util.Locale;
 
 /**
  * The only remote addresses the bundled game may reach, matching the desktop app: the relay, the
- * run collector by POST (and its preflight) to its one URL, and the cloud-save Worker's /v1/
- * (src/util/cloudSaveUrl.ts).
+ * run collector's one URL, and the cloud-save Worker's /v1/ (src/util/cloudSaveUrl.ts), as the
+ * page's Content-Security-Policy.
  */
 public final class RelayPolicy {
     private static final String COLLECTOR_PATH = "/v1/runs";
 
-    private final String host;
-    private final int port;
     private final String httpsOrigin;
     private final String websocketOrigin;
-    private final String collectorHost;
-    private final int collectorPort;
     private final String collectorUrl;
-    private final String savesHost;
-    private final int savesPort;
     private final String savesOrigin;
 
     public RelayPolicy(String coopUrl) {
@@ -36,19 +30,16 @@ public final class RelayPolicy {
                 && relay.getHost() != null && relay.getRawUserInfo() == null
                 && relay.getRawQuery() == null && relay.getRawFragment() == null
                 && validPort(relay.getPort());
-        host = valid ? relay.getHost().toLowerCase(Locale.ROOT) : null;
-        port = valid ? effectivePort(relay) : -1;
-        String authority = host == null ? null : authority(host, port);
+        String authority = valid
+                ? authority(relay.getHost().toLowerCase(Locale.ROOT), effectivePort(relay)) : null;
         httpsOrigin = authority == null ? null : "https://" + authority;
         websocketOrigin = authority == null ? null : "wss://" + authority;
 
         // The same rules as src/util/runAnalyticsUrl.ts, less its plain http for local testing
         URI collector = parse(runAnalyticsUrl);
         boolean collectorValid = collector != null && isCollector(collector);
-        collectorHost = collectorValid ? collector.getHost().toLowerCase(Locale.ROOT) : null;
-        collectorPort = collectorValid ? effectivePort(collector) : -1;
-        collectorUrl = collectorHost == null
-                ? null : "https://" + authority(collectorHost, collectorPort) + COLLECTOR_PATH;
+        collectorUrl = collectorValid ? "https://" + authority(collector.getHost().toLowerCase(Locale.ROOT),
+                effectivePort(collector)) + COLLECTOR_PATH : null;
 
         // An https origin with no path, as src/util/cloudSaveUrl.ts takes it
         URI saves = parse(cloudSaveUrl);
@@ -58,37 +49,13 @@ public final class RelayPolicy {
                 && validPort(saves.getPort())
                 && (saves.getRawPath() == null || saves.getRawPath().isEmpty()
                         || "/".equals(saves.getRawPath()));
-        savesHost = savesValid ? saves.getHost().toLowerCase(Locale.ROOT) : null;
-        savesPort = savesValid ? effectivePort(saves) : -1;
-        savesOrigin = savesHost == null ? null : "https://" + authority(savesHost, savesPort);
+        savesOrigin = savesValid ? "https://" + authority(saves.getHost().toLowerCase(Locale.ROOT),
+                effectivePort(saves)) : null;
     }
 
-    public boolean allowsNetworkRequest(String method, String url) {
-        URI request = parse(url);
-        if (request == null || !"https".equals(request.getScheme()) || request.getHost() == null
-                || request.getRawUserInfo() != null || request.getRawFragment() != null
-                || !validPort(request.getPort())) {
-            return false;
-        }
-        String requestHost = request.getHost().toLowerCase(Locale.ROOT);
-        if (savesHost != null && savesHost.equals(requestHost)
-                && savesPort == effectivePort(request) && request.getRawQuery() == null
-                && request.getRawPath() != null && request.getRawPath().startsWith("/v1/")
-                && ("GET".equals(method) || "PUT".equals(method) || "POST".equals(method)
-                        || "DELETE".equals(method) || "OPTIONS".equals(method))) {
-            return true;
-        }
-        if ("GET".equals(method)) {
-            return host != null && host.equals(requestHost) && port == effectivePort(request);
-        }
-        return ("POST".equals(method) || "OPTIONS".equals(method)) && collectorHost != null
-                && isCollector(request) && collectorHost.equals(requestHost)
-                && collectorPort == effectivePort(request);
-    }
-
-    // WebSockets and cross-origin fetches bypass any app-side request filter (GeckoView has no
-    // equivalent of WebView's shouldInterceptRequest hook at all), so this is the one thing
-    // actually keeping the bundled game to the same remote addresses the desktop app does.
+    // GeckoView has no hook on a page's requests, as WebView's shouldInterceptRequest was, so
+    // this is the one thing keeping the bundled game to the same remote addresses the desktop
+    // app does. It limits addresses, not methods.
     // default-src is the real policy here, not decoration: without it, anything that isn't
     // connect-src (images, fonts, media, scripts, styles, frames, workers) loads from anywhere,
     // which is exactly how the old WebView build's shouldInterceptRequest filter got relaxed to
@@ -107,9 +74,9 @@ public final class RelayPolicy {
         String remote = (httpsOrigin == null ? "" : " " + httpsOrigin + " " + websocketOrigin)
                 + (collectorUrl == null ? "" : " " + collectorUrl)
                 + (savesOrigin == null ? "" : " " + savesOrigin + "/v1/");
-        return "default-src 'self' blob: data;"
+        return "default-src 'self' blob: data:;"
                 + "connect-src 'self' blob:" + remote + ";"
-                + "img-src 'self' blob: data: https:;"
+                + "img-src 'self' blob: data:;"
                 + "font-src 'self' data:;"
                 + "media-src 'self' blob: data:;"
                 + "worker-src 'self' blob:;"

@@ -21,8 +21,9 @@ function canUseShareSheet(file: File): boolean {
     return standalone === true && !!navigator.canShare?.({ files: [file] });
 }
 
-// The Android app puts this in its page (android/, MainActivity.java): a WebView can't download a
-// file itself, so the app asks the player where to keep it, and answers "saved" once it's written.
+// The Android app puts this in its page (android/, LoopbackServer.injectNativeBridge): its browser
+// can't download a file itself, so the app asks the player where to keep it, and answers "saved"
+// once it's written.
 // importFile is the same idea the other way: GeckoView's own <input type=file> can't actually read
 // what the player picks (a GeckoView bug - FilePickerDelegate.sys.mjs's _getDOMFile fails on
 // Android's content:// document URIs with NS_ERROR_FILE_UNRECOGNIZED_PATH, confirmed against

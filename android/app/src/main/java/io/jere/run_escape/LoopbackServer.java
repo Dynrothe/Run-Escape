@@ -24,6 +24,10 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Serves the game over a real loopback HTTP origin instead of WebView's virtual
@@ -54,15 +58,18 @@ final class LoopbackServer extends Thread {
     private static final String IMPORT_PATH = "/__native/import";
     private static final String MIGRATE_PATH = "/__native/migrate";
     private static final String MIGRATE_BLOB_PATH = "/__native/migrate-blob";
-    private static final int MAX_EXPORT_BYTES = 2 * 1024 * 1024;
     // A header block far larger than anything a real client (GeckoView, or the probe used in
     // testing) ever sends is a sign of someone trying to exhaust this thread's memory with a
     // never-ending stream of bytes before a blank line ever arrives.
     private static final int MAX_HEADER_BYTES = 32 * 1024;
-    // A POST body this big is refused outright, before anything reads it into memory. Real
-    // bodies here are a save's own JSON (MAX_EXPORT_BYTES above) or a migrated settings blob
-    // fetched back the same way; nothing legit comes close to this.
+    // A POST body this big is refused outright and its connection closed, never read. The only
+    // body is an export's {name, text}: a save of up to 2 MB (MainActivity.MAX_SAVE_BYTES),
+    // made larger by JSON's escaping.
     private static final int MAX_BODY_BYTES = 4 * 1024 * 1024;
+    // Connections served at once. Gecko keeps about six to a server, and an export or import
+    // holds one while its picker's open; past this a connection is closed rather than given a
+    // thread, so nothing on the device can run the app out of them.
+    private static final int MAX_CONNECTIONS = 64;
     // Every /__native/ request has to carry this, as a header. The page fetches this same
     // origin it was served from, so this isn't a cross-origin request and a custom header here
     // never triggers a CORS preflight.
@@ -102,6 +109,10 @@ final class LoopbackServer extends Thread {
     // about two minutes, well past a Retry/Reopen/Restart, which would otherwise hand back an
     // old build's page or reject every /__native/ call against the fresh server's new token.
     private final Set<Socket> openSockets = Collections.synchronizedSet(new HashSet<>());
+    // One thread per connection (an export waiting on its picker must never hold up the game's
+    // own requests), up to MAX_CONNECTIONS
+    private final ThreadPoolExecutor connections = new ThreadPoolExecutor(0, MAX_CONNECTIONS,
+            30, TimeUnit.SECONDS, new SynchronousQueue<>());
 
     LoopbackServer(Context context, GamePathHandler games, RelayPolicy relayPolicy,
                     ExportHandler exportHandler, ImportHandler importHandler) throws IOException {
@@ -169,6 +180,7 @@ final class LoopbackServer extends Thread {
                 }
             }
         }
+        connections.shutdown();
     }
 
     @Override
@@ -191,9 +203,15 @@ final class LoopbackServer extends Thread {
                 } catch (IOException ignored) {
                 }
                 openSockets.add(client);
-                // One thread per request: an export waiting on the document picker must never
-                // block the game's own asset loads.
-                new Thread(() -> handle(client)).start();
+                try {
+                    connections.execute(() -> handle(client));
+                } catch (RejectedExecutionException full) {
+                    openSockets.remove(client);
+                    try {
+                        client.close();
+                    } catch (IOException ignored) {
+                    }
+                }
             } catch (IOException e) {
                 if (running) Log.w(TAG, "accept failed", e);
             }
@@ -243,11 +261,21 @@ final class LoopbackServer extends Thread {
                 if (contentLengthHeader != null) {
                     try {
                         contentLength = Integer.parseInt(contentLengthHeader.trim());
-                    } catch (NumberFormatException ignored) {
+                    } catch (NumberFormatException unreadable) {
+                        contentLength = -1;
                     }
+                }
+                // Too big to read, or a length that can't be: answered and closed, never read
+                // or skipped, so no request can make this hold its body in memory
+                if (contentLength < 0 || contentLength > MAX_BODY_BYTES) {
+                    writeResponse(out, 413, "text/plain", null, "Too large".getBytes(StandardCharsets.UTF_8));
+                    return;
                 }
 
                 if (!"POST".equals(method)) {
+                    // Every body is skipped, so a keep-alive connection's next request starts
+                    // where it should
+                    drain(rawIn, contentLength);
                     if (!"GET".equals(method)) {
                         writeResponse(out, 405, "text/plain", null,
                                 "Method not allowed".getBytes(StandardCharsets.UTF_8));
@@ -261,13 +289,9 @@ final class LoopbackServer extends Thread {
                 // anything touches a handler that reads or writes the player's files.
                 boolean nativeEndpoint = path.equals(EXPORT_PATH) || path.equals(IMPORT_PATH)
                         || path.equals(MIGRATE_PATH) || path.equals(MIGRATE_BLOB_PATH);
-                if ((nativeEndpoint && !tokenMatches(requestHeaders))
-                        || contentLength < 0 || contentLength > MAX_BODY_BYTES) {
-                    if (nativeEndpoint) Log.w(TAG, "rejected an unauthenticated /__native/ request");
+                if (nativeEndpoint && !tokenMatches(requestHeaders)) {
+                    Log.w(TAG, "rejected an unauthenticated /__native/ request");
                     writeResponse(out, 403, "text/plain", null, "Forbidden".getBytes(StandardCharsets.UTF_8));
-                    // Must still drain whatever body was announced: a keep-alive connection left
-                    // mid-body makes the *next* request on it read that leftover body as if it
-                    // were its own request line.
                     drain(rawIn, contentLength);
                     continue;
                 }
@@ -292,7 +316,8 @@ final class LoopbackServer extends Thread {
                             "Method not allowed".getBytes(StandardCharsets.UTF_8));
                 }
             }
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
+            // A malformed request ends its connection, never the app
             Log.w(TAG, "request handling failed for " + lastPath + ": " + e, e);
         } finally {
             openSockets.remove(client);
@@ -314,25 +339,23 @@ final class LoopbackServer extends Thread {
         return headers;
     }
 
-    // Anyone else on the device can already open a TCP connection to 127.0.0.1:<port> (nothing
-    // about a loopback socket stops them), and the Host check above only rules out a *browser's*
-    // DNS-rebinding trick, not a plain socket. The token, only ever known to the page this very
-    // server instance just served, is what gates every endpoint that can read or write a save
-    // file, or hand out a pending migration's actual data, on the player's behalf. The migrated
-    // settings themselves (which include a cloud-save sync code) are only ever served through
-    // MIGRATE_BLOB_PATH, never inline in index.html, so they're never readable without this.
+    // The token keeps the /__native/ endpoints to pages this server served: a web page elsewhere
+    // (in a browser on the device) can't read index.html across origins to learn it. It isn't
+    // secret from other apps: any of them can open 127.0.0.1:<port>, send the right Host and read
+    // index.html. What that leaves them is narrow. A picker opens only while the game is in front
+    // (MainActivity.resumed), so not over another app, and the player chooses what it reads or
+    // writes; the migrated settings (with a cloud-save sync code) are served only on the one
+    // launch that applies them, never inline.
     private boolean tokenMatches(Map<String, String> requestHeaders) {
         String provided = requestHeaders.get(TOKEN_HEADER.toLowerCase(Locale.ROOT));
         return token.equals(provided);
     }
 
-    // The migrated settings' script (injectNativeBridge below) only calls this once it has
-    // actually run in the page and knows what it found with it - applied the migrated settings,
-    // or kept the old save aside where the player can get it back, because the new origin
-    // already had one of its own. So this endpoint is never hit merely because index.html was
-    // served, which is the difference between a save surviving a bad load and vanishing for
-    // good, if the page never actually ran what it was handed. Either outcome is final: the
-    // pending migration is cleared and no further attempt is ever made.
+    // The migration script (injectNativeBridge below) calls this only once it has run in the
+    // page and put what it was handed in place, and some seconds after, so the page's storage
+    // is on disk first. Never merely because index.html was served: that's the difference
+    // between a save surviving a bad load and vanishing for good. It's final: the pending
+    // migration is cleared and no further attempt is ever made.
     private void handleMigrationAck(OutputStream out) throws IOException {
         LegacySaveMigrator.clearPending(context);
         writeResponse(out, 204, "text/plain", null, new byte[0]);
@@ -373,8 +396,15 @@ final class LoopbackServer extends Thread {
         return buf.size() > 0 ? buf.toByteArray() : null;
     }
 
+    // Skips a body through a small buffer, never holding it
     private static void drain(InputStream in, int length) throws IOException {
-        readExactly(in, length);
+        byte[] chunk = new byte[8192];
+        int left = length;
+        while (left > 0) {
+            int n = in.read(chunk, 0, Math.min(chunk.length, left));
+            if (n == -1) return;
+            left -= n;
+        }
     }
 
     private static byte[] readExactly(InputStream in, int length) throws IOException {
@@ -459,43 +489,43 @@ final class LoopbackServer extends Thread {
                 + "return r.status===204?null:r.json();"
                 + "}).catch(function(){return null;});"
                 + "}};</script>";
-        // A settings/save migration from the app's previous WebView-based releases
-        // (LegacySaveMigrator) waits here until the real game page actually loads. The migrated
-        // settings themselves are never inlined into this page - they're fetched back from
-        // MIGRATE_BLOB_PATH, which requires the per-launch token this very server instance
-        // generated, so a plain-socket reader without it (see tokenMatches) only ever sees this
-        // check script, never the actual save or cloud-save sync code.
+        // A migration from the app's WebView-based releases (LegacySaveMigrator), put in place
+        // here, in the real game page. The data is fetched from MIGRATE_BLOB_PATH, never inlined,
+        // and synchronously: this runs before the game's own scripts, so the game reads what it
+        // puts in place, never a fresh save it would then write over it.
+        //  - Every other key only where this origin has none.
+        //  - The old save where this origin has none, or only an untouched one (no runs: the
+        //    same rule as cloud save's), as after a first launch whose read of the old one failed.
+        //  - Otherwise both have progress, and neither is written over: the old save is kept
+        //    under save.ts's unreadable-saves key, where Settings lists it to export, once, and
+        //    with as many kept as the game keeps.
+        // Running it again changes nothing, so a page that goes before its ack (a reload, the
+        // app stopped) just does it again next time. Anything that throws (no room) leaves it
+        // pending for the next load.
         if (LegacySaveMigrator.hasPending(context)) {
             shim += "<script" + nonceAttr + ">(function(){"
-                    + "var saveKey='" + LegacySaveMigrator.SAVE_KEY + "',conflict='"
-                    + LegacySaveMigrator.UNREADABLE_KEY + "';"
-                    + "function fetchBlob(){return fetch('" + MIGRATE_BLOB_PATH + "',"
-                    + "{method:'POST',headers:" + tokenHeaders + "}).then(function(r){"
-                    + "return r.status===204?null:r.json();});}"
-                    + "if(localStorage.getItem(saveKey)!==null){"
-                    // Something's already saved under the new origin too. Never overwrite it,
-                    // and never silently discard the old one either: keep the old save under
-                    // save.ts's own unreadable-saves key (so it shows up in Settings, and can be
-                    // exported from there like any other kept save), capped the same way the game
-                    // caps its own, deduped the same way so a page reload doesn't pile on copies.
-                    + "fetchBlob().then(function(blob){"
-                    + "if(!blob)return;"
-                    + "var old=blob[saveKey];if(old===undefined)return;"
-                    + "var hit=false;var kept=[];"
+                    + "var saveKey='" + LegacySaveMigrator.SAVE_KEY + "',kept='"
+                    + LegacySaveMigrator.UNREADABLE_KEY + "',keep=" + LegacySaveMigrator.UNREADABLE_KEPT + ";"
+                    + "function post(path,wait){var x=new XMLHttpRequest();x.open('POST',path,!wait);"
+                    + "x.setRequestHeader('" + TOKEN_HEADER + "','" + token + "');x.send();return x;}"
+                    + "try{var x=post('" + MIGRATE_BLOB_PATH + "',true);if(x.status!==200)return;"
+                    + "var blob=JSON.parse(x.responseText);"
+                    + "Object.keys(blob).forEach(function(k){"
+                    + "if(k!==saveKey&&localStorage.getItem(k)===null)localStorage.setItem(k,blob[k]);});"
+                    + "var old=blob[saveKey],mine=localStorage.getItem(saveKey);"
+                    + "if(old!==undefined&&old!==mine){"
+                    + "var untouched=mine===null;"
+                    + "if(!untouched){try{untouched=JSON.parse(mine).runs===0;}catch(e){}}"
+                    + "if(untouched){localStorage.setItem(saveKey,old);}else{"
+                    + "var keys=[],same=false;"
                     + "for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);"
-                    + "if(k&&k.indexOf(conflict)===0){"
-                    + "if(localStorage.getItem(k)===old){hit=true;}kept.push(k);}}"
-                    + "if(!hit){"
-                    + "localStorage.setItem(conflict+Date.now(),old);"
-                    + "kept.sort(function(a,b){return Number(b.slice(conflict.length))"
-                    + "-Number(a.slice(conflict.length));});"
-                    + "for(var j=2;j<kept.length;j++)localStorage.removeItem(kept[j]);}"
-                    + "fetch('" + MIGRATE_PATH + "'," + post + ");});return;}"
-                    + "fetchBlob().then(function(blob){"
-                    + "if(!blob)return;"
-                    + "Object.keys(blob).forEach(function(key){"
-                    + "if(localStorage.getItem(key)===null)localStorage.setItem(key,blob[key]);});"
-                    + "fetch('" + MIGRATE_PATH + "'," + post + ");});"
+                    + "if(k&&k.indexOf(kept)===0){if(localStorage.getItem(k)===old)same=true;keys.push(k);}}"
+                    + "if(!same){localStorage.setItem(kept+Date.now(),old);"
+                    + "keys.sort(function(a,b){return Number(b.slice(kept.length))-Number(a.slice(kept.length));});"
+                    + "for(var j=keep-1;j<keys.length;j++)localStorage.removeItem(keys[j]);}}}"
+                    + "}catch(e){return;}"
+                    // Some seconds on, so what was set is on disk before the old copy's let go
+                    + "setTimeout(function(){post('" + MIGRATE_PATH + "',false);},10000);"
                     + "})();</script>";
         }
         String page = new String(html, StandardCharsets.UTF_8);
@@ -523,11 +553,9 @@ final class LoopbackServer extends Thread {
         return withShim.getBytes(StandardCharsets.UTF_8);
     }
 
+    // The save's own size is MainActivity's to check (MAX_SAVE_BYTES), as it was the WebView
+    // build's: the body is larger, with JSON's escaping
     private void handleExport(byte[] body, OutputStream out) throws IOException {
-        if (body.length == 0 || body.length > MAX_EXPORT_BYTES) {
-            writeResponse(out, 413, "text/plain", null, "Too large".getBytes(StandardCharsets.UTF_8));
-            return;
-        }
         boolean ok;
         try {
             JSONObject file = new JSONObject(new String(body, StandardCharsets.UTF_8));

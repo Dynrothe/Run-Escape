@@ -186,9 +186,11 @@ Run Escape, then confirm the update. If the check fails or you're offline, the c
 working. You can also install a new APK over the old one yourself (uninstalling first deletes your
 progress). Like the Windows app, it also keeps to the website's version of the game, so it can
 play co-op with the website's players between releases: on Wi-Fi, a newer one downloads in the
-background, and plays when you restart the game from its menu (Back) or reopen the app. It needs a
-current Android System WebView, and says so if the phone's is too old. Its saves are apart from a
-browser's too, and Export and Import carry one across, as cloud save does where it's set up.
+background, and plays when you restart the game from its menu (Back) or reopen the app. It brings
+its own browser engine, so the phone's Android System WebView doesn't matter, and a release's
+smaller APKs each have that engine for one kind of phone (`arm64-v8a` for most). Its saves are
+apart from a browser's too, and Export and Import carry one across, as cloud save does where it's
+set up.
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#android) covers building it and setting up its releases.
 
 ## Contributing

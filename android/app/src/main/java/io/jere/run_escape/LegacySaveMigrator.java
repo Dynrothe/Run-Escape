@@ -36,14 +36,14 @@ import org.json.JSONTokener;
  * - The game must not load before this has an answer. MainActivity gates its first loadGame() on
  *   onSettled below, so the injected page can never race past a migration still in flight and
  *   serve a fresh start to a player who actually had an old save.
- * - A pending migration is only ever cleared once the game page itself reports back what it
- *   found - applied the migrated settings, or kept the old save aside because the new origin
- *   already had one - and clearing it also marks the whole migration done, so it never runs a
+ * - A pending migration is only ever cleared once the game page itself reports back that it
+ *   put it in place, and clearing it also marks the whole migration done, so it never runs a
  *   second time.
- * - A player who somehow has something on both origins at once is never silently overwritten:
- *   the old save is kept under save.ts's own unreadable-saves key, so it shows up in Settings
- *   and can be exported from there like any other kept save (see LoopbackServer's injected
- *   script, which does this, since only the game page can write to the new origin).
+ * - Progress on both origins at once is never silently overwritten: an untouched save (no runs)
+ *   on the new origin takes the old one, as cloud save's would, and otherwise the old save is
+ *   kept under save.ts's own unreadable-saves key, so it shows up in Settings and can be
+ *   exported from there like any other kept save (see LoopbackServer's injected script, which
+ *   does this, since only the game page can write to the new origin).
  *
  * The one real risk this must not reintroduce is the WebView dependency this app's GeckoView
  * port exists to remove: a device with no usable system WebView (this project's whole reason for
@@ -73,6 +73,8 @@ final class LegacySaveMigrator {
     // unreadable-saves listing (LocalSaveStore.getUnreadable) picks up a conflicting old save
     // automatically, with no game-side change needed.
     static final String UNREADABLE_KEY = SAVE_KEY + "-unreadable-";
+    // And save.ts's UNREADABLE_KEPT: how many such saves the game keeps
+    static final int UNREADABLE_KEPT = 2;
 
     private LegacySaveMigrator() {
     }

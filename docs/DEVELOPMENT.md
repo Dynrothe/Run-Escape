@@ -437,7 +437,13 @@ the origin is where a player's localStorage (their save, and everything else) li
 change, so `bind()` never falls back to a neighbour port if 47893 is taken - it fails loudly and
 the caller shows the retry screen instead. It also checks every request's `Host` header (against
 DNS rebinding from a browser elsewhere on the device) and gates its `/__native/*` endpoints
-behind a token randomised per launch and only ever handed to the page it just served.
+behind a token randomised per launch and put in the page it serves. That keeps out web pages, which
+can't read `index.html` across origins, but not other apps on the phone, which can open the port
+and read it as GeckoView does. So nothing there trusts the token alone: a file picker opens only
+while the game is in front, the player chooses every file it reads or writes, and the migrated
+settings are served only on the one launch that puts them in place. Connections are capped
+(`MAX_CONNECTIONS`), and a body over `MAX_BODY_BYTES` is answered and its connection closed, never
+read.
 
 ### Building an APK
 
@@ -453,7 +459,9 @@ cd android
 ./gradlew test assembleDebug -PcoopUrl=wss://relay.example.com/coop
 ```
 
-The APK is in `android/app/build/outputs/apk/debug/`. Without `prepare-game.ts` the app still
+The APKs are in `android/app/build/outputs/apk/debug/`: `app-universal-debug.apk` for any phone,
+and one for each kind of chip (ABI), which GeckoView's engine is built for, as releases have.
+Without `prepare-game.ts` the app still
 compiles, as it does in pull requests' checks, but says its game files are missing. They go in
 `android/app/src/main/assets/game/`, which Git ignores; the script puts them together in
 `android/app/build/` first, so a run that's stopped partway leaves nothing Gradle would pack.
@@ -477,13 +485,13 @@ Before the GeckoView port it was `https://appassets.androidplatform.net/assets/g
 `LegacySaveMigrator.java` carries a player's old data across the one time it matters (see below).
 **Never change the current address or the application ID, `io.jere.run_escape`**: Android players'
 saves belong to them. `RelayPolicy.java` lets out what the desktop app does, and nothing else: the
-relay's https address (GET only), the collector's one URL by POST and its preflight, and the
-cloud-save Worker's `/v1/` (GET, PUT, POST, DELETE and preflights, no query). GeckoView has no request
-hook and ignores `networkSecurityConfig`, so what enforces this is the Content-Security-Policy
-header `LoopbackServer` sends on every response: `connect-src` for the addresses above (plus
-`blob:`, which Gecko does not count as `'self'`), `default-src 'self' blob: data:` for images, fonts,
+relay, the collector's one URL, and the cloud-save Worker's `/v1/`. GeckoView has no request hook
+and ignores `networkSecurityConfig`, so what enforces this is the Content-Security-Policy header
+`LoopbackServer` sends on every response: `connect-src` for the addresses above (plus `blob:`,
+which Gecko does not count as `'self'`), only `'self'`, `blob:` and `data:` for images, fonts,
 media and frames, and `script-src` with `'wasm-unsafe-eval'` and `'unsafe-eval'` because the game's
-bundle needs both (measured on a device). Inline scripts the server adds itself carry a fresh
+bundle needs both (measured on a device). A policy limits addresses, not methods, so the desktop
+app's limits on those have no match here. Inline scripts the server adds itself carry a fresh
 per-request nonce; there is no `unsafe-inline`.
 
 Shared memory needs cross-origin isolation, which COOP and COEP response headers give directly to
@@ -493,7 +501,11 @@ have no GeckoView equivalent, not for `CROSS_ORIGIN_ISOLATED_ALLOWLIST`, which G
 have or need.)
 
 The activity takes every configuration change itself (split screen, a fold, dark mode, a keyboard),
-since starting it over reloads the page and would end a run.
+since starting it over reloads the page and would end a run. It tells GeckoView when it's in front
+(`setFocused`, from `onPause` and `onResume`) and on screen (`setActive`, from `onStop` and
+`onStart`), as the WebView build's `onPause` and `onResume` did: a page that loses focus pauses
+its run, and a hidden one stops drawing and its music. GeckoView draws nothing for a `<select>`
+(the Collection log's and the Monster diary's on a phone), so `onChoicePrompt` shows its choices.
 
 **Saves.** A browser page can't write a file wherever the player picks, so the app puts
 `NativeDownloads` in the page (a `<script>` shim `LoopbackServer.injectNativeBridge` splices into
@@ -508,6 +520,8 @@ confirmed against both Android's Downloads provider's URI and this app's own `Fi
 alike), so the app shows its own picker, reads the file through `ContentResolver`, and hands the
 text and the real file's name back over the bridge - `saveFile.ts`'s `importFromApp()` is
 undefined on every other platform, so desktop and web keep using a plain `<input type=file>`.
+The picked file is read off the UI thread, and one over `MAX_IMPORT_BYTES` comes back empty, which
+the game reports as not a save; a save over `MAX_SAVE_BYTES` isn't exported, as before the port.
 Neither export nor import goes round the game's own save checks. Saves in the app and in a browser
 are separate, and Export and Import carry one across. Uninstalling the app or clearing its storage
 loses its save.
@@ -515,13 +529,18 @@ loses its save.
 `LegacySaveMigrator.java` runs once, in the background, on the first launch after the WebView
 build: it reads every `rune-survivors-*`/`run-escape-*` key (the save, but also the cloud-save
 link, display and audio settings, language, and dismissed notices) out of the old origin's
-localStorage through a temporary real `android.webkit.WebView`, and `LoopbackServer` injects them
-into the new origin's localStorage the next time the real game page loads - each key only if it
-isn't already there. Two rules keep a real save safe while this happens: `MainActivity` doesn't
-call `loadGame()` until the migration has answered or timed out, and the injected data is only
-cleared once the page itself reports back that it ran (`/__native/migrate`, or
-`/__native/migrate-conflict` if something is already saved under the new origin too, which leaves
-both untouched rather than silently choosing one).
+localStorage through a temporary real `android.webkit.WebView`, and a script `LoopbackServer` puts
+first in the real game page puts them in place the next time it loads. It fetches them
+synchronously, before the game's own scripts run, so the game reads them rather than a fresh save
+it would then write over them. Every other key goes in only where the new origin has none, and the
+save where it has none or only an untouched one (no runs, as cloud save takes the cloud's then).
+With progress on both, neither is written over: the old save is kept under the game's
+unreadable-saves key, where Settings lists it to export, keeping as many as the game keeps
+(`UNREADABLE_KEPT` in `save.ts` and `LegacySaveMigrator.java`). Two rules keep a real save safe
+while this happens: `MainActivity` doesn't call `loadGame()` until the migration has answered or
+timed out, and the data is only cleared once the page reports back (`/__native/migrate`), ten
+seconds after putting it in place so that it's on disk first. Running it again changes nothing, so
+a page that goes before then just does it again on the next launch.
 
 ### GitHub builds and releases
 
@@ -547,15 +566,19 @@ gh variable set ANDROID_RELEASE_ENABLED --body true
 Keep the `.jks` and its password somewhere other than this computer, and out of the repository
 (`.gitignore` has `*.jks`). With `ANDROID_RELEASE_ENABLED` set, the release's `android` job checks
 and unpacks the desktop game zip, builds the APK, and signs and checks it with
-`scripts/android/sign-apk.py`; the release then carries `Run-Escape-<version>-android.apk`. If
-that job fails, there's no release at all, rather than one without the APK. Without the variable,
+`scripts/android/sign-apk.py`; the release then carries `Run-Escape-<version>-android.apk`, for any
+phone, and a smaller `Run-Escape-<version>-android-<abi>.apk` for each of `arm64-v8a`,
+`armeabi-v7a` and `x86_64` (the `splits` in `app/build.gradle`). Apps before 0.41.0 download only
+the one for any phone, by that name, and check nothing about the chip, so never rename it or leave
+a chip out of it: they'd offer an APK that never installs at every launch. If that job fails, there's no release at all, rather than one without the APK. Without the variable,
 releases are as they were. To sign a local build, set `ANDROID_KEYSTORE_PATH` and the other three
 as environment variables.
 
 **Updates from GitHub.** The APK is only published on this repository's releases, never in an app
 store. `AppUpdater.java` checks the public GitHub releases API once when the app opens, off the UI
-thread, without delaying the game. `UpdateRelease.java` selects the exact Android APK of a newer
-stable release; a draft, prerelease, missing APK, offline connection or failed check leaves the
+thread, without delaying the game. `UpdateRelease.java` selects a newer stable release's APK for
+the phone's chip (the first of `Build.SUPPORTED_ABIS` the release has one for), or else the one for
+any phone; a draft, prerelease, missing APK, offline connection or failed check leaves the
 installed game running without an error dialog. There is no token or extra update menu.
 
 The player chooses Download update. Android's DownloadManager handles progress and cancellation
@@ -875,7 +898,8 @@ It builds on Windows, with the OSRS cache kept between runs by `actions/cache` u
 `CHANGELOG.md`, and carries `Run-Escape-<version>-win-x64.zip`,
 `Run-Escape-<version>-linux-x64.AppImage`, `game-<version>.zip`,
 `game-<version>-lite.zip`, a `cache-<chunk>.bin` for each chunk and `game-manifest.json`, and
-`Run-Escape-<version>-android.apk` once Android releases are set up (see
+`Run-Escape-<version>-android.apk` and an APK for each kind of chip once Android releases are set
+up (see
 [GitHub builds and releases](#github-builds-and-releases)). The chunks bury the Windows zip and
 the APK in the asset list, and GitHub can't group or reorder assets, so the notes start with a link
 to the zip, the AppImage, and the APK when it's built. The notes are written before anything's

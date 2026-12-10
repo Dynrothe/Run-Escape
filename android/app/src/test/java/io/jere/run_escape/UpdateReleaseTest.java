@@ -32,6 +32,7 @@ public class UpdateReleaseTest {
         assertNotNull(update);
         assertEquals("0.28.0", update.version);
         assertEquals("Run-Escape-0.28.0-android.apk", UpdateRelease.fileName(update.version));
+        assertEquals("Run-Escape-0.28.0-android.apk", update.name);
         assertEquals(123456, update.size);
     }
 
@@ -77,6 +78,59 @@ public class UpdateReleaseTest {
             release.getJSONArray("assets").getJSONObject(0).put("browser_download_url", url);
             assertNull(url, UpdateRelease.parse(release.toString(), 270000));
         }
+    }
+
+    // A release's APK for one chip, as release.yml uploads them beside the one for every phone
+    private JSONObject withChip(JSONObject release, String abi, long size) throws JSONException {
+        String version = release.getString("tag_name").substring(1);
+        String name = "Run-Escape-" + version + "-android-" + abi + ".apk";
+        release.getJSONArray("assets").put(new JSONObject().put("name", name).put("size", size)
+                .put("state", "uploaded").put("browser_download_url",
+                        "https://github.com/Dynrothe/Run-Escape/releases/download/v" + version + "/" + name));
+        return release;
+    }
+
+    private JSONObject withChips(String version) throws JSONException {
+        return withChip(withChip(withChip(release(version), "arm64-v8a", 6000), "armeabi-v7a", 5000), "x86_64", 7000);
+    }
+
+    @Test public void picksThePhonesChipsApk() throws Exception {
+        UpdateRelease update = UpdateRelease.parse(withChips("0.41.0").toString(), 400010,
+                new String[]{"arm64-v8a", "armeabi-v7a", "armeabi"});
+        assertEquals("Run-Escape-0.41.0-android-arm64-v8a.apk", update.name);
+        assertEquals("https://github.com/Dynrothe/Run-Escape/releases/download/v0.41.0/"
+                + "Run-Escape-0.41.0-android-arm64-v8a.apk", update.url);
+        assertEquals(6000, update.size);
+        // The phone's order, best first
+        update = UpdateRelease.parse(withChips("0.41.0").toString(), 400010, new String[]{"x86", "x86_64", "arm64-v8a"});
+        assertEquals("Run-Escape-0.41.0-android-x86_64.apk", update.name);
+        assertEquals(7000, update.size);
+    }
+
+    @Test public void fallsBackToTheApkForEveryPhone() throws Exception {
+        for (String[] abis : new String[][]{{}, {"mips"}, {"x86"}, {null, "../evil", "ARM64-V8A"}}) {
+            UpdateRelease update = UpdateRelease.parse(withChips("0.41.0").toString(), 400010, abis);
+            assertEquals("Run-Escape-0.41.0-android.apk", update.name);
+            assertEquals(123456, update.size);
+        }
+        // A release from before the APKs were split
+        UpdateRelease update = UpdateRelease.parse(release("0.41.0").toString(), 400010, new String[]{"arm64-v8a"});
+        assertEquals("Run-Escape-0.41.0-android.apk", update.name);
+        // A chip's APK that isn't all there, or isn't where it says
+        JSONObject release = withChips("0.41.0");
+        release.getJSONArray("assets").getJSONObject(1).put("state", "starter");
+        release.getJSONArray("assets").getJSONObject(2).put("browser_download_url", "https://evil.example/a.apk");
+        update = UpdateRelease.parse(release.toString(), 400010, new String[]{"arm64-v8a", "armeabi-v7a"});
+        assertEquals("Run-Escape-0.41.0-android.apk", update.name);
+    }
+
+    @Test public void aChipsApkWithoutTheOneForEveryPhone() throws Exception {
+        JSONObject release = withChip(release("0.41.0"), "arm64-v8a", 6000);
+        release.getJSONArray("assets").getJSONObject(0).put("size", 0);
+        assertEquals("Run-Escape-0.41.0-android-arm64-v8a.apk",
+                UpdateRelease.parse(release.toString(), 400010, new String[]{"arm64-v8a"}).name);
+        assertNull(UpdateRelease.parse(release.toString(), 400010, new String[]{"x86_64"}));
+        assertNull(UpdateRelease.parse(release.toString(), 400010));
     }
 
     @Test(expected = JSONException.class) public void malformedJsonFailsTheCheck() throws Exception {

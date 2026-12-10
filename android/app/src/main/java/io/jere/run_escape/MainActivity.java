@@ -38,7 +38,11 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
 
 /**
@@ -59,6 +63,10 @@ public final class MainActivity extends Activity {
     private static final Pattern SAVE_NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,63}\\.json");
     private static final String DEFAULT_SAVE_NAME = "run-escape-save.json";
     private static final String PENDING_EXPORT = "pending-export.json";
+    // As the WebView build: a save to export, and a picked file read whole (anything bigger
+    // isn't a save, so the game is handed nothing and says so)
+    private static final int MAX_SAVE_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_IMPORT_BYTES = 16 * 1024 * 1024;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final RelayPolicy relayPolicy =
@@ -91,17 +99,17 @@ public final class MainActivity extends Activity {
     // ever touched on the UI thread; exportSave() blocks a LoopbackServer worker thread on its
     // own CompletableFuture, which this field is not.
     private CompletableFuture<Boolean> pendingExportResult;
-    private boolean gameReady;
+    // Read by LoopbackServer's request threads too (exportSave, importFile)
+    private volatile boolean gameReady;
+    private volatile boolean destroyed;
+    // In front: only then does a request open a picker, so another app can't open one over it
+    private volatile boolean resumed;
     private boolean awaitingGameLoad;
-    private boolean destroyed;
     private int diagnosticGeneration;
     private int navigationGeneration = -1;
-    // Once the diagnostic has passed and navigation to the real game has started, every further
-    // onTitleChange call belongs to the GAME's own page (its <title>Run Escape</title>, or any
-    // title the game sets later) - not to another diagnostic verdict. onTitleChange is a
-    // session-wide delegate, not scoped to the diagnostic page, so without this flag the game's
-    // own title change was falling through to the "diagnostic failed" branch and triggering the
-    // compatibility screen on every single launch, regardless of whether the game loaded fine.
+    // This check's verdict has started the game's load: GeckoView can report the same title
+    // twice, and a second load would cancel the game's own requests. loadGame() clears it for
+    // the next check (Restart game).
     private boolean pastDiagnostic;
     private AppUpdater updater;
     private SiteUpdater siteUpdater;
@@ -220,6 +228,7 @@ public final class MainActivity extends Activity {
     private void loadGame() {
         if (destroyed || session == null || gameOrigin == null) return;
         gameReady = false;
+        pastDiagnostic = false;
         diagnosticGeneration++;
         if (loading != null) loading.setVisibility(View.VISIBLE);
         if (menuButton != null) menuButton.setVisibility(View.GONE);
@@ -378,13 +387,23 @@ public final class MainActivity extends Activity {
     // written). Blocks that one request thread while the document picker is open; every other
     // request (game assets) is served by its own thread, so nothing else stalls.
     private boolean exportSave(String name, String text) {
-        if (destroyed || !gameReady) return false;
+        if (destroyed || !gameReady || !resumed) return false;
         CompletableFuture<Boolean> result = new CompletableFuture<>();
         handler.post(() -> startExport(name, text, result));
-        try {
-            return result.get();
-        } catch (Exception exception) {
-            return false;
+        return await(result, false);
+    }
+
+    // Waits for the picker's answer however long the player takes, but not past this activity:
+    // onDestroy drops a posted step that hasn't run yet, and then nothing would complete it
+    private <T> T await(CompletableFuture<T> result, T otherwise) {
+        while (true) {
+            try {
+                return result.get(1, TimeUnit.SECONDS);
+            } catch (TimeoutException waiting) {
+                if (destroyed) return otherwise;
+            } catch (Exception exception) {
+                return otherwise;
+            }
         }
     }
 
@@ -395,6 +414,7 @@ public final class MainActivity extends Activity {
         }
         try {
             byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+            if (bytes.length > MAX_SAVE_BYTES) throw new IllegalArgumentException("Save too large");
             if (!SAVE_NAME.matcher(name).matches()) name = DEFAULT_SAVE_NAME;
             Files.write(pendingExportFile().toPath(), bytes);
             pendingExportResult = result;
@@ -407,6 +427,7 @@ public final class MainActivity extends Activity {
             pendingExportFile().delete();
             pendingExportResult = null;
             result.complete(false);
+            toast("The save could not be exported. Please try again.");
         }
     }
 
@@ -426,14 +447,10 @@ public final class MainActivity extends Activity {
     // routing the picked file through GeckoView's broken resolution. Null means nothing was
     // imported (the player cancelled, or the read itself failed) - see LoopbackServer.handleImport.
     private PickedFile importFile() {
-        if (destroyed || !gameReady) return null;
+        if (destroyed || !gameReady || !resumed) return null;
         CompletableFuture<PickedFile> result = new CompletableFuture<>();
         handler.post(() -> startImport(result));
-        try {
-            return result.get();
-        } catch (Exception exception) {
-            return null;
-        }
+        return await(result, null);
     }
 
     private void startImport(CompletableFuture<PickedFile> result) {
@@ -450,6 +467,7 @@ public final class MainActivity extends Activity {
         } catch (Exception exception) {
             pendingImportResult = null;
             result.complete(null);
+            toast("No file picker is available on this device.");
         }
     }
 
@@ -465,14 +483,15 @@ public final class MainActivity extends Activity {
         }
     }
 
-    // Reads a picked document's full bytes as UTF-8 text, alongside its real display name, or
-    // null if that somehow fails (the player will see the same "couldn't import" message a
-    // genuinely invalid file gives them).
+    // Reads a picked document's bytes as UTF-8 text, alongside its real display name, or null if
+    // that fails. Off the UI thread: a cloud provider's file can take a while to arrive. A file
+    // past MAX_IMPORT_BYTES comes back empty, which the game reports as not a save.
     private PickedFile readPickedFile(Uri uri) {
         try (InputStream in = getContentResolver().openInputStream(uri)) {
             if (in == null) return null;
-            return new PickedFile(new String(readAllBytes(in), StandardCharsets.UTF_8),
-                    displayName(uri));
+            byte[] bytes = readAtMost(in, MAX_IMPORT_BYTES + 1);
+            String text = bytes.length > MAX_IMPORT_BYTES ? "" : new String(bytes, StandardCharsets.UTF_8);
+            return new PickedFile(text, displayName(uri));
         } catch (Exception exception) {
             Log.w("MainActivity", "could not read the picked file", exception);
             return null;
@@ -500,11 +519,13 @@ public final class MainActivity extends Activity {
         return lastSegment != null && !lastSegment.isEmpty() ? lastSegment : DEFAULT_SAVE_NAME;
     }
 
-    private static byte[] readAllBytes(InputStream in) throws IOException {
+    private static byte[] readAtMost(InputStream in, int limit) throws IOException {
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         byte[] chunk = new byte[8192];
         int read;
-        while ((read = in.read(chunk)) >= 0) buffer.write(chunk, 0, read);
+        while (buffer.size() < limit && (read = in.read(chunk, 0, Math.min(chunk.length, limit - buffer.size()))) >= 0) {
+            buffer.write(chunk, 0, read);
+        }
         return buffer.toByteArray();
     }
 
@@ -514,9 +535,14 @@ public final class MainActivity extends Activity {
         if (requestCode == IMPORT_FILE) {
             CompletableFuture<PickedFile> result = pendingImportResult;
             pendingImportResult = null;
-            if (result != null) {
-                Uri picked = resultCode == Activity.RESULT_OK && data != null ? data.getData() : null;
-                result.complete(picked != null ? readPickedFile(picked) : null);
+            Uri picked = resultCode == Activity.RESULT_OK && data != null ? data.getData() : null;
+            if (result == null) {
+                // Android stopped the app while the picker was open, and the game started over
+                if (picked != null) toast("The import was interrupted. Please choose the file again.");
+            } else if (picked == null) {
+                result.complete(null);
+            } else {
+                new Thread(() -> result.complete(readPickedFile(picked)), "ImportRead").start();
             }
             return;
         }
@@ -566,13 +592,16 @@ public final class MainActivity extends Activity {
         // did - the same technique the feasibility spike proved out.
         @Override
         public void onTitleChange(GeckoSession session, String title) {
-            if (destroyed || title == null || "pending".equals(title)) return;
+            // Only the check page's two verdicts count: the session reports every page's title,
+            // the game's own too ("Run Escape"), which isn't a failed check
+            boolean passed = "passed".equals(title);
+            if (destroyed || !(passed || "failed".equals(title))) return;
             // Guards against GeckoView re-firing onTitleChange for the same verdict (observed:
             // a stray repeat title event re-triggering loadUri mid-load, cancelling the real
             // game page's still-in-flight subresource fetches). Each diagnostic attempt gets
             // one shot at starting the real game load, not more.
             if (pastDiagnostic || navigationGeneration == diagnosticGeneration) return;
-            if ("passed".equals(title)) {
+            if (passed) {
                 navigationGeneration = diagnosticGeneration;
                 diagnosticGeneration++;
                 pastDiagnostic = true;
@@ -722,6 +751,56 @@ public final class MainActivity extends Activity {
     // GeckoSession.PromptDelegate.onFilePrompt can't actually serve the picked file's bytes back
     // to the page.
     private final class GamePromptDelegate implements GeckoSession.PromptDelegate {
+        // A <select> (the Collection log's and the Monster diary's on a phone): GeckoView draws
+        // no list of its own and shuts one nobody answers, so the app shows its choices. The
+        // game has no <select multiple> or context menus, which stay dismissed.
+        @Override
+        public GeckoResult<PromptResponse> onChoicePrompt(GeckoSession session, ChoicePrompt prompt) {
+            if (destroyed || prompt.type != ChoicePrompt.Type.SINGLE) return null;
+            List<ChoicePrompt.Choice> choices = new ArrayList<>();
+            addChoices(prompt.choices, choices);
+            if (choices.isEmpty()) return null;
+            String[] labels = new String[choices.size()];
+            int checked = -1;
+            for (int i = 0; i < labels.length; i++) {
+                labels[i] = choices.get(i).label;
+                if (choices.get(i).selected) checked = i;
+            }
+            GeckoResult<PromptResponse> result = new GeckoResult<>();
+            PromptResponse[] answer = {null};
+            boolean[] answered = {false};
+            AlertDialog dialog = new AlertDialog.Builder(MainActivity.this)
+                    .setTitle(prompt.title)
+                    .setSingleChoiceItems(labels, checked, (shown, which) -> {
+                        answer[0] = prompt.confirm(choices.get(which));
+                        shown.dismiss();
+                    })
+                    .setOnDismissListener(shown -> {
+                        hideSystemBars();
+                        if (answered[0]) return;
+                        answered[0] = true;
+                        result.complete(answer[0] != null ? answer[0] : prompt.dismiss());
+                    })
+                    .create();
+            // The page can take it back (the screen changed under it)
+            prompt.setDelegate(new PromptInstanceDelegate() {
+                @Override
+                public void onPromptDismiss(BasePrompt dismissed) {
+                    dialog.dismiss();
+                }
+            });
+            dialog.show();
+            return result;
+        }
+
+        // An <optgroup>'s options in place of the group, and none that can't be picked
+        private void addChoices(ChoicePrompt.Choice[] from, List<ChoicePrompt.Choice> to) {
+            if (from == null) return;
+            for (ChoicePrompt.Choice choice : from) {
+                if (choice.items != null) addChoices(choice.items, to);
+                else if (!choice.disabled && !choice.separator) to.add(choice);
+            }
+        }
     }
 
     private void handleBack() {
@@ -746,8 +825,13 @@ public final class MainActivity extends Activity {
         if (hasFocus) hideSystemBars();
     }
 
+    // As the WebView build's onPause/onResume: a page that loses focus pauses its run (the
+    // game's blur), and one that's hidden stops drawing and its music (visibilitychange).
+    // GeckoView only tells the page what the app says.
     @Override
     protected void onPause() {
+        resumed = false;
+        if (session != null) session.setFocused(false);
         if (updater != null) updater.onPause();
         super.onPause();
     }
@@ -755,7 +839,21 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
+        if (session != null) session.setFocused(true);
         if (updater != null) updater.onResume();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (session != null) session.setActive(true);
+    }
+
+    @Override
+    protected void onStop() {
+        if (session != null) session.setActive(false);
+        super.onStop();
     }
 
     @Override

@@ -7,9 +7,10 @@ the version in the corner).
 
 ### Added
 
-- Android devices without a Google-certified system WebView (a custom ROM, a handheld like a
-  Retroid Pocket) can play at all now: the app bundles GeckoView's own browser engine instead of
-  depending on one, and carries over a save made on the old WebView-based build.
+- The Android app on any phone, by WarlockSyno: it brings its own browser engine now, so phones and
+  handhelds without a working Android System WebView (a custom ROM, a Retroid Pocket) can play.
+  Your save comes along when you update. Releases also have a smaller APK for each kind of phone,
+  and the app's updates download the one for yours.
 
 ### Fixed
 

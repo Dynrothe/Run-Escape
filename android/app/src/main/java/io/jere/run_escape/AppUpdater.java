@@ -120,7 +120,8 @@ final class AppUpdater {
         request.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
         request.setRequestProperty("User-Agent", "Run-Escape-Android/" + BuildConfig.VERSION_NAME);
         if (closed) throw new IOException("Closed");
-        return UpdateRelease.readResponse(request, BuildConfig.VERSION_CODE);
+        // The APK for this phone's chip, the smallest download, or the one for every phone
+        return UpdateRelease.readResponse(request, BuildConfig.VERSION_CODE, Build.SUPPORTED_ABIS);
     }
 
     private void offerDownload(UpdateRelease release) {

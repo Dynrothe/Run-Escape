@@ -374,9 +374,14 @@ desktop build.
   `LegacySaveMigrator.java` carries everything a player had there (the save and every other
   `rune-survivors-*`/`run-escape-*` localStorage key) into the new origin once, and
   `server/cloud-saves/wrangler.toml` still lists that old origin beside the new one so a cloud save
-  linked from either keeps working.
+  linked from either keeps working. Its script (`LoopbackServer.injectNativeBridge`) has to run
+  before the game's own, and synchronously: a game that loads first makes a fresh save and writes
+  it over what the script puts in place.
 - **It's only published on GitHub's releases.** `AppUpdater.java` checks once on open and prompts
-  for a newer APK; Android handles the download and installation consent. A failed check must
+  for a newer APK; Android handles the download and installation consent. A release has an APK for
+  each kind of chip (ABI), which `UpdateRelease.java` picks from by `Build.SUPPORTED_ABIS`, and one
+  for any phone. **Never rename that one, `Run-Escape-<version>-android.apk`, or leave a chip out
+  of it**: apps before 0.41.0 download only it, and don't check the chip. A failed check must
   never block the bundled game, and installing is always asked, never started by itself (it closes
   the game mid-run). What it remembers between launches is `UpdatePlan.java`'s, which has tests
   that need no device. See `docs/DEVELOPMENT.md`, Android, for the update flow.
