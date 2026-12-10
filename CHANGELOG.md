@@ -5,6 +5,12 @@ the version in the corner).
 
 ## Unreleased
 
+### Added
+
+- Android devices without a Google-certified system WebView (a custom ROM, a handheld like a
+  Retroid Pocket) can play at all now: the app bundles GeckoView's own browser engine instead of
+  depending on one, and carries over a save made on the old WebView-based build.
+
 ### Fixed
 
 - Co-op chat on phones and tablets: tapping the chat's box in a run moved your hero instead of

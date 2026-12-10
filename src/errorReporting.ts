@@ -10,11 +10,15 @@ import { loadDisplaySettings } from "./game/client/DisplaySettings";
 
 const dsn = import.meta.env.VITE_SENTRY_DSN;
 // The installed apps also run the website's build, but only allow their configured services.
+// appassets.androidplatform.net is the Android app's origin before the GeckoView port;
+// 127.0.0.1:47893 is its origin after it (see android/, LoopbackServer.java). Both stay listed so
+// neither build's copy of the game reaches a service its own app never opens anyway.
 const enabled =
     import.meta.env.PROD &&
     dsn &&
     location.origin !== "https://run-escape.invalid" &&
-    location.origin !== "https://appassets.androidplatform.net";
+    location.origin !== "https://appassets.androidplatform.net" &&
+    location.origin !== "http://127.0.0.1:47893";
 
 // Crash reports go out from this build (Settings shows Share run stats for them)
 export const CRASH_REPORTS = !!enabled;
