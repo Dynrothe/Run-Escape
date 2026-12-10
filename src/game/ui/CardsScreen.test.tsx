@@ -97,6 +97,7 @@ function turnAll() {
     }
 }
 
+// Over 4 s on the release's busy Windows runner
 test("opens the free pack as a deck on the mat, dealing a card each press, and puts them in the album", () => {
     vi.useFakeTimers();
     try {
@@ -129,7 +130,7 @@ test("opens the free pack as a deck on the mat, dealing a card each press, and p
     } finally {
         vi.useRealTimers();
     }
-});
+}, 10000);
 
 test("sells each pack for platinum tokens, and says why one can't be bought", () => {
     const raids = PACK_BY_ID.get("raids")!;

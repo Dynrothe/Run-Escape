@@ -8,7 +8,8 @@ const retuned = WEAPONS.filter(
     (base) => base.evolution && !utilityTradeoffs.has(base.evolution.into),
 );
 
-describe("controlled evolution progression", () => {
+// Measuring a weapon's damage took 3 s on the release's busy Windows runner
+describe("controlled evolution progression", { timeout: 10000 }, () => {
     test.each(retuned.map((base) => base.id))("%s still gains damage by evolving", (id) => {
         const base = getWeapon(id);
         const top = base.levels.at(-1)!;
