@@ -45,7 +45,8 @@ function openDiary(kills: Record<string, number> = ALL_KILLED()): {
 const pageName = (diary: HTMLElement): string | null =>
     within(diary).getByRole("heading", { level: 3 }).textContent;
 
-describe("the Monster diary's screen", () => {
+// Each test draws the whole diary, which took up to 6 s on the release's busy Windows runner
+describe("the Monster diary's screen", { timeout: 15000 }, () => {
     test("closes with Back, to where it was opened", () => {
         const { leaveMenu, diary } = openDiary();
         fireEvent.click(within(diary).getByRole("button", { name: "Back" }));

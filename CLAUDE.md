@@ -351,7 +351,9 @@ desktop build.
   there, so give a long one its own timeout. Runners differ too, one a third slower than the next,
   so give a long one about twice what the release log says it takes
   (`gh run view <id> --log | grep "<test name>"`). 0.34.1's first build failed on a map check that
-  had always taken most of its limit.
+  had always taken most of its limit. 0.41.0's failed on the Monster diary's screen: a jsdom test
+  that draws a whole screen takes 4 or 5 times as long on the Windows runner as on yours, so give
+  one over a second here its own timeout too.
 - **The Windows runner's disk can be slow too.** A test that writes to disk can go from
   milliseconds to seconds there while the Linux job stays fast: 0.38.0's first build failed
   on the analytics viewer's loader, which synced a SQLite file to disk at every commit. Keep a
