@@ -1,7 +1,8 @@
 ### Android
 
 Download `Run-Escape-<version>-android.apk` from Downloads at the top and open it on your phone.
-The first time, Android asks whether your browser may install apps: allow it.
+It works on any phone. The smaller APKs beside it each work on one kind (`arm64-v8a` on most
+phones). The first time, Android asks whether your browser may install apps: allow it.
 
 The app checks GitHub for updates when opened and offers to download a newer APK. Android shows
 download progress in notifications, where you can cancel. Once it's downloaded, the app asks

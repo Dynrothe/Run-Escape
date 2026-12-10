@@ -468,14 +468,15 @@ describe("Sim", () => {
         expect(sim.player.hp).toBeLessThanOrEqual(sim.player.maxHp);
     });
 
-    // Half a minute of play for each of them takes a while
+    // Half a minute of play for each of them takes a while: up to 14 s in a release build, and
+    // past 20 s on a busy machine
     test("every character's starting weapon kills things", () => {
         for (const { id } of CHARACTERS) {
             const sim = createSim(id, 7);
             runFor(sim, 30);
             expect(sim.kills).toBeGreaterThan(0);
         }
-    }, 20000);
+    }, 40000);
 
     test("levelling up pauses the run until a choice is made", () => {
         const sim = createSim();

@@ -1965,7 +1965,8 @@ export interface SaveStore {
 // From the game's old name, Rune Survivors; kept as it is, as it's where
 // every player's save is
 const STORAGE_KEY = "rune-survivors-save";
-// Saves that couldn't be read, kept under this and when (Date.now())
+// Saves that couldn't be read, kept under this and when (Date.now()). The Android app keeps an
+// old save there too, with the same count (LegacySaveMigrator.java): change both together.
 const UNREADABLE_KEY = `${STORAGE_KEY}-unreadable-`;
 // The one that went wrong, even if the fresh save after it goes wrong too
 const UNREADABLE_KEPT = 2;

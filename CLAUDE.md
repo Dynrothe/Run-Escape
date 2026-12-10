@@ -24,7 +24,8 @@ go stale. Add anything that cost you time to work out.
 | The Android app, its bundled game and release signing  | `android/`, `scripts/android/`, `docs/DEVELOPMENT.md`, Android         |
 | The app's main process and update code                 | `desktop/`                                                             |
 | The app keeping to the website's build                 | `desktop/siteUpdate.ts`, `docs/DEVELOPMENT.md` (Following the website) |
-| The Android app keeping to it, and serving it          | `android/.../SiteGames.java`, `SiteUpdater.java`, `GamePathHandler`    |
+| The Android app keeping to it, and serving it          | `android/.../SiteGames.java`, `SiteUpdater.java`, `GamePathHandler`,   |
+|                                                        | `LoopbackServer.java`, `LegacySaveMigrator.java`                       |
 | The release workflow                                   | `.github/workflows/release.yml`                                        |
 | The checks on a pull request                           | `.github/workflows/check.yml`                                          |
 | What review looks for, before you open a pull request  | `docs/PR-REVIEW.md`                                                    |
@@ -245,7 +246,7 @@ bun run desktop            # the Windows app, on that build
 bun run desktop:dist       # the app's zip, game zip and manifest, into release/
 bun run desktop:dist:linux # the same with the Linux AppImage (on Linux only)
 bun run tsx scripts/android/prepare-game.ts --dist dist  # that build, into the Android app
-cd android && ./gradlew test assembleDebug     # the Android app (Java 21 and Android SDK 36)
+cd android && ./gradlew test assembleDebug     # the Android app (Java 21 and Android SDK 37)
 ```
 
 There's no pre-commit hook, so run Prettier yourself. `bun run lint` formats the whole repository.
@@ -365,18 +366,30 @@ desktop build.
 ## The Android app
 
 - **Never change its application ID (`io.jere.run_escape`) or its page's address**
-  (`https://appassets.androidplatform.net/assets/game/`): Android players' saves belong to them. An
-  ID can't have a hyphen.
+  (`http://127.0.0.1:47893/`, served by `LoopbackServer.java`): Android players' saves belong to
+  them. An ID can't have a hyphen. `LoopbackServer` must bind exactly that port and fail loudly if
+  it's taken - never fall back to a neighbour, since a different port is a different origin and the
+  save under it becomes unreachable for good. It served from
+  `https://appassets.androidplatform.net/assets/game/` before the GeckoView port;
+  `LegacySaveMigrator.java` carries everything a player had there (the save and every other
+  `rune-survivors-*`/`run-escape-*` localStorage key) into the new origin once, and
+  `server/cloud-saves/wrangler.toml` still lists that old origin beside the new one so a cloud save
+  linked from either keeps working. Its script (`LoopbackServer.injectNativeBridge`) has to run
+  before the game's own, and synchronously: a game that loads first makes a fresh save and writes
+  it over what the script puts in place.
 - **It's only published on GitHub's releases.** `AppUpdater.java` checks once on open and prompts
-  for a newer APK; Android handles the download and installation consent. A failed check must
+  for a newer APK; Android handles the download and installation consent. A release has an APK for
+  each kind of chip (ABI), which `UpdateRelease.java` picks from by `Build.SUPPORTED_ABIS`, and one
+  for any phone. **Never rename that one, `Run-Escape-<version>-android.apk`, or leave a chip out
+  of it**: apps before 0.41.0 download only it, and don't check the chip. A failed check must
   never block the bundled game, and installing is always asked, never started by itself (it closes
   the game mid-run). What it remembers between launches is `UpdatePlan.java`'s, which has tests
   that need no device. See `docs/DEVELOPMENT.md`, Android, for the update flow.
 - **It keeps to the website's build**, when built with `-PgameSiteUrl` (`GAME_SITE_URL`), as the
   Windows app does: `SiteUpdater.java` downloads it into `filesDir/site/<build>` off the UI thread,
   on Wi-Fi only, and it's played when the game next starts over (the menu's Restart game, or
-  opening the app), never mid-run. `GamePathHandler.java` serves `/assets/game/` from that folder,
-  or the APK for the chunks it has, at the same address. What needs no device is in
+  opening the app), never mid-run. `LoopbackServer.java` answers every request, and `GamePathHandler.java` finds each file for it
+  under `/assets/game/`: in that folder, or in the APK for the chunks it has, at the same address. What needs no device is in
   `SiteFiles.java` (the same checks as `desktop/siteFiles.ts`: change one, change the other, and
   put their cases in `desktop/siteFiles.cases.json`, which both run) and `SiteGames.java`, with
   tests. It never follows a website older than the APK's own version, or one whose `minAndroid` is
@@ -385,13 +398,19 @@ desktop build.
   `scripts/android/prepare-game.ts` checks the slim cache the way `desktop/release-files.ts` does:
   change one, change the other.
 - The bundled game lets out only what the desktop app does (`RelayPolicy.java`,
-  `desktop/gameServer.ts`): the relay, the run collector, and the cloud-save Worker's `/v1/`. A
-  new address the game reaches needs adding to both. The updater's requests to GitHub are the
+  `desktop/gameServer.ts`): the relay, the run collector, and the cloud-save Worker's `/v1/`. Under
+  GeckoView only the Content-Security-Policy `LoopbackServer.java` sends enforces it (`connect-src`
+  plus a `default-src` for everything else; Gecko has no request hook and ignores
+  `networkSecurityConfig`), so a new address the game reaches needs adding to both, and
+  `RelayPolicyTest` is what proves the header. The updater's requests to GitHub are the
   app's own, like the desktop launcher's.
 - Its generated game files, APKs and keys stay out of Git (`.gitignore`).
 - Pull requests only compile it and run its unit tests (`.github/workflows/android.yml`), and
-  there's no Android SDK here. Touch, co-op and airplane mode need a phone with a current WebView:
-  a passing build isn't one. A change to the app alone needs no simulation.
+  there's no Android SDK here. Touch, co-op and airplane mode need a real device: a passing build
+  isn't one. A change to the app alone needs no simulation. It needs no system WebView at all
+  (GeckoView bundles its own engine) - that's the point of the port, so a device without a
+  Google-certified Android System WebView (a custom ROM, a handheld like a Retroid Pocket) can
+  still play.
 
 ## Testing in the browser
 

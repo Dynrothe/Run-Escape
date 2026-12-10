@@ -3,6 +3,21 @@
 What's changed in Run Escape, newest first. The game shows this on its title screen too (click
 the version in the corner).
 
+## 0.41.0 - 2026-12-10
+
+### Added
+
+- The Android app on any phone, by WarlockSyno: it brings its own browser engine now, so phones and
+  handhelds without a working Android System WebView (a custom ROM, a Retroid Pocket) can play.
+  Your save comes along when you update. Releases also have a smaller APK for each kind of phone,
+  and the app's updates download the one for yours.
+
+### Fixed
+
+- Co-op chat on phones and tablets: tapping the chat's box in a run moved your hero instead of
+  bringing up the keyboard, so there was no typing a message once the run had started. Fixed by
+  Okaeri.
+
 ## 0.40.1 - 2026-12-05
 
 ### Changed

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Applies to the app's own connections only (AppUpdater's requests to GitHub, DownloadManager)
+    and to the temporary android.webkit.WebView LegacySaveMigrator uses. It does NOT apply to
+    GeckoView, which ignores networkSecurityConfig and makes its own connections: what keeps the
+    game to the relay, collector and cloud saves is the Content-Security-Policy that
+    LoopbackServer.java sends (see RelayPolicy.contentSecurityPolicy).
+
+    No cleartext anywhere: nothing here talks to 127.0.0.1 itself, GeckoView does that, outside this file.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>
