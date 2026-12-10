@@ -25,6 +25,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -66,6 +67,10 @@ final class LoopbackServer extends Thread {
     // body is an export's {name, text}: a save of up to 2 MB (MainActivity.MAX_SAVE_BYTES),
     // made larger by JSON's escaping.
     private static final int MAX_BODY_BYTES = 4 * 1024 * 1024;
+    // Every export's body held at once, together: past this one is refused before it's read, so
+    // nothing holding the token (any app on the phone can read the page) can run the game out of
+    // memory with many big bodies. The game sends one export at a time.
+    private static final int MAX_BODIES_BYTES = 4 * MAX_BODY_BYTES;
     // Connections served at once. Gecko keeps about six to a server, and an export or import
     // holds one while its picker's open; past this a connection is closed rather than given a
     // thread, so nothing on the device can run the app out of them.
@@ -113,6 +118,8 @@ final class LoopbackServer extends Thread {
     // own requests), up to MAX_CONNECTIONS
     private final ThreadPoolExecutor connections = new ThreadPoolExecutor(0, MAX_CONNECTIONS,
             30, TimeUnit.SECONDS, new SynchronousQueue<>());
+    // Bytes of export bodies held now, up to MAX_BODIES_BYTES
+    private final Semaphore bodyBytes = new Semaphore(MAX_BODIES_BYTES);
 
     LoopbackServer(Context context, GamePathHandler games, RelayPolicy relayPolicy,
                     ExportHandler exportHandler, ImportHandler importHandler) throws IOException {
@@ -296,8 +303,18 @@ final class LoopbackServer extends Thread {
                     continue;
                 }
                 if (EXPORT_PATH.equals(path)) {
-                    byte[] body = readExactly(rawIn, contentLength);
-                    handleExport(body, out);
+                    // Held until it's written, so counted until then; refused and closed unread
+                    // when too much is held already (MAX_BODIES_BYTES)
+                    if (!bodyBytes.tryAcquire(contentLength)) {
+                        writeResponse(out, 503, "text/plain", null, "Busy".getBytes(StandardCharsets.UTF_8));
+                        return;
+                    }
+                    try {
+                        byte[] body = readExactly(rawIn, contentLength);
+                        handleExport(body, out);
+                    } finally {
+                        bodyBytes.release(contentLength);
+                    }
                 } else if (IMPORT_PATH.equals(path)) {
                     drain(rawIn, contentLength); // No body expected; drained all the same
                     handleImport(out);
@@ -493,36 +510,41 @@ final class LoopbackServer extends Thread {
         // here, in the real game page. The data is fetched from MIGRATE_BLOB_PATH, never inlined,
         // and synchronously: this runs before the game's own scripts, so the game reads what it
         // puts in place, never a fresh save it would then write over it.
-        //  - Every other key only where this origin has none.
         //  - The old save where this origin has none, or only an untouched one (no runs: the
-        //    same rule as cloud save's), as after a first launch whose read of the old one failed.
+        //    same rule as cloud save's), as after a first launch whose read of the old one failed,
+        //    and with it every other key where this origin has none.
         //  - Otherwise both have progress, and neither is written over: the old save is kept
         //    under save.ts's unreadable-saves key, where Settings lists it to export, once, and
-        //    with as many kept as the game keeps.
-        // Running it again changes nothing, so a page that goes before its ack (a reload, the
-        // app stopped) just does it again next time. Anything that throws (no room) leaves it
-        // pending for the next load.
+        //    with as many kept as the game keeps. None of its other keys come: its cloud link
+        //    beside this save would upload this one over the old one's cloud copy.
+        // Once in place it's marked (LegacySaveMigrator.APPLIED_KEY), so a page that goes before
+        // its ack (a reload, the app stopped) only acks next time, and undoes nothing the game
+        // did meanwhile. Anything that throws (no room) leaves it unmarked and pending for the
+        // next load.
         if (LegacySaveMigrator.hasPending(context)) {
             shim += "<script" + nonceAttr + ">(function(){"
                     + "var saveKey='" + LegacySaveMigrator.SAVE_KEY + "',kept='"
-                    + LegacySaveMigrator.UNREADABLE_KEY + "',keep=" + LegacySaveMigrator.UNREADABLE_KEPT + ";"
+                    + LegacySaveMigrator.UNREADABLE_KEY + "',keep=" + LegacySaveMigrator.UNREADABLE_KEPT
+                    + ",applied='" + LegacySaveMigrator.APPLIED_KEY + "';"
                     + "function post(path,wait){var x=new XMLHttpRequest();x.open('POST',path,!wait);"
                     + "x.setRequestHeader('" + TOKEN_HEADER + "','" + token + "');x.send();return x;}"
-                    + "try{var x=post('" + MIGRATE_BLOB_PATH + "',true);if(x.status!==200)return;"
+                    + "try{if(localStorage.getItem(applied)===null){"
+                    + "var x=post('" + MIGRATE_BLOB_PATH + "',true);if(x.status!==200)return;"
                     + "var blob=JSON.parse(x.responseText);"
-                    + "Object.keys(blob).forEach(function(k){"
-                    + "if(k!==saveKey&&localStorage.getItem(k)===null)localStorage.setItem(k,blob[k]);});"
-                    + "var old=blob[saveKey],mine=localStorage.getItem(saveKey);"
+                    + "var old=blob[saveKey],mine=localStorage.getItem(saveKey),aside=false;"
                     + "if(old!==undefined&&old!==mine){"
                     + "var untouched=mine===null;"
                     + "if(!untouched){try{untouched=JSON.parse(mine).runs===0;}catch(e){}}"
-                    + "if(untouched){localStorage.setItem(saveKey,old);}else{"
+                    + "if(untouched){localStorage.setItem(saveKey,old);}else{aside=true;"
                     + "var keys=[],same=false;"
                     + "for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);"
                     + "if(k&&k.indexOf(kept)===0){if(localStorage.getItem(k)===old)same=true;keys.push(k);}}"
                     + "if(!same){localStorage.setItem(kept+Date.now(),old);"
                     + "keys.sort(function(a,b){return Number(b.slice(kept.length))-Number(a.slice(kept.length));});"
                     + "for(var j=keep-1;j<keys.length;j++)localStorage.removeItem(keys[j]);}}}"
+                    + "if(!aside)Object.keys(blob).forEach(function(k){"
+                    + "if(k!==saveKey&&localStorage.getItem(k)===null)localStorage.setItem(k,blob[k]);});"
+                    + "localStorage.setItem(applied,'1');}"
                     + "}catch(e){return;}"
                     // Some seconds on, so what was set is on disk before the old copy's let go
                     + "setTimeout(function(){post('" + MIGRATE_PATH + "',false);},10000);"
@@ -661,6 +683,7 @@ final class LoopbackServer extends Thread {
             case 405: return "Method Not Allowed";
             case 413: return "Payload Too Large";
             case 500: return "Internal Server Error";
+            case 503: return "Service Unavailable";
             default: return "Unknown";
         }
     }

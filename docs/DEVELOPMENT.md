@@ -442,8 +442,8 @@ can't read `index.html` across origins, but not other apps on the phone, which c
 and read it as GeckoView does. So nothing there trusts the token alone: a file picker opens only
 while the game is in front, the player chooses every file it reads or writes, and the migrated
 settings are served only on the one launch that puts them in place. Connections are capped
-(`MAX_CONNECTIONS`), and a body over `MAX_BODY_BYTES` is answered and its connection closed, never
-read.
+(`MAX_CONNECTIONS`), and a body over `MAX_BODY_BYTES`, or one past `MAX_BODIES_BYTES` held at once
+(an export's body is held until it's written), is answered and its connection closed, never read.
 
 ### Building an APK
 
@@ -532,15 +532,18 @@ link, display and audio settings, language, and dismissed notices) out of the ol
 localStorage through a temporary real `android.webkit.WebView`, and a script `LoopbackServer` puts
 first in the real game page puts them in place the next time it loads. It fetches them
 synchronously, before the game's own scripts run, so the game reads them rather than a fresh save
-it would then write over them. Every other key goes in only where the new origin has none, and the
-save where it has none or only an untouched one (no runs, as cloud save takes the cloud's then).
-With progress on both, neither is written over: the old save is kept under the game's
+it would then write over them. The save goes in where the new origin has none or only an untouched
+one (no runs, as cloud save takes the cloud's then), and with it every other key the new origin
+doesn't have. With progress on both, neither is written over: the old save is kept under the game's
 unreadable-saves key, where Settings lists it to export, keeping as many as the game keeps
-(`UNREADABLE_KEPT` in `save.ts` and `LegacySaveMigrator.java`). Two rules keep a real save safe
-while this happens: `MainActivity` doesn't call `loadGame()` until the migration has answered or
-timed out, and the data is only cleared once the page reports back (`/__native/migrate`), ten
-seconds after putting it in place so that it's on disk first. Running it again changes nothing, so
-a page that goes before then just does it again on the next launch.
+(`UNREADABLE_KEPT` in `save.ts` and `LegacySaveMigrator.java`), and none of its other keys come.
+Its cloud link above all: beside the other save, cloud save would upload that one over the old
+save's cloud copy. Two rules keep a real save safe while this happens: `MainActivity` doesn't call
+`loadGame()` until the migration has answered or timed out, and the data is only cleared once the
+page reports back (`/__native/migrate`), ten seconds after putting it in place so that it's on disk
+first. A page that goes before then has marked it done in the new origin
+(`rune-survivors-android-migrated`), so the next launch only reports back, and undoes nothing the
+game did in between (a save, a cloud link removed).
 
 ### GitHub builds and releases
 

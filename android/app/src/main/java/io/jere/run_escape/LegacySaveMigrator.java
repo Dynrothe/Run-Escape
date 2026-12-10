@@ -43,7 +43,9 @@ import org.json.JSONTokener;
  *   on the new origin takes the old one, as cloud save's would, and otherwise the old save is
  *   kept under save.ts's own unreadable-saves key, so it shows up in Settings and can be
  *   exported from there like any other kept save (see LoopbackServer's injected script, which
- *   does this, since only the game page can write to the new origin).
+ *   does this, since only the game page can write to the new origin). The old origin's other
+ *   keys go with its save only: its cloud link beside a different save would upload that save
+ *   over the old one's cloud copy.
  *
  * The one real risk this must not reintroduce is the WebView dependency this app's GeckoView
  * port exists to remove: a device with no usable system WebView (this project's whole reason for
@@ -75,6 +77,10 @@ final class LegacySaveMigrator {
     static final String UNREADABLE_KEY = SAVE_KEY + "-unreadable-";
     // And save.ts's UNREADABLE_KEPT: how many such saves the game keeps
     static final int UNREADABLE_KEPT = 2;
+    // Set on the new origin once its page has put the migration in place. A page that runs it
+    // again before its ack (the app closed within the ack's wait) then only acks: by then the
+    // game may have saved, or unlinked cloud save, and a second pass would undo that.
+    static final String APPLIED_KEY = "rune-survivors-android-migrated";
 
     private LegacySaveMigrator() {
     }
