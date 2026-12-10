@@ -3,6 +3,14 @@
 What's changed in Run Escape, newest first. The game shows this on its title screen too (click
 the version in the corner).
 
+## Unreleased
+
+### Fixed
+
+- Co-op chat on phones and tablets: tapping the chat's box in a run moved your hero instead of
+  bringing up the keyboard, so there was no typing a message once the run had started. Fixed by
+  Okaeri.
+
 ## 0.40.1 - 2026-12-05
 
 ### Changed
