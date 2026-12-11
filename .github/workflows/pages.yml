@@ -1,0 +1,115 @@
+# Builds the website, with its slim cache, and publishes it on GitHub Pages. Run by hand (Actions,
+# Pages, Run workflow) on main. See GitHub Pages in docs/DEVELOPMENT.md for the setup it needs.
+name: Pages
+
+on:
+    workflow_dispatch:
+
+permissions: {}
+
+# One deploy at a time, and none cut off partway
+concurrency:
+    group: pages
+    cancel-in-progress: false
+
+jobs:
+    build:
+        runs-on: ubuntu-latest
+        timeout-minutes: 60
+        permissions:
+            contents: read
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version: 22
+
+            - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+              with:
+                  bun-version-file: package.json
+
+            - run: bun install --frozen-lockfile
+
+            - name: Find the game's cache
+              id: game-cache
+              run: |
+                  name=$(sed -n 's/.*GAME_CACHE_NAME = "\([^"]*\)".*/\1/p' src/game/cache.ts)
+                  test -n "$name"
+                  echo "name=$name" >> "$GITHUB_OUTPUT"
+
+            # The same key as the release's Linux job, so either one's download serves the other
+            - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              id: restore-cache
+              with:
+                  path: caches
+                  key: osrs-cache-${{ steps.game-cache.outputs.name }}
+
+            - name: Download the game's cache
+              if: steps.restore-cache.outputs.cache-hit != 'true'
+              env:
+                  CACHE_NAME: ${{ steps.game-cache.outputs.name }}
+              run: |
+                  bun run download-caches
+                  test -f "caches/$CACHE_NAME/main_file_cache.dat2"
+                  test -f caches/caches.json
+
+            - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              if: steps.restore-cache.outputs.cache-hit != 'true'
+              with:
+                  path: caches
+                  key: osrs-cache-${{ steps.game-cache.outputs.name }}
+
+            # VITE_COI_SERVICE_WORKER: Pages can't send the headers that make the page cross-origin
+            # isolated, so a service worker adds them (src/crossOriginIsolation.ts). The repository
+            # variables are the release's: co-op's relay, the run collector and cloud saves, each of
+            # which has to let in the Pages site's origin.
+            - run: bun run build
+              env:
+                  VITE_COI_SERVICE_WORKER: "1"
+                  VITE_COOP_URL: ${{ vars.COOP_URL }}
+                  VITE_RUN_ANALYTICS_URL: ${{ vars.RUN_ANALYTICS_URL }}
+                  VITE_CLOUD_SAVE_URL: ${{ vars.CLOUD_SAVE_URL }}
+
+            # The release's unit reads, so only the units whose inputs changed load from the full
+            # cache. Only units.json, as in the release: the slim cache is always loaded again and
+            # checked.
+            - name: Restore the slim cache's unit reads
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              id: restore-slim-units
+              with:
+                  path: caches/slim/units.json
+                  key: slim-units-v1-${{ steps.game-cache.outputs.name }}-${{ github.sha }}
+                  restore-keys: |
+                      slim-units-v1-${{ steps.game-cache.outputs.name }}-
+
+            - run: bun run slim-cache
+
+            - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              if: steps.restore-slim-units.outputs.cache-hit != 'true'
+              with:
+                  path: caches/slim/units.json
+                  key: ${{ steps.restore-slim-units.outputs.cache-primary-key }}
+
+            - name: Check the site has its service worker
+              run: test -f dist/coi-serviceworker.js
+
+            - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+              with:
+                  path: dist
+
+    deploy:
+        needs: build
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        permissions:
+            pages: write
+            id-token: write
+        environment:
+            name: github-pages
+            url: ${{ steps.deployment.outputs.page_url }}
+        steps:
+            - id: deployment
+              uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

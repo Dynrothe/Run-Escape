@@ -13,6 +13,7 @@ import { SITE_FILES_NAME, makeSiteFiles } from "./desktop/siteFiles";
 import { LAUNCHER_VERSION, MIN_ANDROID_APP } from "./desktop/version";
 import { isTrailerFile, trailerServerPlugin } from "./scripts/dev/trailer-server";
 import { createRelay, isMetricsOn, isMultiplayerOn } from "./server/coop-relay.mjs";
+import { SERVICE_WORKER_FILE } from "./src/crossOriginIsolation";
 
 const CACHES_ROOT = resolve(process.cwd(), "caches");
 
@@ -59,6 +60,30 @@ function buildIdFilePlugin(): Plugin {
                 type: "asset",
                 fileName: "build.json",
                 source: JSON.stringify({ build: BUILD_ID }),
+            });
+        },
+    };
+}
+
+// GitHub Pages' build (VITE_COI_SERVICE_WORKER=1) gets the service worker that adds the
+// headers Pages can't send, beside index.html so its scope is the game's folder
+// (src/crossOriginIsolation.ts)
+function coiServiceWorkerPlugin(): Plugin {
+    let on = false;
+    return {
+        name: "coi-service-worker",
+        apply: "build",
+        configResolved(config) {
+            on = config.env.VITE_COI_SERVICE_WORKER === "1";
+        },
+        generateBundle() {
+            if (!on) {
+                return;
+            }
+            this.emitFile({
+                type: "asset",
+                fileName: SERVICE_WORKER_FILE,
+                source: readFileSync(resolve(process.cwd(), "src/coi-serviceworker.js"), "utf8"),
             });
         },
     };
@@ -326,6 +351,7 @@ export default defineConfig({
         wasmGzipNoSourceMapPlugin(),
         leaveOutDevMapsPlugin(),
         buildIdFilePlugin(),
+        coiServiceWorkerPlugin(),
         trailerServerPlugin(),
         siteFilesPlugin(),
     ],
