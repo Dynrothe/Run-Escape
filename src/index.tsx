@@ -1,6 +1,7 @@
 import React, { Suspense, lazy } from "react";
 import ReactDOM from "react-dom/client";
 
+import { isolateWithServiceWorker } from "./crossOriginIsolation";
 import "./errorReporting";
 import { GameApp } from "./game/GameApp";
 import "./index.css";
@@ -49,22 +50,35 @@ const showFloorPreview =
 // (a build leaves it out: DEV is false there, so the import's never made)
 const FloorPreview = import.meta.env.DEV ? lazy(() => import("./game/ui/FloorPreview")) : undefined;
 
-const root = ReactDOM.createRoot(document.getElementById("root") as HTMLElement);
-root.render(
-    // <React.StrictMode>
-    showFloorPreview && FloorPreview ? (
-        <Suspense>
-            <FloorPreview />
-        </Suspense>
-    ) : showViewer ? (
-        <Suspense>
-            <MapViewerApp />
-        </Suspense>
-    ) : (
-        <GameApp />
-    ),
-    // </React.StrictMode>,
-);
+function render(): void {
+    const root = ReactDOM.createRoot(document.getElementById("root") as HTMLElement);
+    root.render(
+        // <React.StrictMode>
+        showFloorPreview && FloorPreview ? (
+            <Suspense>
+                <FloorPreview />
+            </Suspense>
+        ) : showViewer ? (
+            <Suspense>
+                <MapViewerApp />
+            </Suspense>
+        ) : (
+            <GameApp />
+        ),
+        // </React.StrictMode>,
+    );
+}
+
+// GitHub Pages' build isolates the page with a service worker first, which may load it again
+if (import.meta.env.VITE_COI_SERVICE_WORKER === "1") {
+    void isolateWithServiceWorker().then((reloading) => {
+        if (!reloading) {
+            render();
+        }
+    });
+} else {
+    render();
+}
 
 // If you want to start measuring performance in your app, pass a function
 // to log results (for example: reportWebVitals(console.log))

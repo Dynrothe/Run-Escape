@@ -149,6 +149,9 @@ with nginx and Apache examples. `bun run serve` serves the build with those head
 process with no packages, co-op's relay included (`bun run serve:singleplayer` leaves it out). The
 game only offers Multiplayer where a relay answers, so a plain static host serves it as a
 single-player game; see [Co-op relay](docs/DEVELOPMENT.md#co-op-relay).
+GitHub Pages can't send the headers, so its workflow (`.github/workflows/pages.yml`, run by hand)
+builds the site with a service worker that adds them; see
+[GitHub Pages](docs/DEVELOPMENT.md#github-pages) for its setup.
 `bun run serve` and the relay also serve player and room counts for monitoring (Prometheus), on the
 server itself only, at `http://127.0.0.1:8788/coop/metrics`; `MULTIPLAYER_METRICS=off` turns them
 off. See [multiplayer metrics](docs/DEVELOPMENT.md#optional-multiplayer-metrics).

@@ -27,6 +27,7 @@ go stale. Add anything that cost you time to work out.
 | The Android app keeping to it, and serving it          | `android/.../SiteGames.java`, `SiteUpdater.java`, `GamePathHandler`,   |
 |                                                        | `LoopbackServer.java`, `LegacySaveMigrator.java`                       |
 | The release workflow                                   | `.github/workflows/release.yml`                                        |
+| GitHub Pages: its workflow, the worker for the headers | `.github/workflows/pages.yml`, `src/crossOriginIsolation.ts`           |
 | The checks on a pull request                           | `.github/workflows/check.yml`                                          |
 | What review looks for, before you open a pull request  | `docs/PR-REVIEW.md`                                                    |
 | What's in the game, map by map                         | `docs/GAMEPLAY.md`                                                     |

@@ -189,6 +189,46 @@ Header set Cache-Control "no-cache"
 It needs HTTPS (or localhost) for the browser's cache storage, and a folder's address with its
 trailing slash (`/game/`, not `/game`), or the relative paths point at the parent folder.
 
+### GitHub Pages
+
+Pages only serves files: it can't send the two headers above, or choose `Cache-Control`. A build
+made with `VITE_COI_SERVICE_WORKER=1` makes up for the headers with a service worker,
+`coi-serviceworker.js` beside `index.html` (`src/coi-serviceworker.js`, put there by
+`coiServiceWorkerPlugin` in `vite.config.ts`), which adds them to every answer from the site.
+`src/crossOriginIsolation.ts` registers it before anything's drawn, and loads the page again
+under it; on later visits the page is under it from the start. A page loaded past it (a hard
+reload) loads again too. One the worker still can't isolate loads again only once (a mark in
+`sessionStorage`), then shows the game's own message, as does a browser with no service workers
+(Firefox's private windows). Other builds have neither the worker nor the code that registers it,
+and a page that's isolated already (the apps, a server that sends the headers) never registers it.
+
+`.github/workflows/pages.yml` builds the site with its slim cache, as the release does, and
+publishes it. It only runs by hand. To set it up:
+
+1. In the repository's Settings, Pages, set Source to GitHub Actions. On GitHub's free plan, Pages
+   needs a public repository.
+2. Run it from Actions, Pages, Run workflow, on `main`. The `github-pages` environment only lets
+   the default branch deploy unless you add others in its settings.
+3. It builds with the release's repository variables (`COOP_URL`, `RUN_ANALYTICS_URL`,
+   `CLOUD_SAVE_URL`). The Cloudflare relay lets in any site, but the cloud saves' and the run
+   collector's Workers only let in their `ALLOWED_ORIGINS`: add `https://<owner>.github.io` to
+   both and deploy them, or cloud save and Share run stats fail on the Pages site.
+
+What's different from a server of your own:
+
+- **Its address** is `https://<owner>.github.io/<repository>/`. Saves belong to the origin, so
+  they don't come over from another site (players export and import them), and every Pages
+  project of the same owner shares that origin's storage.
+- **Every file is sent with `max-age=600`.** For up to 10 minutes after a deploy, a browser can
+  have the old `index.html` and the new `caches.json`: the game reloads once and then says what's
+  wrong (above). The chunks can't be marked as kept for good, but the game keeps them in the
+  Cache API itself.
+- **A deploy replaces the whole site**, old chunks and all, so a page that was still loading them
+  stops partway. Loading it again gets the new ones.
+- **A site can be at most 1 GB.** The slim build is far under that. The map viewer
+  (`?viewer=1`) needs the full cache, which this doesn't publish.
+- **The cache is Jagex's.** Published this way, it's served by GitHub, under GitHub's terms.
+
 ### Co-op relay
 
 The simplest way to host everything: `bun run serve` (`node server/serve.mjs`, no packages) serves
