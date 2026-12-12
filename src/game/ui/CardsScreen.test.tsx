@@ -105,11 +105,12 @@ test("opens the free pack as a deck on the mat, dealing a card each press, and p
         fireEvent.click(screen.getByRole("button", { name: "Open your free pack (1)" }));
         const mat = screen.getByRole("dialog");
         fireEvent.click(screen.getByRole("button", { name: `The deck, ${PACK_SIZE} cards left` }));
-        expect(
-            screen.getByRole("button", { name: `The deck, ${PACK_SIZE - 1} cards left` }),
-        ).toBeInTheDocument();
+        const deck = screen.getByRole("button", { name: `The deck, ${PACK_SIZE - 1} cards left` });
         expect(mat.querySelectorAll(".ui-tcg-deal")).toHaveLength(1);
         turnAll();
+        // The deck stays to fade out, but can't be focused or used once it's empty.
+        expect(deck).toBeInTheDocument();
+        expect(deck).toBeDisabled();
         expect(screen.queryByRole("button", { name: /^The deck/ })).toBeNull();
         expect(mat.querySelectorAll(".ui-tcg-deal")).toHaveLength(PACK_SIZE);
         // The focus goes on to Done, for a keyboard or a controller

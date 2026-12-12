@@ -2106,7 +2106,9 @@ involved.
   dealing the top one face up into the row with a turn (none with `prefers-reduced-motion`); the
   row is scaled to the mat's own room (`matLayout`, measured, as the UI can be drawn bigger than
   the window), not below a size its words can be read at where the height allows, and overlaps the
-  cards where it's still too wide. The mat's slots, dealt cards and deck are a small card's size,
+  cards where it's still too wide. On the last deal, the empty deck fades out while the row
+  centers and grows into the space it leaves. Reduced motion skips both transitions. The mat's
+  slots, dealt cards and deck are a small card's size,
   as `MAT_ROW_HEIGHT` is, so they change with `.ui-tcg-small`; its faces and backs use the large
   pictures (`large` on `CardFace` and `CardBack`), as the mat draws them up to 2.4 times their
   size. A dealt card pressed shows big in the same window.
