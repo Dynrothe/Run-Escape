@@ -53,6 +53,10 @@ const THICKET_SEED = 52;
 const STEEP = 16;
 // The mountain rock's overlay, as the map files store it (cache id 82)
 const MOUNTAIN_ROCK = 83;
+// The cliff between the clearing and the ruined town uses a dark overlay (cache id 221).
+// It also paints ordinary ground elsewhere, so only the cliff's stretch is blocked.
+const CLIFF_OVERLAY = 222;
+const CLEARING_CLIFF = { x0: 97, y0: 123, x1: 132, y1: 177 };
 // None near the clearing: the safe circle's ground is open all round it
 const CLEAR_OF_CLEARING = 14;
 // The undergrowth (soft scenery that blocks: plants, bushes, ferns, mushrooms) comes off the opened
@@ -184,9 +188,18 @@ function buildDetail(context: BuildContext): GeneratedMap {
     const ground = new Ground(SIZE, SIZE);
     const wood = cutPrefab(context.maps, REAL_X, REAL_Y, SIZE, SIZE);
     const noise = createNoise(THICKET_SEED, 2);
-    const mountain = (x: number, y: number) =>
-        wood.levels[0].overlays[x + y * SIZE] === MOUNTAIN_ROCK ||
-        getTileSlope(wood.levels[0].heights, SIZE + 1, x, y) > STEEP;
+    const mountain = (x: number, y: number) => {
+        const overlay = wood.levels[0].overlays[x + y * SIZE];
+        return (
+            overlay === MOUNTAIN_ROCK ||
+            (overlay === CLIFF_OVERLAY &&
+                x >= CLEARING_CLIFF.x0 &&
+                x <= CLEARING_CLIFF.x1 &&
+                y >= CLEARING_CLIFF.y0 &&
+                y <= CLEARING_CLIFF.y1) ||
+            getTileSlope(wood.levels[0].heights, SIZE + 1, x, y) > STEEP
+        );
+    };
     // Whether a tile's ground is opened up: inside the arena, past the edge's band of wood, out of
     // the thickets and off the hills' faces; and always round the clearing
     const opened = (x: number, y: number): boolean => {
