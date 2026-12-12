@@ -79,7 +79,7 @@ describe("Stranglewood mountain collision", () => {
     });
 
     it.runIf(existsSync(`caches/${GAME_CACHE_NAME}`))(
-        "blocks the real mountains without closing the bridges or the boss clearing",
+        "blocks the real mountains and the clearing's cliff without closing paths or bridges",
         async () => {
             const script = `
             import assert from "node:assert/strict";
@@ -115,6 +115,12 @@ describe("Stranglewood mountain collision", () => {
             }
             assert(mountains > 0);
             assert(bridges > 0);
+            // The cliff between Vardorvis's clearing and the ruined town has gentle patches
+            // on both sides of its steep face. Neither side should open into a ledge.
+            assert(steps.isSolid(108, 138), "cliff ledge on the clearing side");
+            assert(steps.isSolid(123, 141), "cliff ledge on the town side");
+            assert(!steps.isSolid(108, 139), "ground next to the cliff in the clearing");
+            assert(!steps.isSolid(128, 141), "ground next to the cliff in the town");
             const { spawn } = STRANGLEWOOD_RECIPE;
             assert(!steps.isSolid(spawn.x, spawn.y));
             assert(!steps.isSolid(spawn.x, spawn.y + 6));

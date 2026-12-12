@@ -3,6 +3,12 @@
 What's changed in Run Escape, newest first. The game shows this on its title screen too (click
 the version in the corner).
 
+## Unreleased
+
+### Fixed
+
+- The cliff beside Vardorvis's clearing in the Stranglewood can no longer be walked on.
+
 ## 0.41.0 - 2026-12-10
 
 ### Added
