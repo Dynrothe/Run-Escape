@@ -3,6 +3,12 @@
 What's changed in Run Escape, newest first. The game shows this on its title screen too (click
 the version in the corner).
 
+## Unreleased
+
+### Fixed
+
+- Low wooden bases make the Wilderness's path-blocking skeletons and bone piles easier to spot. Fixed by Deivid Smarzaro.
+
 ## 0.41.0 - 2026-12-10
 
 ### Added

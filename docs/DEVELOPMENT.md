@@ -1254,13 +1254,14 @@ have low wooden bases, made from the cache's Tree stump (loc 1354, model 1635), 
 passable foliage: Karamja's loc 1398 even shares its model with a "Plant" (loc 1390) you can walk
 through. The Jungle plants get one wherever they stand. The Barrows' Plants are generic, standing
 all over the world (Kourend, Varlamore, Lumbridge, Slepe beside it on the Theatre of Blood's map),
-so they only get one in the Barrows map's squares (`BARROWS_SQUARES`, its arena), which
-`SdMapDataLoader` passes it. `src/mapviewer/webgl/loc/PlantBarriers.ts` adds them to the static
-render list in `SdMapDataLoader`, not to the scene or cache definitions: collision, pathfinding and
-the minimap stay unchanged. It copies the model, scales it to sit under the plant's leaves, keeps
+so they only get one in the Barrows arena's squares. The Wilderness arena's blocking Skeleton and
+Bones locs get the same bases, sized to the bones even when they span several tiles.
+`src/mapviewer/webgl/loc/SceneryBarriers.ts` adds them to the static render list in `SdMapDataLoader`,
+not to the scene or cache definitions: collision, pathfinding and the minimap stay unchanged. It
+copies the stump model, scales it to sit under the scenery (at most a tile wide for plants), keeps
 one copy for each size in a map square, and fits each to the terrain. A plant still blocks out to
-its leaves, past the base. Plants with `clipType` 0 get none, and animated or
-transforming plants never reach the list (`getSceneLocs` keeps them as entities). Without the
+its leaves, past the base. Locs with `clipType` 0 get none, and animated or transforming locs
+never reach the list (`getSceneLocs` keeps them as entities). Without the
 stump model it logs an error and draws no bases, rather than failing the map square. Keep this
 decoration separate from `RegionDataLoader`'s footprints and `LocOverrides`. The slim cache's map
 pass runs the same loader, so it collects the stump model by itself.
