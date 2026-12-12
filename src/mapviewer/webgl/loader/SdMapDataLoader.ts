@@ -38,9 +38,9 @@ import {
     isModelFaceTransparent,
 } from "../buffer/SceneBuffer";
 import { LocAnimatedGroup } from "../loc/LocAnimatedGroup";
-import { addPlantBarrierBases } from "../loc/PlantBarriers";
 import { SceneLocEntity } from "../loc/SceneLocEntity";
 import { getLocLeftOut, getSceneLocs, isLowDetail } from "../loc/SceneLocs";
+import { addSceneryBarrierBases } from "../loc/SceneryBarriers";
 import { createNpcDatas } from "../npc/NpcData";
 import { NpcSpawnGroup } from "../npc/NpcSpawnGroup";
 import { SdMapData } from "./SdMapData";
@@ -772,7 +772,7 @@ export class SdMapDataLoader implements RenderDataLoader<SdMapLoaderInput, SdMap
             getLocLeftOut(hiddenLocs, baseX, baseY),
         );
         const sceneModels = sceneLocs.locs;
-        addPlantBarrierBases(locModelLoader, sceneModels, scene, borderSize, mapX, mapY);
+        addSceneryBarrierBases(locModelLoader, sceneModels, scene, borderSize, mapX, mapY);
 
         // Create loc animated groups and add transformed locs
         const locAnimatedGroups = addLocEntities(

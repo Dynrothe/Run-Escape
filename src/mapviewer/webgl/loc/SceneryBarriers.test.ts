@@ -7,7 +7,7 @@ import { Scene } from "../../../rs/scene/Scene";
 import { InteractType } from "../InteractType";
 import { getModelBounds } from "../buffer/CullGrid";
 import { ContourGroundType, SceneModel } from "../buffer/SceneBuffer";
-import { addPlantBarrierBases } from "./PlantBarriers";
+import { addSceneryBarrierBases } from "./SceneryBarriers";
 
 const CACHE: CacheInfo = {
     name: "test",
@@ -23,6 +23,7 @@ const BORDER = 6;
 const KARAMJA = [44, 46] as const;
 const BARROWS = [55, 51] as const;
 const SLEPE = [57, 51] as const;
+const BONE_YARD = [50, 58] as const;
 
 function model(width = 200, depth = 200, height = 100): Model {
     const result = new Model();
@@ -73,12 +74,12 @@ function fixture() {
     return { loader, stump, scene };
 }
 
-describe("plant barrier bases", () => {
+describe("scenery barrier bases", () => {
     test("adds bases to the selected jungle plants, not similar passable plants or other scenery", () => {
         const { loader, scene } = fixture();
         const ids = [1204, 1398, 1399, 1400, 1401, 1402, 1390, 1314, 9010];
         const models = ids.map((id) => plant(id));
-        addPlantBarrierBases(loader, models, scene, BORDER, ...KARAMJA);
+        addSceneryBarrierBases(loader, models, scene, BORDER, ...KARAMJA);
         expect(models.slice(ids.length).map((p) => p.interactId)).toEqual(ids.slice(0, 6));
     });
 
@@ -87,7 +88,7 @@ describe("plant barrier bases", () => {
         const ids = [1391, 1393, 5331, 5332, 5333, 5334, 9604, 9605, 9606];
         const models = [...ids, 5335, 5336, 1390, 1314, 9010].map((id) => plant(id));
         const originals = [...models];
-        addPlantBarrierBases(loader, models, scene, BORDER, ...BARROWS);
+        addSceneryBarrierBases(loader, models, scene, BORDER, ...BARROWS);
         expect(models.slice(0, originals.length)).toEqual(originals);
         expect(models.slice(originals.length).map((p) => p.interactId)).toEqual(ids);
     });
@@ -98,10 +99,44 @@ describe("plant barrier bases", () => {
         (mapX, mapY) => {
             const { loader, scene } = fixture();
             const models = [1391, 1393, 5331, 5334, 9606].map((id) => plant(id));
-            addPlantBarrierBases(loader, models, scene, BORDER, mapX, mapY);
+            addSceneryBarrierBases(loader, models, scene, BORDER, mapX, mapY);
             expect(models).toHaveLength(5);
         },
     );
+
+    test("marks Wilderness skeletons and bone piles, not passable bones or adjacent scenery", () => {
+        const { loader, scene } = fixture();
+        loader.locTypeLoader.load(14605).clipType = 0;
+        const ids = [14575, 14602, 14613, 14645, 14653];
+        const originals = [...ids, 14605, 659, 14596, 14617].map((id) => plant(id));
+        const models = [...originals];
+        addSceneryBarrierBases(loader, models, scene, BORDER, ...BONE_YARD);
+        expect(models.slice(0, originals.length)).toEqual(originals);
+        expect(models.slice(originals.length).map((loc) => loc.interactId)).toEqual(ids);
+    });
+
+    test("does not mark those bone locs outside the Wilderness arena", () => {
+        const { loader, scene } = fixture();
+        const models = [plant(14602), plant(14613)];
+        addSceneryBarrierBases(loader, models, scene, BORDER, 52, 58);
+        expect(models).toHaveLength(2);
+        expect(loader.getModelAnimated).not.toHaveBeenCalled();
+    });
+
+    test("keeps bases low and follows the footprint of multi-tile bone piles", () => {
+        const { loader, scene } = fixture();
+        const models = [plant(14615, model(126, 352)), plant(14615, model(352, 126))];
+        addSceneryBarrierBases(loader, models, scene, BORDER, ...BONE_YARD);
+        expect(
+            models.slice(2).map(({ model }) => {
+                const { minX, maxX, minY, minZ, maxZ } = getModelBounds(model);
+                return [maxX - minX, maxZ - minZ, minY];
+            }),
+        ).toEqual([
+            [94, 264, -11],
+            [264, 94, -11],
+        ]);
+    });
 
     test.each([
         [1399, KARAMJA],
@@ -111,7 +146,7 @@ describe("plant barrier bases", () => {
         const { loader, scene } = fixture();
         loader.locTypeLoader.load(id).clipType = 0;
         const models = [plant(id)];
-        addPlantBarrierBases(loader, models, scene, BORDER, square[0], square[1]);
+        addSceneryBarrierBases(loader, models, scene, BORDER, square[0], square[1]);
         expect(models).toHaveLength(1);
         expect(loader.getModelAnimated).not.toHaveBeenCalled();
     });
@@ -119,7 +154,7 @@ describe("plant barrier bases", () => {
     test("a plant with no size to go by is skipped, and the rest still get bases", () => {
         const { loader, scene } = fixture();
         const models = [plant(1399, model(1, 200)), plant()];
-        addPlantBarrierBases(loader, models, scene, BORDER, ...KARAMJA);
+        addSceneryBarrierBases(loader, models, scene, BORDER, ...KARAMJA);
         expect(models).toHaveLength(3);
         expect(models[2].interactId).toBe(1399);
     });
@@ -129,7 +164,7 @@ describe("plant barrier bases", () => {
         const original = plant();
         const models = [original];
         const before = Array.from(stump.verticesX);
-        addPlantBarrierBases(loader, models, scene, BORDER, ...KARAMJA);
+        addSceneryBarrierBases(loader, models, scene, BORDER, ...KARAMJA);
         expect(models[0]).toBe(original);
         expect(models[1].model).not.toBe(stump);
         expect(Array.from(stump.verticesX)).toEqual(before);
@@ -141,7 +176,7 @@ describe("plant barrier bases", () => {
     test("reuses the same scaled mesh and loads the cache asset only once per square", () => {
         const { loader, scene } = fixture();
         const models = [plant(), plant()];
-        addPlantBarrierBases(loader, models, scene, BORDER, ...KARAMJA);
+        addSceneryBarrierBases(loader, models, scene, BORDER, ...KARAMJA);
         expect(models[2].model).toBe(models[3].model);
         expect(loader.getModelAnimated).toHaveBeenCalledExactlyOnceWith(
             expect.objectContaining({ id: 1354 }),
@@ -163,7 +198,7 @@ describe("plant barrier bases", () => {
         (width, depth, baseWidth, baseDepth) => {
             const { loader, scene } = fixture();
             const models = [plant(1398, model(width, depth))];
-            addPlantBarrierBases(loader, models, scene, BORDER, ...KARAMJA);
+            addSceneryBarrierBases(loader, models, scene, BORDER, ...KARAMJA);
             const bounds = getModelBounds(models[1].model);
             expect(bounds.maxX - bounds.minX).toBe(baseWidth);
             expect(bounds.maxZ - bounds.minZ).toBe(baseDepth);
@@ -176,7 +211,7 @@ describe("plant barrier bases", () => {
         const { loader, scene } = fixture();
         const original = { ...plant(), lowDetail: true, level: 1, heightOffset: 3 };
         const models = [original];
-        addPlantBarrierBases(loader, models, scene, BORDER, ...KARAMJA);
+        addSceneryBarrierBases(loader, models, scene, BORDER, ...KARAMJA);
         expect(models[1]).toMatchObject({
             ...original,
             model: expect.any(Model),
@@ -191,7 +226,7 @@ describe("plant barrier bases", () => {
         }
         const heights = scene.tileHeights[0].map((row) => Array.from(row));
         const models = [{ ...plant(), sceneHeight: -136 }];
-        addPlantBarrierBases(loader, models, scene, BORDER, ...KARAMJA);
+        addSceneryBarrierBases(loader, models, scene, BORDER, ...KARAMJA);
         const base = models[1].model;
         expect(base.contourVerticesY).toBeDefined();
         expect(base.contourVerticesY).not.toEqual(base.verticesY);
@@ -205,7 +240,7 @@ describe("plant barrier bases", () => {
         const error = vi.spyOn(console, "error").mockImplementation(() => {});
         try {
             const models = [plant(), plant()];
-            addPlantBarrierBases(loader, models, scene, BORDER, ...KARAMJA);
+            addSceneryBarrierBases(loader, models, scene, BORDER, ...KARAMJA);
             expect(models).toHaveLength(2);
             expect(error).toHaveBeenCalledOnce();
         } finally {
