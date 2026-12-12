@@ -725,14 +725,14 @@ function useMatLayout(deck: boolean): {
     layout: { scale: number; overlap: number };
 } {
     const ref = useRef<HTMLDivElement>(null);
-    const [layout, setLayout] = useState({ scale: 1, overlap: 0 });
+    const [size, setSize] = useState<{ width: number; height: number }>();
     // Before it's painted, so it's never drawn at the wrong size first
     useLayoutEffect(() => {
         const mat = ref.current;
         if (!mat) {
             return;
         }
-        const measure = () => setLayout(matLayout(mat.clientWidth, mat.clientHeight, deck));
+        const measure = () => setSize({ width: mat.clientWidth, height: mat.clientHeight });
         measure();
         if (typeof ResizeObserver === "undefined") {
             return;
@@ -740,8 +740,11 @@ function useMatLayout(deck: boolean): {
         const observer = new ResizeObserver(measure);
         observer.observe(mat);
         return () => observer.disconnect();
-    }, [deck]);
-    return { ref, layout };
+    }, []);
+    return {
+        ref,
+        layout: size ? matLayout(size.width, size.height, deck) : { scale: 1, overlap: 0 },
+    };
 }
 
 // A pack just opened, on a playmat that takes the whole screen: its cards in one deck face down,
@@ -812,19 +815,23 @@ function PackWindow({
                     <p className="ui-tcg-mat-hint">{t("cards.pack_hint")}</p>
                 </div>
                 <div
-                    className="ui-tcg-mat-play"
-                    style={{ zoom: scale, "--mat-overlap": `${overlap}px` } as CSSProperties}
+                    className={"ui-tcg-mat-play" + (allTurned ? " ui-tcg-mat-all-turned" : "")}
+                    style={
+                        { "--mat-scale": scale, "--mat-overlap": `${overlap}px` } as CSSProperties
+                    }
                 >
-                    {left > 0 && (
+                    <div className="ui-tcg-mat-hand">
                         <div className="ui-tcg-mat-deck">
                             <button
                                 className="ui-tcg-deck"
-                                aria-label={tp("cards.deck", left)}
+                                aria-label={left > 0 ? tp("cards.deck", left) : undefined}
+                                aria-hidden={allTurned || undefined}
+                                disabled={allTurned}
                                 // While Turn all over deals, the deck's dealing itself
                                 onClick={rushing ? undefined : deal}
                             >
-                                {/* The stack, a card for each left, each a little off the last */}
-                                {Array.from({ length: left }, (_, i) => (
+                                {/* Keep the last back for the deck's exit */}
+                                {Array.from({ length: Math.max(1, left) }, (_, i) => (
                                     <span
                                         key={i}
                                         className="ui-tcg-deck-card"
@@ -835,51 +842,51 @@ function PackWindow({
                                 ))}
                             </button>
                         </div>
-                    )}
-                    <ol className="ui-tcg-mat-row">
-                        {cards.map((dealtCard, i) => (
-                            <li key={i} className="ui-tcg-mat-slot">
-                                {i < dealt && (
-                                    <button
-                                        className="ui-tcg-deal"
-                                        aria-label={
-                                            dealtCard.card.name() +
-                                            (dealtCard.alsoUnlocks
-                                                ? `. ${t("cards.also_unlocks", {
-                                                      list: list(
-                                                          dealtCard.alsoUnlocks.map((c) =>
-                                                              c.name(),
+                        <ol className="ui-tcg-mat-row">
+                            {cards.map((dealtCard, i) => (
+                                <li key={i} className="ui-tcg-mat-slot">
+                                    {i < dealt && (
+                                        <button
+                                            className="ui-tcg-deal"
+                                            aria-label={
+                                                dealtCard.card.name() +
+                                                (dealtCard.alsoUnlocks
+                                                    ? `. ${t("cards.also_unlocks", {
+                                                          list: list(
+                                                              dealtCard.alsoUnlocks.map((c) =>
+                                                                  c.name(),
+                                                              ),
                                                           ),
-                                                      ),
-                                                  })}`
-                                                : "")
-                                        }
-                                        onClick={() => onView(dealtCard)}
-                                    >
-                                        <span className="ui-tcg-deal-back" aria-hidden="true">
-                                            <CardBack size="small" large />
-                                        </span>
-                                        <span
-                                            className={
-                                                "ui-tcg-deal-face" +
-                                                (dealtCard.foil ? " ui-tcg-deal-foil" : "")
+                                                      })}`
+                                                    : "")
                                             }
+                                            onClick={() => onView(dealtCard)}
                                         >
-                                            <CardFace
-                                                card={dealtCard.card}
-                                                rarity={dealtCard.rarity}
-                                                size="small"
-                                                isNew={dealtCard.isNew}
-                                                foil={dealtCard.foil}
-                                                moving
-                                                large
-                                            />
-                                        </span>
-                                    </button>
-                                )}
-                            </li>
-                        ))}
-                    </ol>
+                                            <span className="ui-tcg-deal-back" aria-hidden="true">
+                                                <CardBack size="small" large />
+                                            </span>
+                                            <span
+                                                className={
+                                                    "ui-tcg-deal-face" +
+                                                    (dealtCard.foil ? " ui-tcg-deal-foil" : "")
+                                                }
+                                            >
+                                                <CardFace
+                                                    card={dealtCard.card}
+                                                    rarity={dealtCard.rarity}
+                                                    size="small"
+                                                    isNew={dealtCard.isNew}
+                                                    foil={dealtCard.foil}
+                                                    moving
+                                                    large
+                                                />
+                                            </span>
+                                        </button>
+                                    )}
+                                </li>
+                            ))}
+                        </ol>
+                    </div>
                 </div>
                 <div className="ui-tcg-mat-foot">
                     {allTurned ? (

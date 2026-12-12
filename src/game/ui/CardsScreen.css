@@ -820,20 +820,52 @@
     min-height: 44px;
 }
 
-/* The deck and the row: laid out at small cards' size, the whole scaled to the screen (zoom) */
+/* Center the deck and row together until the last card is dealt, then center just the row. */
 .ui-tcg-mat-play {
+    --mat-deck-width: 140px;
+    --mat-gap: 12px;
+    --mat-settle: 400ms ease-out;
+    --mat-deck-offset: calc((var(--mat-deck-width) + var(--mat-gap)) / 2);
     position: relative;
     z-index: 1;
-    display: flex;
-    align-items: center;
-    gap: 12px;
+    flex: 1;
+    align-self: stretch;
+}
+
+.ui-tcg-mat-hand {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max-content;
+    transform: translate(-50%, -50%) scale(var(--mat-scale)) translateX(var(--mat-deck-offset));
+}
+
+.ui-tcg-mat-all-turned {
+    --mat-deck-offset: 0px;
+}
+
+.ui-tcg-mat-all-turned .ui-tcg-mat-hand {
+    transition: transform var(--mat-settle);
 }
 
 .ui-tcg-mat-deck {
-    position: relative;
-    flex-shrink: 0;
-    width: 140px;
+    position: absolute;
+    right: calc(100% + var(--mat-gap));
+    top: 50%;
+    width: var(--mat-deck-width);
     height: 187px;
+    transform: translateY(-50%);
+}
+
+.ui-tcg-mat-all-turned .ui-tcg-mat-deck {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(calc(-50% - 12px));
+    transition:
+        opacity 150ms ease-out,
+        transform 150ms ease-out,
+        visibility 150ms step-end;
 }
 
 /* The deck: its cards stacked, each a little up and left of the one under it */
@@ -863,7 +895,7 @@
     padding: 0;
     list-style: none;
     display: flex;
-    gap: 12px;
+    gap: var(--mat-gap);
 }
 
 /* Where each card lands, marked on the felt; where the row's too wide for the screen, each overlaps
@@ -878,6 +910,10 @@
 
 .ui-tcg-mat-slot + .ui-tcg-mat-slot {
     margin-left: calc(-1 * var(--mat-overlap, 0px));
+}
+
+.ui-tcg-mat-all-turned .ui-tcg-mat-slot + .ui-tcg-mat-slot {
+    transition: margin-left var(--mat-settle);
 }
 
 /* A card dealt: it slides out from the deck as it turns face up, its back showing for the first
@@ -924,6 +960,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+    .ui-tcg-mat-all-turned .ui-tcg-mat-hand,
+    .ui-tcg-mat-all-turned .ui-tcg-mat-deck,
+    .ui-tcg-mat-all-turned .ui-tcg-mat-slot + .ui-tcg-mat-slot {
+        transition: none;
+    }
+
     .ui-tcg-deal {
         animation: none;
     }
