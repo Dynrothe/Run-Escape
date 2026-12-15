@@ -415,9 +415,9 @@ describe("Thanksgiving rewards", () => {
             sim.damageEnemy(bird, 1e9, 0, sim.player.x, sim.player.y);
             return [...sim.trophies].sort();
         };
-        const chompyTrophies = TROPHIES.filter((trophy) => trophy.from.kind === "enemy").map(
-            ({ id }) => id,
-        );
+        const chompyTrophies = TROPHIES.filter(
+            (trophy) => trophy.from.kind === "enemy" && trophy.from.enemyId === "chompy_bird",
+        ).map(({ id }) => id);
 
         expect(killChompy("thanksgiving")).toEqual(chompyTrophies.sort());
         expect(killChompy("halloween")).toEqual([]);
@@ -435,7 +435,9 @@ describe("Thanksgiving rewards", () => {
         };
 
         expect(announced()).toHaveLength(
-            TROPHIES.filter((trophy) => trophy.from.kind === "enemy").length,
+            TROPHIES.filter(
+                (trophy) => trophy.from.kind === "enemy" && trophy.from.enemyId === "chompy_bird",
+            ).length,
         );
         expect(announced()).toEqual([]);
     });

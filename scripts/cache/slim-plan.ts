@@ -30,6 +30,7 @@ import { PETS } from "../../src/game/content/pets";
 import { portraitRequest } from "../../src/game/content/portraitConfig";
 import { getPortrait } from "../../src/game/content/portraits";
 import { POWER_UPS, THRALLS } from "../../src/game/content/powerups";
+import { PRESENT_OUTCOMES } from "../../src/game/content/presents";
 import { QUEST_ICON_OBJ_IDS } from "../../src/game/content/questIcons";
 import { RAID_SUPPLIES } from "../../src/game/content/raids";
 import { RANDOM_EVENTS } from "../../src/game/content/randomEvents";
@@ -232,6 +233,8 @@ function getContentObjIds(): number[] {
             RAID_SUPPLIES,
             GAUNTLET_BLESSINGS,
             CRONDIS,
+            // The eggnog's look, a buff no item gives
+            PRESENT_OUTCOMES,
         },
         "",
     );

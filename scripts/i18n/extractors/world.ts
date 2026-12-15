@@ -1,7 +1,7 @@
 // The world's English (locales/en/world.json): what enemies, bosses, maps, raids, random events,
 // the pumpkins and the floors say. The texts stay in the content's .ts files; this reads them off
 // the definitions. Keys: enemy.*, boss.*, fun.*, map.*, raid.*, event.*, nightmare.*, phosani.*,
-// zachariah.*, tob.*, pumpkin.*, floor.*, act.*, invocation.* (a run's), relic.*, remix.*,
+// zachariah.*, tob.*, pumpkin.*, present.*, floor.*, act.*, invocation.* (a run's), relic.*, remix.*,
 // gauntlet.*
 //
 // The Sim emits these texts as they are in English and the drawing layer calls tl(text) on them,
@@ -15,6 +15,7 @@ import { FUN_MAPS } from "../../../src/game/content/fun/maps";
 import { BLESSINGS } from "../../../src/game/content/gauntlet";
 import { RUN_INVOCATIONS } from "../../../src/game/content/invocations";
 import { MAPS } from "../../../src/game/content/maps";
+import { PRESENT_OUTCOMES } from "../../../src/game/content/presents";
 import { RAID_MAPS, RAID_SUPPLIES, RAID_SUPPLY_CHEST } from "../../../src/game/content/raids";
 import { RANDOM_EVENTS } from "../../../src/game/content/randomEvents";
 import { RELICS } from "../../../src/game/content/relics";
@@ -146,6 +147,8 @@ function mapMessages(): Messages {
         put(messages, `map.${map.id}.desc`, map.description);
         put(messages, `map.${map.id}.warning`, map.finalBossWarning);
         put(messages, `map.${map.id}.victory`, map.victoryText);
+        // What its events say as they come (RunEventDef.message: Christmas Eve's days)
+        map.events.forEach((event, i) => put(messages, `map.${map.id}.event.${i}`, event.message));
         put(messages, `map.${map.id}.ability`, map.fight?.ability?.name);
         // Its coaching hint's own words (FightAbilityDef.guideText), round the button's name
         put(messages, `map.${map.id}.ability.guide.before`, map.fight?.ability?.guideText?.[0]);
@@ -224,6 +227,20 @@ function turkeyMessages(): Messages {
         put(messages, `turkey.${i}.message`, outcome.message);
         if (outcome.does.kind === "effect") {
             put(messages, `turkey.${i}.effect`, (outcome.does.effect as { name?: string }).name);
+        }
+    });
+    return messages;
+}
+
+// Christmas Eve's presents, the same way
+function presentMessages(): Messages {
+    const messages: Messages = {};
+    put(messages, "present.shout.nice", "Nice!");
+    put(messages, "present.shout.naughty", "Naughty!");
+    PRESENT_OUTCOMES.forEach((outcome, i) => {
+        put(messages, `present.${i}.message`, outcome.message);
+        if (outcome.does.kind === "effect") {
+            put(messages, `present.${i}.effect`, (outcome.does.effect as { name?: string }).name);
         }
     });
     return messages;
@@ -315,6 +332,7 @@ export default function extract(): Messages {
         ...raidMessages(),
         ...pumpkinMessages(),
         ...turkeyMessages(),
+        ...presentMessages(),
         ...floorMessages(),
         ...actMessages(),
         ...invocationAndRelicMessages(),

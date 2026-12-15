@@ -3347,7 +3347,7 @@ export type WaveDef = {
     maxAlive: number;
 };
 
-export type RunEventDef =
+export type RunEventDef = (
     | { at: number; kind: "elite"; enemyId: string }
     | { at: number; kind: "ring"; enemyId: string; count: number }
     // Mid-run bosses, which drop an elite (or the odd master) casket, and the
@@ -3355,7 +3355,12 @@ export type RunEventDef =
     // map, when they're not its own.
     // inArena: it turns up inside the map's bossArena, a few tiles from the player, not out past
     // it (the Scarab Mages' elder, while the first's being fought)
-    | { at: number; kind: "boss" | "finalBoss"; enemyId: string; hp?: number; inArena?: boolean };
+    | { at: number; kind: "boss" | "finalBoss"; enemyId: string; hp?: number; inArena?: boolean }
+) & {
+    // On screen as it comes, for longer than a notice (Christmas Eve's days, a line of the carol
+    // each)
+    message?: string;
+};
 
 // Levels past from needing more experience than they would anywhere else, more for each, up to
 // times as much from level to on (stretchedXp in core/xp.ts): the first few come as fast as
@@ -5380,6 +5385,8 @@ export type PowerUpEffect =
     | { kind: "pumpkin" }
     // Carved as a feast or a fowl trick (see TurkeyDay.ts)
     | { kind: "cooked_turkey" }
+    // Opened as nice or naughty (see presents.ts)
+    | { kind: "present" }
     // Everything within range runs laps around the player at this many times
     // its speed, radius tiles out, and can't attack; a line for the player to
     // shout

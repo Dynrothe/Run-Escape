@@ -110,6 +110,7 @@ function trophyMap(trophy: TrophyDef): string | undefined {
     const from = trophy.from;
     if (from.kind === "pumpkin") return "halloween";
     if (from.kind === "turkey") return "thanksgiving";
+    if (from.kind === "present") return "christmas";
     if (from.kind === "tombs") return "tombs_of_amascut";
     if (from.kind === "combatTier") return undefined;
     return from.mapId;

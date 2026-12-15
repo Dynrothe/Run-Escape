@@ -1,5 +1,10 @@
 import { tr } from "../i18n";
 import { ARCHIVE_HEART_BOSS_ARENA, ARCHIVE_HEART_RECIPE } from "../scaperune/maps/archiveHeart";
+import {
+    CHRISTMAS_BOSS_ARENA,
+    CHRISTMAS_EVE,
+    CHRISTMAS_PROPS,
+} from "../scaperune/maps/christmasEve";
 import { SCAPERUNE_DEV_MAPS } from "../scaperune/maps/devMaps";
 import { DUKES_ROOM_RECIPE } from "../scaperune/maps/dukesRoom";
 import {
@@ -73,7 +78,12 @@ import {
     VARDORVIS_START_DISTANCE,
     VARDORVIS_SWORD_LEVEL,
 } from "./vardorvis";
-import { THANKSGIVING_EVENTS, THANKSGIVING_WAVES } from "./waves";
+import {
+    CHRISTMAS_EVENTS,
+    CHRISTMAS_WAVES,
+    THANKSGIVING_EVENTS,
+    THANKSGIVING_WAVES,
+} from "./waves";
 import {
     BARROWS_EVENTS,
     BARROWS_WAVES,
@@ -913,6 +923,64 @@ export const MAPS: MapDef[] = [
         seasonalCharacter: "avian_assaulter",
         noRandomEvents: ["highwayman"],
         noLevelUpCoins: true,
+    },
+    {
+        id: "christmas",
+        name: "Christmas Eve",
+        description:
+            "Santa's village in the snow, on the night before Christmas, and twelve days of " +
+            "trouble from Anti-Santa, a day a minute. Jack Frost and the Nutcracker come one by " +
+            "one, and Anti-Santa himself comes down the chimney at the end.",
+        // A Santa hat
+        iconObjId: 1050,
+        arena: getRecipeArena(CHRISTMAS_EVE),
+        // The square's south side, the great tree a few tiles north
+        spawn: getRecipeWorldTile(CHRISTMAS_EVE, CHRISTMAS_EVE.spawn.x, CHRISTMAS_EVE.spawn.y),
+        difficulty: { hp: 1.25, damage: 1.15 },
+        hard: { hp: 1.5, damage: 1.3 },
+        waves: CHRISTMAS_WAVES,
+        events: CHRISTMAS_EVENTS,
+        finalBossWarning: "Anti-Santa is coming down the chimney...",
+        victoryText: "Anti-Santa is beaten! Christmas is saved!",
+        // The village square round the great tree
+        bossArena: CHRISTMAS_BOSS_ARENA,
+        // Santa at his hall door, his scribe at the post, toys come to life in the workshop
+        // and penguins on the pond
+        props: CHRISTMAS_PROPS,
+        // Dusk: a little dim and blue, the trees' lights and the fires warm
+        lighting: {
+            ambient: 0.75,
+            ambientColor: 0xc4d2ff,
+            locs: {
+                // The great tree and the small ones, strung with lights
+                46539: {
+                    radius: 6,
+                    color: 0xffd27a,
+                    intensity: 0.6,
+                    pulse: { amount: 0.2, seconds: 2.5 },
+                },
+                46538: {
+                    radius: 3,
+                    color: 0xffd27a,
+                    intensity: 0.45,
+                    pulse: { amount: 0.2, seconds: 2.5 },
+                },
+                // The village's street lamps
+                11468: { radius: 4, color: 0xffc77a, intensity: 0.55, flicker: 0.15 },
+                // Santa's fireplace, and the camp's fire
+                46499: { radius: 5, color: 0xff9a4a, intensity: 0.6, flicker: 0.4 },
+                4265: { radius: 6, color: 0xff9a4a, intensity: 0.7, flicker: 0.5 },
+                // Anti-Santa's portal
+                46442: {
+                    radius: 5,
+                    color: 0x9a6cff,
+                    intensity: 0.6,
+                    pulse: { amount: 0.3, seconds: 3 },
+                },
+            },
+        },
+        scaperune: true,
+        seasonal: true,
     },
 ];
 

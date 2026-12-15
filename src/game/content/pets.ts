@@ -134,6 +134,8 @@ export const PETS: PetDef[] = [
         power: { kind: "bubble", every: 20, share: 0.25, push: 2.5, knockback: 3 },
     },
     { id: "chompy_chick", npcId: 4002, idleSeq: 6764, walkSeq: 6765 },
+    // Christmas Eve's, for Cold War: a penguin of the quest's, as none follows anyone in OSRS
+    { id: "pet_penguin", npcId: 830, idleSeq: 5668, walkSeq: 5666 },
     // The Chambers of Xeric's: a little Olm, who brings the Olm's crystals down on a crowd (his
     // own, not Baron's gas). He and his other forms each have a passive in a raid, so the form's
     // a choice

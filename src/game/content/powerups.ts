@@ -57,6 +57,22 @@ export const POWER_UPS: PowerUpDef[] = [
         effect: { kind: "cooked_turkey" },
     },
     {
+        // Christmas Eve's, from its enemies now and then (presents.ts), lying on the ground as a
+        // Festive present
+        id: "present",
+        name: "Present",
+        description: "Nice or naughty.",
+        objId: 6542,
+        locId: 46468,
+        weight: 0,
+        price: 0,
+        color: "#d23c3c",
+        flash: "#ffd700",
+        // item_pickup
+        sound: 2582,
+        effect: { kind: "present" },
+    },
+    {
         id: "cannon",
         name: "Dwarf multicannon",
         description: "Sets up a cannon that shoots everything nearby for 20 seconds.",

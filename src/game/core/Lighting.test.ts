@@ -93,12 +93,12 @@ function run(sim: Sim, seconds: number, keep: Enemy[] = []): void {
 }
 
 describe("the dark", () => {
-    test("only dev maps, the Tombs, the Scar, the Archive's Heart and burnt Varrock have lights, and everywhere else is lit everywhere", () => {
+    test("only dev maps, the Tombs, the Scar, the Archive's Heart, burnt Varrock and Christmas Eve have lights, and everywhere else is lit everywhere", () => {
         // The Tombs of Amascut and its quest, a tomb lit by its fires, the Scar's dark (the map's,
-        // and the Awakened Leviathan's fight on it), Ocellus's Archive's Heart over the void, and
-        // the Battle for Varrock's fires, its smoke dimming it a little (fun/maps.ts), are the
-        // shipped ones
-        const lit = new Set(["battle_for_varrock"]);
+        // and the Awakened Leviathan's fight on it), Ocellus's Archive's Heart over the void, the
+        // Battle for Varrock's fires, its smoke dimming it a little (fun/maps.ts), and Christmas
+        // Eve's night, lit by its trees and fires, are the shipped ones
+        const lit = new Set(["battle_for_varrock", "christmas"]);
         for (const map of ALL_MAPS) {
             expect(
                 map.lighting === undefined ||

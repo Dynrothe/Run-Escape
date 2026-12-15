@@ -36,7 +36,7 @@ import {
 } from "../content/randomEvents";
 import { SHOP_UPGRADES } from "../content/shop";
 import { EnemyDef, emptyStats } from "../content/types";
-import { RUN_LENGTH } from "../content/waves";
+import { CHRISTMAS_RUN_LENGTH, RUN_LENGTH } from "../content/waves";
 import { WEAPONS, getWeapon } from "../content/weapons";
 import { DPS_WINDOW_SECONDS, LEVEL_MIGHT_LEVELS, Sim, TICKS_PER_SECOND } from "./Sim";
 import { Enemy, SimEvent, Visitor } from "./entities";
@@ -4304,7 +4304,12 @@ describe("maps", () => {
             const times = map.events.map((e) => e.at);
             expect(times).toEqual([...times].sort((a, b) => a - b));
             const last = map.events[map.events.length - 1];
-            const finalBossAt = map.id === "thanksgiving" ? 420 : RUN_LENGTH;
+            const finalBossAt =
+                map.id === "thanksgiving"
+                    ? 420
+                    : map.id === "christmas"
+                      ? CHRISTMAS_RUN_LENGTH
+                      : RUN_LENGTH;
             expect(last).toMatchObject({ at: finalBossAt, kind: "finalBoss" });
             for (const event of map.events) {
                 const enemy = getEnemy(event.enemyId);

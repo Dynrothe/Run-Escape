@@ -18,8 +18,9 @@ export type Loadout = {
     invocations?: string[];
     // Their relics (content/relics.ts), the open tiers' picks, for their own hero
     relics?: string[];
-    // The raid chests' trophies they've found (isRaidChestTrophy), so their chest only gives ones
-    // they haven't got
+    // The trophies they've found that a run gives only if missing (getTrophiesFoundForRuns): the
+    // raid chests', so their chest only gives ones they haven't got, and a set's pieces given one
+    // a win
     trophies?: string[];
     // Playing Card collection only (core/cardRuns.ts): their weapon, passive and gear cards, each
     // at its rarest version owned (encodeCardCaps), which their own level ups and caskets keep to.

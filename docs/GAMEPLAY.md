@@ -96,7 +96,7 @@ version and how to run it.
   recipe, keeping what it makes as ??? until you've made it. It's laid out as OSRS's is, with
   Bosses, Raids, Clues, Minigames and Other tabs. Each place with finds of its own has an entry
   (the boss fights and Act II's maps under Bosses, the Theatre of Blood and the Tombs of Amascut
-  under Raids, the Hallowed Night and Thanksgiving Harvest under Minigames): the weapons it brings
+  under Raids, the Hallowed Night, Thanksgiving Harvest and Christmas Eve under Minigames): the weapons it brings
   in, then its trophies. Clues has the gear reward caskets hold, by rarity, and Other the
   evolutions, each shown as the weapon that evolves until it's been made.
 - **Cards** (the title's Cards tile): a card for every weapon, passive, reward casket gear and
@@ -577,6 +577,11 @@ version and how to run it.
   h'ween mask or a Scythe (1 in 200 each) inside, for the Collection log. Those do nothing in a
   run, but a mask found is yours to wear in the Wardrobe, and finding one is the only way to get
   it.
+- **Naughty or nice**: on Christmas Eve, enemies drop a present every so often. Walk over it:
+  it's nice (a Christmas dinner that heals, coins, 20 seconds of eggnog, or a sled) or naughty
+  (five snow imps, or a lump of coal that slows you for 6 seconds). Now and then there's a Snow
+  globe (1 in 50), a Gingerbread shield (1 in 100) or a Christmas cracker (1 in 1,000) inside,
+  for the Collection log.
 - **Pets**: a pet found as a drop (the Little Nightmare from The Nightmare, Lil' Zik from
   Verzik with its looks from expert clears, the Dark squirrel from Justiciar Zachariah and Orion from
   Ocellus) can be
@@ -708,6 +713,21 @@ version and how to run it.
       10,000 kills bring the Chompy chick; the Collection log also has Chompy bird drops, the
       turkey's Magic secateurs and victory rewards, a Golden egg for a hard-mode win among them.
       The Turkey hat and Golden egg are the cache's Pheasant hat and Golden pheasant egg.
+    - **Christmas Eve** (seasonal, open from the start): Santa's village in the snow, a ScapeRune
+      map, starting in the village square south of its great Wintumber tree, among market stalls,
+      with Santa at the door of his hall to the north, at the end of a red carpet, beside his toy
+      workshop and post office. Lamplit streets of cottages run off the square, and round the
+      village are a frozen pond with penguins, a snowball fort, a tree farm, a candy cane farm, a
+      hamlet and Anti-Santa's camp. A 12-minute run, one minute for each of the twelve days of
+      Christmas: each day comes on its minute with a line of the carol on screen, and brings what
+      Anti-Santa sent that day. Geese and penguins, toy soldiers, wolves and icefiends, snow imps,
+      nutcrackers, his naughty helpers throwing snowballs and ice trolls; a Yeti on the seventh
+      day. Enemies now and then drop a present, nice or naughty (below). Its quests are Cold War (300 penguins), Jack Frost,
+      Wound Up (500 toy soldiers) and Saving Christmas; the Collection log has what's in a present
+      (a Snow globe, a Gingerbread shield and a Christmas cracker), the snow imps' Candy cane and
+      victory rewards, a Golden snowball for a hard-mode win among them. Each win having beaten
+      the Nutcracker brings a piece of his Festive nutcracker outfit (hat, top, trousers, then
+      boots) till it's whole, and Cold War brings a Pet penguin.
     - **Phosani's Nightmare** (a boss fight, open once Hallowed Night's beaten): nothing but her.
       The run's one fight in her dream, as the real one is: a square of her dark floor walled round
       in the Sanctuary's stone, a gate north and south closed by its barrier, inside the Sisterhood Sanctuary's
@@ -1021,6 +1041,13 @@ version and how to run it.
       onto it or 25 seconds pass, then bites, flings candy that brings its Third Age minions, and
       stomps, hurting more the longer you stay under it. It drops a real master casket.
       At 15:00, **The Nightmare**.
+    - **Christmas Eve**: on the fourth day **Jack Frost**, a mage of the ice spells whose barrage
+      freezes where it lands, with a fan of icicles, a ring of them with a gap towards you, and
+      snow imps once he's hurt. On the eighth, **the Nutcracker**, a giant that marches down a
+      line at you, snaps its jaw up close and throws out toy soldiers. On the twelfth,
+      **Anti-Santa** himself: lumps of coal, presents that go off where they land and a swing of
+      his sack; from 60% he takes a run at you, and from a quarter a ring of snowballs and snow
+      imps by the dozen.
     - **Phosani's Nightmare**: The Nightmare's hard mode, from the start. Everything of hers, quicker
       and with more of it at once: her charge from the first phase, a wider fan of shots, a six-armed
       spiral, farther-reaching Grasping Claws, still hands on the ground that come up in full as
@@ -1282,7 +1309,8 @@ version and how to run it.
   Night's pumpkins), Justiciar armour and the Avernic defender (and Ghommal's, with its hilt)
   from the Theatre of Blood, Masori armour and Elidinis' ward (and their fortified looks) from
   the Tombs of Amascut, Thanksgiving Harvest's Turkey hat and Chompy bird hat (every look of
-  it), and Ghommal's hilts, from Combat Achievements (hilts bought before then were refunded). They can be tried on in the Store till then. Gear found in a run goes on over the outfit unless it's kept on, and the
+  it), Christmas Eve's Festive nutcracker outfit (pieces bought before then were kept), and
+  Ghommal's hilts, from Combat Achievements (hilts bought before then were refunded). They can be tried on in the Store till then. Gear found in a run goes on over the outfit unless it's kept on, and the
   weapon is always the run's. Adventurers who are someone in particular (the Avian Assaulter's chicken,
   Durial321) keep their own look. It's looks only, and in co-op everyone sees each other's.
 - **Co-op** (Multiplayer, on the title screen) is a run with up to three friends. Make a room, invite only
@@ -1388,7 +1416,7 @@ version and how to run it.
   melee, a ranged and a magic adventurer, every Act II map beaten, one of each Awakened invader
   killed. One of the Theatre of Blood's takes all its perfect room tasks in the same run. Act II's
   maps, the Awakened fights (a phase reached, the kill, an attack dodged, the fight's button used
-  well, a speed kill), Beneath Cursed Sands and the Thanksgiving Harvest have their own. So does
+  well, a speed kill), Beneath Cursed Sands, the Thanksgiving Harvest and Christmas Eve have their own. So does
   the Tombs of Amascut: a path cleared, the raid beaten at raid levels from 150 to 500, without
   dying or without the Helpful Spirit's supplies, each path boss's attack dodged, and each puzzle
   room without a mistake (Perfect Apmeken, Crondis, Het and Scabaras). Some ask for a win set up a

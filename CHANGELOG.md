@@ -3,6 +3,23 @@
 What's changed in Run Escape, newest first. The game shows this on its title screen too (click
 the version in the corner).
 
+## 0.43.0 - 2026-12-15
+
+### Added
+
+- Christmas Eve, a seasonal map open from the start: Santa's village in the snow, with its market
+  square, Santa's hall, toy workshop and post office, lamplit streets of cottages and a frozen
+  pond, and twelve days of trouble from Anti-Santa, a day a minute. Jack Frost and the Nutcracker
+  come one by one, and Anti-Santa comes down the chimney at the end. Its enemies drop presents,
+  nice or naughty, with trophies inside now and then, and it has quests and Combat Achievements
+  of its own. Cold War brings a pet penguin, and each win having beaten the Nutcracker brings a
+  piece of his Festive nutcracker outfit.
+
+### Changed
+
+- The Festive nutcracker outfit isn't sold in the Wardrobe any more: it's found on Christmas Eve.
+  Pieces already bought stay yours.
+
 ## 0.42.1 - 2026-12-14
 
 ### Added

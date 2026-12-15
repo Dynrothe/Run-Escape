@@ -12,7 +12,7 @@ import {
     DARK_RELIC_LEVEL,
     ENHANCED_DARK_RELIC_LEVEL,
     TROPHIES,
-    getRaidChestTrophiesFound,
+    getTrophiesFoundForRuns,
 } from "../content/trophies";
 import {
     CrabColour,
@@ -1902,7 +1902,7 @@ describe("the chest", () => {
         );
         // All but one of each found: that one's the only unique a chest ever gives
         const owned = [...normal.slice(1), ...hard.slice(1)].map((t) => t.id);
-        expect(getRaidChestTrophiesFound(owned)).toEqual(owned);
+        expect(getTrophiesFoundForRuns(owned)).toEqual(owned);
         const sim = chest(owned, true);
         const given = new Set<string>();
         for (let i = 0; i < 300; i++) {

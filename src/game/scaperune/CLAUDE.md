@@ -1145,7 +1145,8 @@ Don't spend a round on these.
 - **Seaweed is heavy.** 30537, 30538 and 30542 are 736 triangles a tile, and they block (clip 1). Kalua's are 1 tile in 16, and
   a tile-by-tile shore is out.
 - **Some small things are heavy too.** 5123, a barrel in meadow's `VIGNETTES`, is 726 triangles. `desert`'s cacti (44069 to 44071)
-  are over 500 each, and a map can have hundreds. `trap-scan.ts` lists these.
+  are over 500 each, and a map can have hundreds. `trap-scan.ts` lists these. The Christmas event's garland (46506) is 2,520,
+  its lit Wintumber tree (46538) 1,140 and its biggest snow tuft (42912) 330: Christmas Eve keeps them few.
 - **Dressing costs triangles.** Kits are capped at 60 a loc and it's still 5 to 8 thousand more a frame, which is 19% to 37% on
   a low count. Heavier kits aren't an option.
 - **A family of one makes a town of copies.** Look for a 1 in the [Biomes](#biomes) table. Try another seed, or add prefabs to
@@ -2058,6 +2059,12 @@ Measured in Node on this VM, on a forest-bound meadow with default settings othe
 - **Cuts clip things.** A wall on a rectangle's edge can belong to the tile outside it. `check-prefabs.ts` finds
   that. Bits of fence or a neighbouring building in the rectangle come along as stray walls, which it doesn't
   find, so look at the gallery.
+- **A loc's way round isn't its name's.** Find which way it faces before turning it: a wall at rotation 0 is on its
+  tile's west edge, and rotation turns clockwise (1 is north). Canifis's Lantern (11468) hangs its lantern east of
+  the post at 0, so 1 is south, 2 west and 3 north, and the real world hangs every one over its path. The
+  Christmas event's hedge end (46484) fills a tile's south east half at 0, and 1 its south west. Read it from the model's vertices and
+  from real placements beside a path, then look in the game: the cluster that stands out from above may be the
+  post, not the lantern.
 - **A bridge's deck and fence gap are 2 tiles wide, centred on a line of tile corners**, not on a tile's middle.
   Run a road down that line with a half width of 1 to 1.3 and it fills the gap with its edges on the tiles.
   `check-maps.ts` holds generated bridges to this. A river where the road can't run straight off both ends for

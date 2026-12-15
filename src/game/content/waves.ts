@@ -1459,3 +1459,184 @@ export const THANKSGIVING_EVENTS: RunEventDef[] = [
     // The 60 second countdown starts at 6:00.
     { at: 420, kind: "finalBoss", enemyId: "freaky_forester" },
 ];
+
+// Christmas Eve: Santa's village on the night before Christmas, and the twelve days of what
+// Anti-Santa sends against it, a day a minute (docs/design/christmas-eve.md). Geese and penguins
+// first, then toy soldiers, snow imps and nutcrackers, his naughty helpers and the ice trolls.
+export const CHRISTMAS_RUN_LENGTH = 12 * 60;
+export const CHRISTMAS_WAVES: WaveDef[] = paced([
+    [
+        { id: "christmas_goose", weight: 3 },
+        { id: "penguin", weight: 2 },
+    ],
+    [
+        { id: "penguin", weight: 3 },
+        { id: "christmas_goose", weight: 1 },
+    ],
+    [
+        { id: "toy_soldier", weight: 3 },
+        { id: "penguin", weight: 1 },
+    ],
+    [
+        { id: "toy_soldier", weight: 2 },
+        { id: "wolf", weight: 2 },
+        { id: "icefiend", weight: 1 },
+    ],
+    [
+        { id: "snow_imp", weight: 3 },
+        { id: "wolf", weight: 1 },
+    ],
+    [
+        { id: "snow_imp", weight: 3 },
+        { id: "toy_soldier", weight: 1 },
+    ],
+    [
+        { id: "nutcracker", weight: 3 },
+        { id: "snow_imp", weight: 1 },
+    ],
+    [
+        { id: "nutcracker", weight: 3 },
+        { id: "snow_imp", weight: 2 },
+    ],
+    [
+        { id: "nutcracker", weight: 3 },
+        { id: "naughty_helper", weight: 1 },
+    ],
+    [
+        { id: "nutcracker", weight: 2 },
+        { id: "naughty_helper", weight: 1 },
+        { id: "snow_imp", weight: 1 },
+    ],
+    [
+        { id: "naughty_helper", weight: 1 },
+        { id: "snow_imp", weight: 2 },
+        { id: "nutcracker", weight: 1 },
+    ],
+    [
+        { id: "ice_troll", weight: 2 },
+        { id: "naughty_helper", weight: 1 },
+    ],
+    [
+        { id: "ice_troll", weight: 2 },
+        { id: "nutcracker", weight: 2 },
+    ],
+    [
+        { id: "naughty_helper", weight: 1 },
+        { id: "ice_troll", weight: 2 },
+        { id: "snow_imp", weight: 1 },
+    ],
+    [
+        { id: "ice_troll", weight: 2 },
+        { id: "naughty_helper", weight: 1 },
+        { id: "nutcracker", weight: 2 },
+    ],
+]).map((wave) => ({
+    ...wave,
+    start: Math.round((wave.start * CHRISTMAS_RUN_LENGTH) / RUN_LENGTH),
+}));
+
+// Each day comes on the minute with its line of the carol, and an elite on each half minute
+// between them
+export const CHRISTMAS_EVENTS: RunEventDef[] = [
+    {
+        at: 60,
+        kind: "elite",
+        enemyId: "christmas_goose",
+        message: "On the first day of Christmas, Anti-Santa sent... a goose in a Wintumber tree!",
+    },
+    { at: 90, kind: "elite", enemyId: "penguin" },
+    {
+        at: 120,
+        kind: "ring",
+        enemyId: "toy_soldier",
+        count: 24,
+        message:
+            "On the second day of Christmas, Anti-Santa sent... two dozen toy soldiers, wound up tight!",
+    },
+    { at: 150, kind: "elite", enemyId: "toy_soldier" },
+    {
+        at: 180,
+        kind: "elite",
+        enemyId: "penguin",
+        message: "On the third day of Christmas, Anti-Santa sent... three penguin spies!",
+    },
+    { at: 180, kind: "elite", enemyId: "penguin" },
+    { at: 180, kind: "elite", enemyId: "penguin" },
+    { at: 210, kind: "elite", enemyId: "wolf" },
+    {
+        at: 240,
+        kind: "boss",
+        enemyId: "jack_frost",
+        hp: 2000,
+        message: "On the fourth day of Christmas, Anti-Santa sent... Jack Frost himself!",
+    },
+    { at: 270, kind: "elite", enemyId: "snow_imp" },
+    {
+        at: 300,
+        kind: "ring",
+        enemyId: "snow_imp",
+        count: 30,
+        message: "On the fifth day of Christmas, Anti-Santa sent... a ring of snow imps!",
+    },
+    { at: 330, kind: "elite", enemyId: "snow_imp" },
+    {
+        at: 360,
+        kind: "ring",
+        enemyId: "nutcracker",
+        count: 36,
+        message: "On the sixth day of Christmas, Anti-Santa sent... a regiment of nutcrackers!",
+    },
+    { at: 390, kind: "elite", enemyId: "nutcracker" },
+    {
+        at: 420,
+        kind: "elite",
+        enemyId: "yeti",
+        message:
+            "On the seventh day of Christmas, Anti-Santa sent... a Yeti, down from the mountains!",
+    },
+    { at: 450, kind: "elite", enemyId: "nutcracker" },
+    {
+        at: 480,
+        kind: "boss",
+        enemyId: "the_nutcracker",
+        hp: 5000,
+        message: "On the eighth day of Christmas, Anti-Santa sent... the Nutcracker, marching!",
+    },
+    { at: 510, kind: "elite", enemyId: "nutcracker" },
+    {
+        at: 540,
+        kind: "ring",
+        enemyId: "naughty_helper",
+        count: 24,
+        message:
+            "On the ninth day of Christmas, Anti-Santa sent... his naughty helpers, snowballs ready!",
+    },
+    { at: 570, kind: "elite", enemyId: "naughty_helper" },
+    {
+        at: 600,
+        kind: "elite",
+        enemyId: "ice_troll",
+        message:
+            "On the tenth day of Christmas, Anti-Santa sent... ice trolls, hungry for Christmas dinner!",
+    },
+    { at: 600, kind: "elite", enemyId: "ice_troll" },
+    { at: 630, kind: "elite", enemyId: "ice_troll" },
+    {
+        at: 660,
+        kind: "ring",
+        enemyId: "naughty_helper",
+        count: 36,
+        message:
+            "On the eleventh day of Christmas, Anti-Santa sent... every naughty helper he had!",
+    },
+    { at: 690, kind: "elite", enemyId: "naughty_helper" },
+    {
+        at: 720,
+        kind: "finalBoss",
+        enemyId: "anti_santa",
+        // He comes three minutes sooner than a fifteen minute map's boss, to a hero that much weaker
+        hp: 9000,
+        message:
+            "On the twelfth day of Christmas, Anti-Santa sent... himself! Anti-Santa's here for the presents!",
+    },
+];

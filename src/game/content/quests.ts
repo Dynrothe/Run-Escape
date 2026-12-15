@@ -353,6 +353,35 @@ export const QUESTS: QuestDef[] = [
         coins: 2500,
     },
     {
+        id: "cold_war",
+        name: "Cold War",
+        mapId: "christmas",
+        objective: { kind: "kill", enemyIds: ["penguin"], count: 300, what: "penguins" },
+        coins: 1000,
+    },
+    {
+        id: "christmas_jack_frost",
+        name: "Jack Frost",
+        mapId: "christmas",
+        objective: { kind: "kill", enemyIds: ["jack_frost"], count: 1 },
+        coins: 1000,
+    },
+    {
+        // The Nutcracker himself is a costume, with no face for the quest list: his soldiers
+        id: "christmas_toy_soldiers",
+        name: "Wound Up",
+        mapId: "christmas",
+        objective: { kind: "kill", enemyIds: ["toy_soldier"], count: 500, what: "toy soldiers" },
+        coins: 1200,
+    },
+    {
+        id: "saving_christmas",
+        name: "Saving Christmas",
+        mapId: "christmas",
+        objective: { kind: "kill", enemyIds: ["anti_santa"], count: 1 },
+        coins: 2500,
+    },
+    {
         id: "thanksgiving_chompy_hunt",
         name: "Chompy Slayer",
         mapId: "thanksgiving",

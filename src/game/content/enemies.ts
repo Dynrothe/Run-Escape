@@ -2,6 +2,7 @@ import { NPC_IDLE_SEQ, NPC_WALK_SEQ } from "../../mapviewer/webgl/actor/ActorBak
 import { tr } from "../i18n";
 import { OCELLUS_ENEMIES } from "./archiveHeart";
 import { CHAMBERS_ENEMIES } from "./chambers";
+import { CHRISTMAS_ENEMIES } from "./christmas";
 import { CURSED_SANDS_ENEMIES } from "./cursedSands";
 import { DUKE_ENEMIES } from "./duke";
 import { FUN_ENEMIES } from "./fun/enemies";
@@ -8450,6 +8451,7 @@ export const ENEMIES: EnemyDef[] = [
     ...DUKE_ENEMIES,
     ...LEVIATHAN_ENEMIES,
     ...THANKSGIVING_ENEMIES,
+    ...CHRISTMAS_ENEMIES,
 ];
 
 // The Tombs of Amascut's (in development)

@@ -4,7 +4,7 @@ import { CARDS } from "../../content/cards";
 import { INVOCATIONS } from "../../content/invocations";
 import { CASKET_GEAR } from "../../content/items";
 import { SHOP_UPGRADES } from "../../content/shop";
-import { TROPHIES, getRaidChestTrophiesFound } from "../../content/trophies";
+import { TROPHIES, getTrophiesFoundForRuns } from "../../content/trophies";
 import { LOCKABLE_ITEMS } from "../../content/unlocks";
 import { encodeCardCaps } from "../../core/cardRuns";
 import { createSave } from "../../core/save";
@@ -125,7 +125,7 @@ describe("loadouts", () => {
             undefined,
             // A Tombs host with every invocation on
             INVOCATIONS.map((invocation) => invocation.id),
-            getRaidChestTrophiesFound(TROPHIES.map((trophy) => trophy.id)),
+            getTrophiesFoundForRuns(TROPHIES.map((trophy) => trophy.id)),
             undefined,
             undefined,
             // Card collection only, with the Very rare version of every weapon and passive

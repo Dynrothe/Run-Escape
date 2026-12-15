@@ -14,7 +14,7 @@ import { EXPERT_HAGIOS_KEEP, RAID_NYLOCAS_SPEED, RING_REST } from "../content/th
 import {
     TROPHIES,
     TROPHY_BY_ID,
-    getRaidChestTrophiesFound,
+    getTrophiesFoundForRuns,
     isEveryTimeTrophy,
 } from "../content/trophies";
 import { BossAttackDef, MapDef, RaidRoomDef, emptyStats } from "../content/types";
@@ -428,7 +428,7 @@ describe("raids", () => {
         }
         // Every raid chest's trophy is brought in, the Theatre's and the Tombs', and nothing else
         expect(
-            getRaidChestTrophiesFound([
+            getTrophiesFoundForRuns([
                 "lil_bloat",
                 "ghrazi_rapier",
                 "jewel_of_the_sun",

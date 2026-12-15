@@ -40,11 +40,13 @@ export type RewardEntry = { id: string; name: string; objId: number; how: string
 // map's
 export const COMBAT_ENTRY = "combat_achievements";
 
-// The map a trophy's from: a pumpkin's are the Hallowed Night's, a turkey's Thanksgiving, the
-// Tombs' chest the raid. A Combat Achievements tier's reward has COMBAT_ENTRY, as it's no map's.
+// The map a trophy's from: a pumpkin's are the Hallowed Night's, a turkey's Thanksgiving, a
+// present's Christmas Eve, the Tombs' chest the raid. A Combat Achievements tier's reward has
+// COMBAT_ENTRY, as it's no map's.
 export function getTrophyMap(trophy: TrophyDef): string {
     if (trophy.from.kind === "pumpkin") return "halloween";
     if (trophy.from.kind === "turkey") return "thanksgiving";
+    if (trophy.from.kind === "present") return "christmas";
     if (trophy.from.kind === "tombs") return "tombs_of_amascut";
     if (trophy.from.kind === "combatTier") return COMBAT_ENTRY;
     return trophy.from.mapId;

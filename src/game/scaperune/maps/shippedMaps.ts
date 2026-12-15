@@ -2,6 +2,7 @@ import { MapRecipe } from "../recipe";
 import { ARCHIVE_HEART_RECIPE } from "./archiveHeart";
 import { BATTLE_FOR_VARROCK_RECIPE } from "./battleForVarrock";
 import { CHAMBERS_OF_XERIC } from "./chambersOfXeric";
+import { CHRISTMAS_EVE } from "./christmasEve";
 import { DUKES_ROOM_RECIPE } from "./dukesRoom";
 import { GHORROCK_RECIPE } from "./ghorrock";
 import { HALLOWED_NIGHT } from "./hallowedNight";
@@ -29,4 +30,5 @@ export const SCAPERUNE_MAPS: MapRecipe[] = [
     BATTLE_FOR_VARROCK_RECIPE,
     ARCHIVE_HEART_RECIPE,
     CHAMBERS_OF_XERIC,
+    CHRISTMAS_EVE,
 ];

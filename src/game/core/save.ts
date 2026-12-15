@@ -112,6 +112,15 @@ function createSkillPage(): SkillPage {
 // they're back
 const RETIRED_CHARACTERS = ["dwarf"];
 
+// Found pieces the Wardrobe's store sold before they were found (FOUND_PIECE_TROPHIES): one a
+// save bought then is found as it loads, rather than lost
+const SOLD_BEFORE_FOUND = new Set([
+    "festive_nutcracker_hat",
+    "festive_nutcracker_top",
+    "festive_nutcracker_trousers",
+    "festive_nutcracker_boots",
+]);
+
 export type SaveData = {
     version: number;
     // The version of the game that last wrote it, put on as it's written. An
@@ -602,6 +611,14 @@ export function migrateSave(raw: unknown): SaveData {
         save.favouriteCharacter = data.favouriteCharacter;
     }
     if (Array.isArray(data.cosmetics)) {
+        // The store sold the Festive nutcracker outfit till Christmas Eve made it the
+        // Nutcracker's (a piece a win): a piece bought then is found, and stays theirs
+        for (const id of data.cosmetics) {
+            const trophy = typeof id === "number" ? getPieceTrophy(id) : undefined;
+            if (trophy && SOLD_BEFORE_FOUND.has(trophy.id) && !save.trophies.includes(trophy.id)) {
+                save.trophies.push(trophy.id);
+            }
+        }
         // A found piece is the trophy's, never bought
         const owned = new Set(
             data.cosmetics.filter((id) => COSMETIC_BY_ID.has(id) && !getPieceTrophy(id)),

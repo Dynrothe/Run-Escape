@@ -183,7 +183,9 @@ the script's filters (`JUNK`, `RARES`, the slots) and run it again, then
 adventurer's own outfit pieces are free once they're unlocked, so a new adventurer needs nothing more.
 A piece that's only found, never sold (the Halloween masks, raid armour), is a trophy (`trophies.ts`)
 named in `FOUND_PIECE_TROPHIES` in `content/wardrobe.ts`, with any pieces it makes besides its
-own item. A new trophy that's a worn item goes there too, or the store sells it.
+own item. A new trophy that's a worn item goes there too, or the store sells it. One the store
+sold before (the Festive nutcracker outfit) goes in `SOLD_BEFORE_FOUND` in `save.ts` as well,
+or players who bought it lose it: a bought found piece is dropped as a save loads.
 `slim-plan.ts` bakes every piece on both bodies. See The Wardrobe in `docs/DEVELOPMENT.md`.
 The Customisable max cape is the one piece added by hand (`content/maxCape.ts`, spliced into
 `COSMETICS`): its parts' colours and the other max capes' presets are checked against the cache
@@ -192,10 +194,12 @@ by `scripts/cache/check-items.ts`.
 ## Collection log reward
 
 Add trophies to `TROPHIES` in `trophies.ts`, with a `TrophySource` that names how they're found. An
-`enemy` source rolls per loot-bearing kill on its map and a `turkey` source when cooked turkey is
-carved, each till the run has found it; a `map` source is awarded only on victory and can require a
-boss in `bossesKilled` or hard mode. A `quest` source is awarded when the quest is recorded,
-including already completed quests on save load. Trophy ids are stored in saves, so keep them
+`enemy` source rolls per loot-bearing kill on its map, a `turkey` source when cooked turkey is
+carved, and a `pumpkin` or `present` source when one's opened (`trickOrTreat.ts`, `presents.ts`),
+each till the run has found it; a `map` source is awarded only on victory and can require a
+boss in `bossesKilled` or hard mode, and with `onePerWin` a set's pieces come one a win, the
+first the hero hasn't found (the run's told of those by `getTrophiesFoundForRuns`). A `quest`
+source is awarded when the quest is recorded, including already completed quests on save load. Trophy ids are stored in saves, so keep them
 stable. A pet in `PETS` shares its trophy id and uses the cache's follower NPC with its idle and
 walk sequences.
 
@@ -317,6 +321,10 @@ lists it apart, and its page opens once a map it's on is beaten rather than when
 - A boss attack's `message` is what to do about it, said the first time it's used in a run, one
   at a time with others (`GameClient.showInstruction`), never again that run. A warning for every
   cast belongs in the attack's telegraph, not its message.
+- A boss stands still through every windup, so one that casts from afar, often (a short
+  `attackInterval`, cheap cooldowns) and walks slowly falls behind a hero who kites, and the crowd
+  between them takes every hit: Christmas Eve's Jack Frost took 3 to 11 minutes to kill that way.
+  Compare its arrival-to-kill time (`CA=1` on the sim) with a boss of another map's.
 - In co-op a boss event spawns copies (`bossCopies` in `content/coop.ts`) that share one boss's
   hitpoints, experience and loot. One with `spawnAt` gets no more copies than it has free spots.
 
@@ -391,6 +399,9 @@ Add it to `MAPS` in `maps.ts` (fun maps go in `fun/maps.ts`), with its waves in 
   case in `createRunRule`, a view in `client/` and the bot taught to play it (`botMove`).
 - `hard` is what hard mode multiplies its enemies' hitpoints and damage by (`hard.ts` has the rest of
   hard mode, and the numbers for a map that doesn't set its own). Sim it against normal with `HARD=1`.
+- An event's `message` (`RunEventDef`) is shown as it comes, for `EVENT_MESSAGE_SECONDS`, longer
+  than a notice: Christmas Eve's days of Christmas. Its English goes to `locales/en/world.json`
+  (`map.<id>.event.<index>`) when `extract.ts` runs.
 - Lights: a map opts in with `lighting` (`LightingDef`), and then anything can give off light: the
   map's own `lights`, glowing scenery by loc id (`locs`), each player's (`player`), an enemy's
   (`EnemyDef.light`, and what it leaves where it dies), a power-up's (`effect.kind: "light"`),
@@ -493,7 +504,9 @@ works a puzzle two would undo between them.
 A pet is a trophy that follows its finder (most are looks only). Add the trophy to `trophies.ts`
 with a drop (`from`), then an entry in `PETS` (`pets.ts`) with its id, the follower NPC and its idle
 and walk animations from `scripts/cache/find-npcs.ts`. A pet has two NPCs in the cache: use the one
-the script marks `follower`, not the other one. It's baked as it's wanted (and by `slim-cache.ts`)
+the script marks `follower`, not the other one. A pet that isn't one in OSRS (a quest's: the
+Chompy chick, the Pet penguin) has no follower, so it's an NPC of the quest's own, and its icon
+an item that isn't sold in the Wardrobe. It's baked as it's wanted (and by `slim-cache.ts`)
 and offered once found, with nothing else to add. A looks-only pet never goes in the sim; a fighting
 one (`PetDef.power`, Butch's leap, the Wisp's call, Baron's gas, Lil'viathan's bubble, the Olmlet's
 crystals) is played by `Sim.stepPets`, and a new kind of power needs its case there and its line on

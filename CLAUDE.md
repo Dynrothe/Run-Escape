@@ -48,6 +48,8 @@ go stale. Add anything that cost you time to work out.
 | Phosani's Nightmare, the one-fight map (its arena too) | `src/game/content/phosani.ts`, `scaperune/maps/sisterhoodSanctuary.ts` |
 | Her fight: its design and playtest record              | `docs/design/phosanis-nightmare.md`                                    |
 | Thanksgiving Harvest: its enemies, turkeys, the Avian  | `content/thanksgivingenemies.ts`, `TurkeyDay.ts`, `characters.ts`      |
+| Christmas Eve: its enemies, bosses, presents, its days | `content/christmas.ts`, `presents.ts`, `maps/christmasEve.ts`          |
+| Christmas Eve's plan, and what was built of it         | `docs/design/christmas-eve.md`                                         |
 | Justiciar Zachariah, the Owl's Court (and its arena)   | `src/game/content/zachariah.ts`, `scaperune/maps/owlsCourt.ts`         |
 | His fight's design and its numbers                     | `docs/design/justiciar-zachariah.md`                                   |
 | Yama's generals in Varrock, and its demon hordes       | `content/xarth.ts`, `kril.ts`, `varrockHordes.ts`                      |

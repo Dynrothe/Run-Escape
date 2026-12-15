@@ -45,6 +45,10 @@ export const QUEST_ICON_OBJ_IDS: Record<string, number> = {
     thanksgiving_evil_chickens: 20439, // Evil chicken head
     thanksgiving_freaky_forester: 28616, // Pheasant cape
     thanksgiving_chompy_hunt: 2978, // Chompy bird hat
+    cold_war: 10595, // Clockwork suit
+    christmas_jack_frost: 10501, // Snowball
+    christmas_toy_soldiers: 7761, // Toy soldier (wound)
+    saving_christmas: 1050, // Santa hat
 };
 
 // The Slayer skill's icon (a skull), a kill quest's mark of the creatures it's after.

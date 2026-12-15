@@ -66,7 +66,7 @@ import { SHOP_UPGRADES } from "../content/shop";
 import { bonusAbout } from "../content/statLore";
 import { formatStats } from "../content/stats";
 import { APMEKEN_WAVES } from "../content/tombs";
-import { TROPHY_BY_ID, getRaidChestTrophiesFound } from "../content/trophies";
+import { TROPHY_BY_ID, getTrophiesFoundForRuns } from "../content/trophies";
 import {
     BlessingsDef,
     CinematicDef,
@@ -709,7 +709,7 @@ export function cleanLoadout(loadout: Loadout | undefined): {
     }
     return {
         unlockedItems: new Set(items.filter((id) => typeof id === "string").slice(0, 5000)),
-        trophiesFound: new Set(getRaidChestTrophiesFound(trophies.slice(0, 100))),
+        trophiesFound: new Set(getTrophiesFoundForRuns(trophies.slice(0, 100))),
         armoury,
         // Their relics, each player's own (the Sim keeps them off maps that take none)
         ...(Array.isArray(loadout?.relics) && { relics: cleanRelics(loadout.relics) }),
@@ -2038,7 +2038,7 @@ export class GameClient implements GameFrameHandler {
                 : room && takesInvocations(getMap(room.mapId))
                   ? [...(this.save.runInvocations ?? [])]
                   : undefined,
-            getRaidChestTrophiesFound(this.save.trophies),
+            getTrophiesFoundForRuns(this.save.trophies),
             this.save.look,
             room ? this.runRelics(getMap(room.mapId)) : undefined,
             cardCaps,
@@ -2814,7 +2814,7 @@ export class GameClient implements GameFrameHandler {
             spawnY: spawn.y,
             unlockedItems: new Set(this.save.unlockedItems),
             ...(cardCaps && { cardCaps }),
-            trophiesFound: new Set(getRaidChestTrophiesFound(this.save.trophies)),
+            trophiesFound: new Set(getTrophiesFoundForRuns(this.save.trophies)),
             pet,
             endless,
             hard,
@@ -5382,7 +5382,10 @@ export class GameClient implements GameFrameHandler {
                     if (event.instruction) {
                         this.queueInstruction(tl(event.message));
                     } else {
-                        this.store.toast(tl(event.message));
+                        this.store.toast(
+                            tl(event.message),
+                            event.seconds !== undefined ? event.seconds * 1000 : undefined,
+                        );
                     }
                     break;
                 case "heroDown":

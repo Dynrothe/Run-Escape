@@ -13,8 +13,12 @@ export type TrophySource =
     | { kind: "pumpkin"; chance: number }
     // This chance on each cooked turkey carved
     | { kind: "turkey"; chance: number }
-    // Rewards granted after winning an event map, optionally requiring a boss kill
-    | { kind: "map"; mapId: string; requiresBoss?: string; hard?: boolean }
+    // This chance on each Christmas present opened
+    | { kind: "present"; chance: number }
+    // Rewards granted after winning an event map, optionally requiring a boss kill. onePerWin:
+    // a set's pieces, the first of them the hero hasn't found each win, in this list's order,
+    // till they're all found (Sim.awardMapTrophies; Christmas Eve's Festive nutcracker outfit)
+    | { kind: "map"; mapId: string; requiresBoss?: string; hard?: boolean; onePerWin?: boolean }
     // A quest's completion, recorded with its other rewards
     | { kind: "quest"; mapId: string; questId: string }
     // A raid's chest, once its last boss is down: a purple's one of these by weight (Sim's
@@ -542,6 +546,96 @@ TROPHIES.push(
     },
 );
 
+// Christmas Eve's: what's found in a present, the snow imps' candy cane, its victories' rewards,
+// the Nutcracker's outfit a piece a win (the Wardrobe's store sold it before, so a piece bought
+// then is found: SOLD_BEFORE_FOUND in save.ts) and a penguin for Cold War. The rest are items the store doesn't sell.
+TROPHIES.push(
+    {
+        id: "snow_globe",
+        name: "Snow globe",
+        objId: 20832,
+        how: "Sometimes found in a present.",
+        from: { kind: "present", chance: 1 / 50 },
+    },
+    {
+        id: "gingerbread_shield",
+        name: "Gingerbread shield",
+        objId: 24437,
+        how: "Found in a present now and then.",
+        from: { kind: "present", chance: 1 / 100 },
+    },
+    {
+        id: "candy_cane",
+        name: "Candy cane",
+        objId: 22719,
+        how: "A rare drop from a Snow imp.",
+        from: { kind: "enemy", enemyId: "snow_imp", mapId: "christmas", chance: 1 / 400 },
+    },
+    {
+        id: "christmas_cracker",
+        name: "Christmas cracker",
+        objId: 962,
+        how: "Very rarely found in a present.",
+        from: { kind: "present", chance: 1 / 1000 },
+    },
+    {
+        id: "giant_present",
+        name: "Giant present",
+        objId: 20836,
+        how: "Reward for defeating Jack Frost and completing Christmas Eve.",
+        from: { kind: "map", mapId: "christmas", requiresBoss: "jack_frost" },
+    },
+    {
+        id: "antisantas_coal_box",
+        name: "Antisanta's coal box",
+        objId: 12897,
+        how: "Reward for defeating the Nutcracker and completing Christmas Eve.",
+        from: { kind: "map", mapId: "christmas", requiresBoss: "the_nutcracker" },
+    },
+    {
+        id: "christmas_dinner",
+        name: "Christmas dinner",
+        objId: 32934,
+        how: "Reward for defeating Anti-Santa and completing Christmas Eve.",
+        from: { kind: "map", mapId: "christmas", requiresBoss: "anti_santa" },
+    },
+    {
+        id: "golden_snowball",
+        name: "Golden snowball",
+        objId: 27560,
+        how: "Complete Christmas Eve on hard mode.",
+        from: { kind: "map", mapId: "christmas", requiresBoss: "anti_santa", hard: true },
+    },
+    ...(
+        [
+            ["festive_nutcracker_hat", "Festive nutcracker hat", 27576],
+            ["festive_nutcracker_top", "Festive nutcracker top", 27572],
+            ["festive_nutcracker_trousers", "Festive nutcracker trousers", 27574],
+            ["festive_nutcracker_boots", "Festive nutcracker boots", 27578],
+        ] as const
+    ).map(([id, name, objId]) => ({
+        id,
+        name,
+        objId,
+        how: "A piece each time you defeat the Nutcracker and complete Christmas Eve, till the outfit's whole.",
+        from: {
+            kind: "map",
+            mapId: "christmas",
+            requiresBoss: "the_nutcracker",
+            onePerWin: true,
+        } as const,
+    })),
+    // No penguin is a pet in OSRS: the icon is the Clockwork suit, the penguin costume from the
+    // real Cold War quest, and the pet one of its penguins (pets.ts)
+    {
+        id: "pet_penguin",
+        name: "Pet penguin",
+        objId: 10595,
+        how: "Complete the Cold War quest.",
+        from: { kind: "quest", questId: "cold_war", mapId: "christmas" },
+    },
+);
+
 // Combat Achievements' tier rewards, as in OSRS. Last, so nothing that rolls for a trophy meets
 // them first.
 TROPHIES.push(
@@ -581,10 +675,16 @@ export function isRaidChestTrophy(trophy: TrophyDef): boolean {
     return trophy.from.kind === "raid" || trophy.from.kind === "tombs";
 }
 
-// Those of them a save has found, for the chests to go by
-export function getRaidChestTrophiesFound(trophies: readonly string[]): string[] {
+// A set's piece, given one a win (TrophySource's onePerWin): a win gives the next one missing
+export function isOnePerWinTrophy(trophy: TrophyDef): boolean {
+    return trophy.from.kind === "map" && (trophy.from.onePerWin ?? false);
+}
+
+// Those a save has found that a run has to know of, as it gives only what's missing: the raid
+// chests' and a set's pieces given one a win
+export function getTrophiesFoundForRuns(trophies: readonly string[]): string[] {
     return trophies.filter((id) => {
         const trophy = TROPHY_BY_ID.get(id);
-        return trophy !== undefined && isRaidChestTrophy(trophy);
+        return trophy !== undefined && (isRaidChestTrophy(trophy) || isOnePerWinTrophy(trophy));
     });
 }

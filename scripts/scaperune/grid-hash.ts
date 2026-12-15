@@ -42,6 +42,8 @@ const SHIPPED_HASHES: Record<string, string> = {
     // floor (each run keeps its own way of it, FloorDef.carve), not its islands alone
     ocellus: "63073742537ac80f65274cd79fc2d1e5889aac9960243b300ea56090efad2af0",
     chambers_of_xeric: "6feea1fa60249f8ecffdbb16b5e42d07c63d7f1857279fccb2f0feb0dc2f7e7f",
+    // Santa's village: the square round the great tree, his yard, cottages along four streets
+    christmas: "e26e5343a543563f6b136ef69c41a8f19966aa332cbf02393318826913d7e8a0",
 };
 
 const check = !!process.env.CHECK;

@@ -1,5 +1,6 @@
 import { TURKEY_MAPS, TURKEY_OUTCOMES } from "./TurkeyDay";
 import { ENEMY_BY_ID } from "./enemies";
+import { PRESENT_MAPS, PRESENT_OUTCOMES } from "./presents";
 import { RANDOM_EVENTS } from "./randomEvents";
 import { TOMBS_ENEMIES, TOMBS_ROOM_CONTENT } from "./tombs";
 import { PUMPKIN_MAPS, PUMPKIN_OUTCOMES } from "./trickOrTreat";
@@ -35,6 +36,7 @@ export function getMapEnemies(map: MapDef, remix: unknown[] = []): EnemyDef[] {
 function getMapContent(map: MapDef, remix: unknown[], tombs: string[]): unknown[] {
     const pumpkins = PUMPKIN_MAPS.includes(map.id) ? PUMPKIN_OUTCOMES : [];
     const turkeys = TURKEY_MAPS.includes(map.id) ? TURKEY_OUTCOMES : []; // Add turkeys to the list of outcomes to check for enemies
+    const presents = PRESENT_MAPS.includes(map.id) ? PRESENT_OUTCOMES : [];
     // Random events go by their effects: the rest is names and lines of chat
     const randomEvents = RANDOM_EVENTS.map((event) => event.effect);
     return [
@@ -47,6 +49,7 @@ function getMapContent(map: MapDef, remix: unknown[], tombs: string[]): unknown[
         map.lairs,
         pumpkins,
         turkeys,
+        presents,
         randomEvents,
         tombs,
         remix,

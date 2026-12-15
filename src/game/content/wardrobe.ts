@@ -227,6 +227,12 @@ const FOUND_PIECE_TROPHIES: Record<string, number[]> = {
         2979, 2980, 2981, 2982, 2983, 2984, 2985, 2986, 2987, 2988, 2989, 2990, 2991, 2992, 2993,
         2994, 2995,
     ],
+    // Christmas Eve's Nutcracker, a piece a win (the store sold them before, and a save keeps
+    // what it bought then: SOLD_BEFORE_FOUND in save.ts)
+    festive_nutcracker_hat: [],
+    festive_nutcracker_top: [],
+    festive_nutcracker_trousers: [],
+    festive_nutcracker_boots: [],
     // Combat Achievements' tier rewards
     ghommals_hilt_1: [],
     ghommals_hilt_2: [],

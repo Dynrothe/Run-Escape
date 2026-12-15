@@ -122,6 +122,13 @@ import {
     getPolymorphLook,
     getPowerUp,
 } from "../content/powerups";
+import {
+    PRESENT_CHANCE,
+    PRESENT_ID,
+    PRESENT_MAPS,
+    PRESENT_MIN_GAP,
+    PRESENT_OUTCOMES,
+} from "../content/presents";
 import { getProtects, isPrayerIgnored } from "../content/raidBosses";
 import {
     EXPERT_RAID_COINS,
@@ -621,6 +628,9 @@ const BOSS_SPAWN_MIN_DISTANCE = 12;
 const BOSS_SPAWN_MAX_DISTANCE = 16;
 // One that turns up inside the boss square (RunEventDef inArena): this near the player
 const ARENA_SPAWN_MIN_DISTANCE = 4;
+// Seconds an event's own line stays on screen (RunEventDef.message): long enough to read a line
+// of the carol
+const EVENT_MESSAGE_SECONDS = 7;
 const ARENA_SPAWN_MAX_DISTANCE = 9;
 // Co-op: how far apart a boss's copies turn up, at least
 const BOSS_COPY_GAP = 4;
@@ -1013,8 +1023,9 @@ export type SimOptions = {
     // A Card collection only run (core/cardRuns.ts): the hero's cards, which level ups keep to
     // (Upgrades.CardCaps). Unset in any other run.
     cardCaps?: CardCaps;
-    // The raid chests' trophies already in their Collection log (isRaidChestTrophy): they're
-    // unlocks, so a chest only gives ones they haven't got
+    // The trophies already in their Collection log that a run gives only if they're missing
+    // (getTrophiesFoundForRuns): the raid chests', which are unlocks, and a set's pieces given
+    // one a win
     trophiesFound?: ReadonlySet<string>;
     // Round after round until the player falls, rather than a win at the
     // final boss (see endless.ts)
@@ -1255,7 +1266,7 @@ export type Hero = {
     unlockedItems: ReadonlySet<string> | undefined;
     // A Card collection only run's cards, their own (SimOptions.cardCaps)
     cardCaps: CardCaps | undefined;
-    // The raid chests' trophies they'd found before the run, only those (SimOptions.trophiesFound)
+    // Found before the run, of those it gives only if missing (SimOptions.trophiesFound)
     trophiesFound: ReadonlySet<string> | undefined;
     armoury: ArmouryUpgrades | undefined;
     player: Player;
@@ -2369,6 +2380,8 @@ export class Sim {
     private nextPumpkinTick = 0;
     // When the next turkey can drop
     private nextTurkeyTick = 0;
+    // When the next present can drop
+    private nextPresentTick = 0;
     coins = 0;
     // Platinum tokens so far (content/cards.ts), unrounded: each kill's and boss's, at the coin scale
     // of the moment, so endless rounds give less as they do coins
@@ -4940,6 +4953,13 @@ export class Sim {
         return wave;
     }
 
+    // An event's own line, as it comes (RunEventDef.message)
+    private announceEvent(event: RunEventDef): void {
+        if (event.message) {
+            this.emit({ type: "notice", message: event.message, seconds: EVENT_MESSAGE_SECONDS });
+        }
+    }
+
     private stepDirector(): void {
         if (this.aloneWith?.dead) {
             this.aloneWith = undefined;
@@ -4973,6 +4993,7 @@ export class Sim {
                 this.spawnRing(getEnemy(event.enemyId), event.count);
             } else if (getEnemy(event.enemyId).boss?.intro) {
                 this.startIntro(getEnemy(event.enemyId), event.kind, event.hp);
+                this.announceEvent(event);
                 this.eventIndex++;
                 return;
             } else if (
@@ -4984,6 +5005,7 @@ export class Sim {
                 // It pulls the party into the realm with it (EnemyDef.realm)
                 this.realm.turn(this.ruleHost, 1);
             }
+            this.announceEvent(event);
             this.eventIndex++;
         }
 
@@ -29327,6 +29349,7 @@ export class Sim {
             this.rollPowerUp(enemy.x - 0.3, enemy.y + 0.3);
             this.rollPumpkin(enemy.x + 0.3, enemy.y - 0.3);
             this.rollTurkey(enemy.x - 0.3, enemy.y - 0.3);
+            this.rollPresent(enemy.x + 0.3, enemy.y + 0.3);
         }
     }
 
@@ -32364,6 +32387,68 @@ export class Sim {
         return outcome.message;
     }
 
+    // Enemies on some maps now and then drop a present (see presents.ts). Only on those maps does
+    // it touch the Rng, so every other map's seeded runs stay as they were.
+    private rollPresent(x: number, y: number): void {
+        if (!PRESENT_MAPS.includes(this.map.id) || this.tick < this.nextPresentTick) {
+            return;
+        }
+        if (this.rng.chance(PRESENT_CHANCE * (1 + this.stats.luck))) {
+            this.nextPresentTick = this.tick + PRESENT_MIN_GAP * TICKS_PER_SECOND;
+            const spot = this.walkableSpot(x, y);
+            this.dropPickup("powerUp", spot.x, spot.y, 1, { powerUp: PRESENT_ID });
+        }
+    }
+
+    // Now and then a present holds a trophy (one not found this run); otherwise it's nice or
+    // naughty by weight. What it says as it opens.
+    private openPresent(): string {
+        const trophy = TROPHIES.find(
+            ({ id, from }) =>
+                from.kind === "present" && !this.trophies.has(id) && this.rng.chance(from.chance),
+        );
+        if (trophy) {
+            this.emit({ type: "playerShout", text: "Nice!" });
+            return this.findTrophy(trophy);
+        }
+        const index = this.rng.weightedIndex(PRESENT_OUTCOMES.map((o) => o.weight));
+        const outcome = PRESENT_OUTCOMES[index];
+        const player = this.player;
+        const does = outcome.does;
+        switch (does.kind) {
+            case "heal":
+                this.heal(player.maxHp * does.fraction);
+                break;
+            case "coins":
+                this.gainCoins(Math.round(does.coins * (1 + this.stats.greed) * this.coinScale));
+                break;
+            case "buff":
+                this.addBuff(does.itemId, does.stats, does.seconds, false);
+                if (does.look) {
+                    this.buffs[this.buffs.length - 1].look = does.look;
+                }
+                break;
+            case "powerUp":
+                this.usePowerUp(getPowerUp(does.powerUpId));
+                break;
+            case "enemies": {
+                const def = getEnemy(does.enemyId);
+                for (let i = 0; i < does.count; i++) {
+                    const enemy = this.spawnNear(player, def, 2.5, i, does.count, 3);
+                    if (enemy) {
+                        enemy.bonesOnly = true;
+                    }
+                }
+                break;
+            }
+            case "effect":
+                this.applyPlayerEffect(does.effect);
+                break;
+        }
+        this.emit({ type: "playerShout", text: outcome.naughty ? "Naughty!" : "Nice!" });
+        return outcome.message;
+    }
+
     // Collection log trophies a boss can drop on its map
     // (each of the party their own)
     private rollBossTrophies(enemy: Enemy): void {
@@ -32409,6 +32494,9 @@ export class Sim {
     }
 
     private awardMapTrophies(): void {
+        // A set's pieces (onePerWin): each hero the first they haven't found, by the boss it
+        // wants (the Nutcracker's outfit)
+        const pieceGiven = new Set<string>();
         for (const trophy of TROPHIES) {
             const { from } = trophy;
             if (
@@ -32417,9 +32505,16 @@ export class Sim {
                 (!from.hard || this.hard) &&
                 (!from.requiresBoss || this.bossesKilled.includes(from.requiresBoss))
             ) {
-                for (const hero of this.heroes) {
+                this.heroes.forEach((hero, index) => {
+                    if (from.onePerWin) {
+                        const set = `${index} ${from.requiresBoss ?? ""}`;
+                        if (pieceGiven.has(set) || this.hasTrophy(hero, trophy.id)) {
+                            return;
+                        }
+                        pieceGiven.add(set);
+                    }
                     hero.trophies.add(trophy.id);
-                }
+                });
             }
         }
     }
@@ -32897,6 +32992,9 @@ export class Sim {
                 break;
             case "cooked_turkey":
                 message = this.openTurkey();
+                break;
+            case "present":
+                message = this.openPresent();
                 break;
             case "light":
                 endTick = this.tick + this.powerUpTicks(effect.seconds);

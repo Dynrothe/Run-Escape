@@ -536,6 +536,34 @@ export const COMBAT_TASKS: CombatTaskDef[] = [
         },
     },
 
+    // Christmas Eve
+    {
+        id: "thaw_out",
+        name: "Thaw Out",
+        description: "Kill Jack Frost without being caught by his Frost Barrage.",
+        tier: "medium",
+        type: "mechanical",
+        mapId: "christmas",
+        goal: {
+            kind: "kill",
+            bossIds: ["jack_frost"],
+            without: [{ attacks: ["Frost Barrage"] }],
+        },
+    },
+    {
+        id: "nice_list",
+        name: "Nice List",
+        description: "Kill Anti-Santa without being hit by a Lump of Coal.",
+        tier: "hard",
+        type: "mechanical",
+        mapId: "christmas",
+        goal: {
+            kind: "kill",
+            bossIds: ["anti_santa"],
+            without: [{ attacks: ["Lump of Coal"] }],
+        },
+    },
+
     // Phosani's Nightmare
     {
         id: "bad_dream",
