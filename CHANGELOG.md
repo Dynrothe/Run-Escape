@@ -3,6 +3,16 @@
 What's changed in Run Escape, newest first. The game shows this on its title screen too (click
 the version in the corner).
 
+## Unreleased
+
+### Fixed
+
+- Duke Sucellus's freezing gaze in Ghorrock can be escaped from anywhere in his yard: behind a
+  column, close in at his feet, or far enough off, and its shadow shows how far it reaches. Fixed
+  by DanielTate.
+- The Corrupted Hunllef's tornadoes are slower than you run, so you can outrun them. Fixed by
+  DanielTate.
+
 ## 0.43.0 - 2026-12-15
 
 ### Added

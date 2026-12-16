@@ -999,7 +999,7 @@ version and how to run it.
       **Nex** in her smoke, shadow, blood and ice forms, each with its own bodyguard.
     - **Prifddinas**: **Zulrah**, who stays where it surfaces and changes form twice,
       **Zalcano**, who brings the roof down, and the **Crystalline Hunllef**; at 15:00 the
-      **Corrupted Hunllef**, with tornadoes that chase you.
+      **Corrupted Hunllef**, with tornadoes that chase you, slower than you run.
     - **The Inferno**: **JalTok-Jad** with his healers, a **Jal-Zek champion** and a
       **TzHaar-Ket champion**; at 15:00 **three JalTok-Jads at once**, each with healers of its
       own, and the run's won when the last of them falls.
@@ -1025,7 +1025,8 @@ version and how to run it.
       **Duke Sucellus** wakes in the prison's mouth, never moving, and every brazier goes out. His
       slam up close, icicles falling round you, his spit from range, gas spat at you that sets the
       vent nearest it puffing, and his **freezing gaze**: the yard lights up and the statues in
-      front of him cast shadows; anyone not in one when it lands is hit hard and frozen. He drops
+      front of him cast shadows; anyone not in one, at his feet or out past where he sees when it
+      lands is hit hard and frozen. He drops
       the Eye of the Duke the first time.
     - **The Scar**: the **Scarred black demon** at 5:00, clawing and breathing fire, whose roar
       snuffs the light of everyone near it down to 2 tiles for 6 seconds; **Persten the

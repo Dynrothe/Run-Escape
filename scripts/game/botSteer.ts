@@ -1100,8 +1100,16 @@ export function fightMove(sim: Sim): { x: number; y: number } | undefined {
         // Out of the boss's sight behind a pillar, as it gazes (BossAttackDef.cover): the nearest
         // spot within reach that's hidden from it
         // (and debris, which hides as a pillar does: Sim.coverPillars)
-        const pillars = sim.coverPillars(boss);
-        if (state.windup?.attack.cover && pillars && pillars.length > 0) {
+        const pillars = sim.coverPillars(boss) ?? [];
+        const gaze = state.windup?.attack;
+        if (gaze?.cover) {
+            // Or out of its sight: at its feet (BossAttackDef.outside), or past its reach
+            const feet = (gaze.outside ?? 0) - 0.6;
+            const reach = (gaze.radius ?? Infinity) + player.radius + 0.6;
+            const unseen = (x: number, y: number) => {
+                const away = Math.hypot(x - boss.x, y - boss.y);
+                return away < feet || away > reach || behindPillar(pillars, boss.x, boss.y, x, y);
+            };
             let best: { x: number; y: number } | undefined;
             let bestDistance = Infinity;
             for (let dy = -10; dy <= 10; dy++) {
@@ -1119,7 +1127,7 @@ export function fightMove(sim: Sim): { x: number; y: number } | undefined {
                                 y > p.y - 0.5 &&
                                 y < p.y + p.size + 0.5,
                         ) &&
-                        behindPillar(pillars, boss.x, boss.y, x, y)
+                        unseen(x, y)
                     ) {
                         best = { x, y };
                         bestDistance = distance;
