@@ -40,12 +40,14 @@ import { useConfirm } from "./ConfirmDialog";
 import { CoopChatPanel, useUnreadChat } from "./CoopChat";
 import "./CoopScreen.css";
 import { CountryFlag } from "./CountryFlag";
+import { DescriptionButton, ItemDescription } from "./DescriptionButton";
 import {
     AdventurerPanel,
     ModeSwitch,
     PhoneAdventurerCard,
     PickerHeading,
     SettingsPanel,
+    SlotDescription,
     getStartingWeaponIcon,
     menuItems,
 } from "./GameUi";
@@ -1189,8 +1191,9 @@ export const PartyFrames = memo(function PartyFrames({
 });
 
 // A teammate's loadout in brief, beside their frame: their level, then a row each of weapons and
-// passives (with their levels) and worn gear, each named when pointed at. Read again once a
-// second while it's open, as the Party tab is.
+// passives (with their levels) and worn gear. Each one's card, as the HUD's own, shows while it's
+// pointed at, or held on a touch screen. Read again once a second while it's open, as the Party
+// tab is.
 function TeammatePeek({ name, read }: { name: string; read: () => HudView | undefined }) {
     const [hud, setHud] = useState(read);
     const readRef = useRef(read);
@@ -1206,10 +1209,16 @@ function TeammatePeek({ name, read }: { name: string; read: () => HudView | unde
     const worn = hud.gear.filter((slot) => slot.item);
     const slots = (list: SlotView[]) =>
         list.map((slot) => (
-            <span key={slot.id} className="ui-party-peek-slot" title={slot.name}>
+            <DescriptionButton
+                key={slot.id}
+                itemId={slot.id}
+                aria-label={tl(slot.name)}
+                className="ui-party-peek-slot"
+                description={<SlotDescription slot={slot} />}
+            >
                 <SlotIcon slot={slot} size={28} />
                 <span className="ui-party-peek-level">{slot.level}</span>
-            </span>
+            </DescriptionButton>
         ));
     return (
         <div className="ui-party-peek rs-border rs-background" role="group" aria-label={name}>
@@ -1227,13 +1236,15 @@ function TeammatePeek({ name, read }: { name: string; read: () => HudView | unde
             {worn.length > 0 && (
                 <div className="ui-party-peek-row">
                     {worn.map((slot) => (
-                        <span
+                        <DescriptionButton
                             key={slot.slot}
+                            itemId={slot.item!.id}
+                            aria-label={tl(slot.item!.name)}
                             className="ui-party-peek-slot"
-                            title={slot.item!.name}
+                            description={<ItemDescription item={slot.item!} />}
                         >
                             <ItemIcon objId={slot.item!.objId} size={28} />
-                        </span>
+                        </DescriptionButton>
                     ))}
                 </div>
             )}
