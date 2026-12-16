@@ -138,10 +138,11 @@ export const RAID_SUPPLY_CHEST: RandomEventDef = {
 const ROOM_MINUTES = 5;
 
 // The Nylocas hall's crowd (roomWaves' `crowd`, and its ring): most of its Nylocas shoot from
-// range, so at the pace's full numbers a player was hit from every side at once, and took many
-// times what the halls either side cost, and players took the portal past it. On expert, where
-// two colours in three don't take a player's style, those pile up to the cap.
-export const NYLOCAS_HALL_CROWD = 0.5;
+// range. It was halved when every one of them could fire at once; with monsters' shots held to a
+// few at a hero (CROWD_SHOTS_AT_ONCE, Sim.ts) and halved in a raid, the full crowd costs about what
+// half did, so it's back at the pace's numbers. On expert, where two colours in three don't take
+// a player's style, those pile up to the cap.
+export const NYLOCAS_HALL_CROWD = 1;
 // Its ring at the pace's full numbers
 export const NYLOCAS_RING = 40;
 

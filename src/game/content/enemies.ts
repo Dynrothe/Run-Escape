@@ -5342,6 +5342,8 @@ export const ENEMIES: EnemyDef[] = [
                     count: 3,
                     spread: 0.35,
                     homing: 0.4,
+                    // One hit a volley: up close one of the three always caught you
+                    hitsOnce: true,
                     spotAnim: 1580,
                     sound: 1659,
                     enraged: true,

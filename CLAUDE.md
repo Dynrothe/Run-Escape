@@ -106,6 +106,8 @@ go stale. Add anything that cost you time to work out.
 | The dev menu (F9, dev server only) and its tools       | `src/game/dev/` (`DevMode.ts`), `docs/DEVELOPMENT.md` (The dev menu)   |
 | Enemies stuck on scenery: the tool, findings, options  | `scripts/dev/stuck-monsters.ts`, `docs/plans/stuck-monsters.md`        |
 | Everything the sims did, in one table (and hotspots)   | `scripts/dev/sim-report.ts`, `STUCK=1` in `stuckReport.ts`             |
+| Boss attacks: readable, dodgeable? (by raid room)      | `BOSS_DODGE=1`, `RAID_ROOM=n` (`bossDodgeReport.ts`)                   |
+| Monsters' shots at a hero: how many, raid damage       | `CROWD_SHOTS_AT_ONCE`, `RAID_CROWD_SHOT_DAMAGE` (`Sim.ts`)             |
 | Why enemies got stuck; whether one can reach the hero  | `scripts/dev/hotspot-causes.ts`, `scripts/dev/flow-reach.ts`           |
 | Enemies brought back to the hero: far off, or no way   | `Sim.relocate`, `relocatesWhenUnreachable`, `RELOCATE_DISTANCE`        |
 | Comparing two versions of the bot, same seeds          | `scripts/dev/compare-bots.ts`, `DEVELOPMENT.md` (Changing the bot)     |
@@ -432,9 +434,9 @@ desktop build.
   its window never shows (nothing in a run's tick asks for it).
 - `?autostart=wizard` starts a run right away, `?stress=300` adds goblins, and F3 shows collision.
 - F9 opens the dev menu (stuck monsters view, speed, god mode, auto play, auto picker, raid
-  room, sim hotspots, unlock everything). It's never in a build: add tools to it, never behind a
-  URL flag, and run `scripts/dev/check-dev-leaks.ts` after `bun run build`. See The dev menu in
-  `docs/DEVELOPMENT.md`.
+  room and its boss, sim hotspots, unlock everything). It's never in a build: add tools to it,
+  never behind a URL flag, and run `scripts/dev/check-dev-leaks.ts` after `bun run build`. See The
+  dev menu in `docs/DEVELOPMENT.md`.
 - `?devtools` shows the Tombs of Amascut's testing buttons (god mode, skip to boss, straight to
   any boss or the Wardens), a boss fight's Next phase (`Sim.devNextPhase`: Ocellus a phase at a
   time), a map of places' Next place (`Sim.moveToPlace`), a floor piece's drop, a prop's poses,

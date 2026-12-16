@@ -3254,6 +3254,15 @@ where both commits have it. Both share `scripts/dev/simRuns.ts` (playing in para
 run lines, the numbers and their noise). The report also writes each map's hotspots to
 `caches/sim-report/hotspots.json` for the dev menu's Sim hotspots, to go and look at in the game.
 
+`BOSS_DODGE=1` on `simulate-run.ts` says how readable and dodgeable each boss attack was
+(`scripts/game/bossDodgeReport.ts`): by boss and attack, its uses, its warning in seconds, hits a
+use, damage, its biggest hit as a share of the hero's hitpoints, and how often it landed within a
+second of another attack. With it the hero's hitpoints are filled every tick, so a run sees the
+whole fight however it's going. `BOSS_DODGE_JSON=file` writes it as JSON. `RAID_ROOM=n` starts a
+raid at room n (from 0, as the dev menu's Raid room does). Run it with `DODGE=1`, and `REACT=0`
+against `REACT=0.25`: an attack a perfect dodger still gets hit by had no way out, one only a late
+one gets hit by is just hard. Monsters' shots show as `Shot`. It only reads the sim.
+
 ### The dev menu
 
 F9 on the dev server opens the dev menu, a panel down the left with the dev tools to switch on and
@@ -3305,7 +3314,10 @@ touch the menu. Keep it that way: no dev tool behind a URL flag alone, and nothi
   button that puts the hero there (beside it if it's in a wall), to turn on the Stuck monsters view
   and watch. The dev server serves them from `caches/sim-report/hotspots.json`, which a build
   never has.
-- **God mode**, **Auto play**, **Auto picker**, **Raid room** and Sim hotspots' Go change the run, so the menu leaves them off in
+- **Raid room** jumps to a room's waves (the item picker can stay open over it: the jump waits
+  under it), and **Room's boss** brings that room's boss now, skipping the rest of its waves as a
+  hall's teleporter does (`Sim.raidBossDueTick`).
+- **God mode**, **Auto play**, **Auto picker**, **Raid room**, **Room's boss** and Sim hotspots' Go change the run, so the menu leaves them off in
   co-op. God mode is also a `?devtools` button on the HUD, for a phone on the tunnel, which has
   no F9.
 

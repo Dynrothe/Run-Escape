@@ -2343,6 +2343,10 @@ export class BossFightView {
         scale: number,
     ): void {
         const pattern = windup.attack.pattern!;
+        if (pattern.shape === "wall" && windup.wallGap !== undefined) {
+            this.drawWallAim(overlay, sim, enemy, windup, windup.wallGap, t, scale);
+            return;
+        }
         if (pattern.shape !== "spread") {
             return;
         }
@@ -2395,6 +2399,48 @@ export class BossFightView {
             ctx.moveTo(from.x, from.y);
             const to = overlay.project(x, this.ground(sim, x, y), y, this.b);
             ctx.lineTo(to.x, to.y);
+            ctx.stroke();
+        }
+        ctx.globalAlpha = WARNING_ALPHA;
+    }
+
+    // A wall's first volley, as it winds up: a line where each of its bullets will go, and none
+    // down its way through (BossWindup.wallGap), so the gap reads before it comes
+    private drawWallAim(
+        overlay: Overlay,
+        sim: Sim,
+        enemy: Enemy,
+        windup: BossWindup,
+        wallGap: number,
+        t: number,
+        scale: number,
+    ): void {
+        const pattern = windup.attack.pattern!;
+        const ctx = overlay.ctx;
+        const { count, gap, scale: closer } = sim.gapLayout(pattern);
+        const spacing = (pattern.spacing ?? pattern.radius * 2.5) / closer;
+        const dirX = windup.dirX;
+        const dirY = windup.dirY;
+        const from = pattern.from ?? 0;
+        const reach = Math.min(pattern.range, 12);
+        ctx.strokeStyle = "#ffb060";
+        // Brighter than a fill's warning: thin lines on a dark floor vanish at that
+        ctx.globalAlpha = 0.35 + 0.45 * t;
+        ctx.lineWidth = Math.max(2, 3 * scale);
+        for (let i = 0; i < count; i++) {
+            if ((i - wallGap + count) % count < gap) {
+                continue;
+            }
+            const offset = (i - (count - 1) / 2) * spacing;
+            const x0 = enemy.x + dirX * from - dirY * offset;
+            const y0 = enemy.y + dirY * from + dirX * offset;
+            const x1 = x0 + dirX * reach;
+            const y1 = y0 + dirY * reach;
+            const a = overlay.project(x0, this.ground(sim, x0, y0), y0, this.a);
+            const b = overlay.project(x1, this.ground(sim, x1, y1), y1, this.b);
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
             ctx.stroke();
         }
         ctx.globalAlpha = WARNING_ALPHA;

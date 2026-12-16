@@ -137,9 +137,10 @@ const MAIDEN_ATTACKS: BossAttackDef[] = [
         ground: {
             spots: [{ shape: "player" }, { shape: "scatter", count: 3, spread: 6 }],
             // Small and brief: with armour stopping at most half a hit (ARMOR_CAP), their ticks
-            // would otherwise be most of what kills a party at the first boss
+            // would otherwise be most of what kills a party at the first boss. Half a hit a
+            // second, for 3 s: at a whole hit every 0.8 s for 5 s they were most of it anyway
             radius: 1.1,
-            lingers: { seconds: 5, interval: 0.8, damage: 1 },
+            lingers: { seconds: 3, interval: 1, damage: 0.5 },
             spotAnim: 1579,
             fit: SPLAT_FIT,
         },
@@ -245,6 +246,8 @@ const BLOAT_ATTACKS: BossAttackDef[] = [
             radius: 0.4,
             gap: 2,
             spacing: 0.9,
+            // The next wall's way through no further than a second's walk from the last
+            gapMove: 2,
             bright: BRIGHT,
         },
     },
@@ -373,6 +376,8 @@ const VASILIAS_ATTACKS: BossAttackDef[] = [
             radius: 0.4,
             gap: 2,
             spacing: 1.4,
+            // The next wall's way through within reach in the 0.8 s between them
+            gapMove: 1,
             bright: BRIGHT,
         },
     },
@@ -420,7 +425,8 @@ const SOTETSEG_ATTACKS: BossAttackDef[] = [
         impactSpotAnim: 377,
         seq: 8139,
         sound: 106,
-        damage: 14,
+        // About a third of a hero's hitpoints: at 14 one hit took over half
+        damage: 9,
         windup: 1.2,
         cooldown: 8,
         range: 30,
@@ -452,6 +458,8 @@ const SOTETSEG_ATTACKS: BossAttackDef[] = [
             radius: 0.45,
             gap: 2,
             spacing: 1.4,
+            // The next row's way through within reach in the 0.9 s between them
+            gapMove: 2,
             bright: BRIGHT,
         },
     },
@@ -471,12 +479,15 @@ const SOTETSEG_ATTACKS: BossAttackDef[] = [
             shape: "wall",
             count: 11,
             volleys: 8,
-            interval: 0.6,
+            // A row every 0.75 s: at 0.6 the next row's way through was often out of reach
+            interval: 0.75,
             speed: 5,
             range: 20,
             radius: 0.45,
             gap: 2,
             spacing: 1.4,
+            // The next row's way through within reach in the 0.75 s between them
+            gapMove: 1,
             bright: BRIGHT,
         },
     },
@@ -545,7 +556,10 @@ const XARPUS_ATTACKS: BossAttackDef[] = [
             speed: 5,
             range: 16,
             radius: 0.35,
-            turn: 0.3,
+            // A twentieth of a turn a volley: its four arms come back round onto 20 lines, with
+            // room to stand between them. At 0.3 no two volleys shared a line, and nowhere in his
+            // room was out of it
+            turn: Math.PI / 10,
             bright: BRIGHT,
         },
     },
@@ -626,7 +640,9 @@ const VERZIK_ONE_ATTACKS: BossAttackDef[] = [
 ];
 const VERZIK_TWO_ATTACKS: BossAttackDef[] = [
     {
-        name: "Lightning",
+        // Not "Lightning": her bolt she has outside the raid is that, and a hit by one was put
+        // down to the other
+        name: "Lightning strikes",
         kind: "ground",
         sound: 879,
         damage: 5,
@@ -1064,12 +1080,15 @@ function theatreBosses(byId: (id: string) => EnemyDef): EnemyDef[] {
                 {
                     attackInterval: 1.9,
                     // He drags you into his shadow realm: no hitting him, only his maze to get
-                    // through, a row after another
+                    // through, a row after another. His faster maze only once he's enraged, as
+                    // outside it, and a breath between attacks: at 0.6 s they came on top of each
+                    // other, a maze's rows through the last's, and couldn't be got through
                     shadowRealm: {
                         at: [0.66, 0.33],
                         seconds: 16,
                         attacks: ["The maze", "The maze (faster)", "Ball of death"],
-                        interval: 0.6,
+                        interval: 1.5,
+                        keepsEnrage: true,
                         message: "Sotetseg drags you into the shadow realm! Survive his maze!",
                         endMessage: "You escape the shadow realm. Sotetseg can be hurt again!",
                     },
