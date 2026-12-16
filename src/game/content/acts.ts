@@ -170,7 +170,7 @@ export function getStepDifficulty(map: MapDef, step: number): { hp: number; dama
     }
     const steps = getAct(map.act.id).steps;
     const at = steps[Math.min(Math.max(Math.floor(step), 0), steps.length - 1)];
-    return { hp: at.hp, damage: at.damage };
+    return { hp: at.hp, damage: at.damage * (map.act.damage ?? 1) };
 }
 
 // What more a run's coins are worth at a step (0 off an act's maps)

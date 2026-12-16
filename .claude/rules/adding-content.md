@@ -385,7 +385,9 @@ Add it to `MAPS` in `maps.ts` (fun maps go in `fun/maps.ts`), with its waves in 
   `act.requires` is beaten, its act's maps in any order, and it's on the act's own tab of the map
   screen (`ActPage`, Act II's beside Act I), not Act I's list. Its toughness is the act's step (`ActDef.steps`, set
   by how many of the act's other maps were beaten, the host's in co-op): its `difficulty` is the
-  first step's, and the step scales its bosses' event hitpoints too. Sim it with `STEP=0` to `3`.
+  first step's, and the step scales its bosses' event hitpoints too. `act.damage` scales its
+  enemies' damage at every step, for one map harder than the act's others (the Stranglewood's).
+  Sim it with `STEP=0` to `3`.
   Its slot on the act (`ActSlotDef`) names its Awakened fight (`fightId`): the act's ending
   (`ActDef.ending`) is told once every slot's fight is beaten (`isActEnded`, `takeActEnding`).
   An act stays hidden and its maps locked until `ActDef.released` (`isActOut`), with what they

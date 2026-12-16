@@ -371,7 +371,8 @@ export const RAID_MAPS: MapDef[] = [
         arena: getRecipeArena(THEATRE_OF_BLOOD),
         spawn: TOB_ROOMS[0].start,
         // As hard as the Inferno, the campaign's hardest map
-        difficulty: { hp: 3.75, damage: 2.7 },
+        // Damage a tenth lower since enemies spawn within a short walk (SPAWN_MAX_WALK): more reach you
+        difficulty: { hp: 3.75, damage: 2.43 },
         // Hard mode, and expert with it: half as many bullets again in every pattern
         hard: { hp: 1.4, damage: 1.2, bullets: 1.5 },
         ...allOf(TOB_ROOMS),

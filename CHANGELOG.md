@@ -3,6 +3,19 @@
 What's changed in Run Escape, newest first. The game shows this on its title screen too (click
 the version in the corner).
 
+## Unreleased
+
+### Fixed
+
+- Monsters no longer turn up behind walls with a long way round to you: in mazes like Sotetseg's
+  room they took over a minute to arrive. They now come from somewhere a short walk away. Fixed
+  by DanielTate.
+
+### Changed
+
+- With monsters reaching you sooner, they hit a little softer in the Theatre of Blood, Karamja,
+  Fremennik and the Stranglewood, so those stay as hard as they were.
+
 ## 0.43.0 - 2026-12-15
 
 ### Added

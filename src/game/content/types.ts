@@ -3500,8 +3500,9 @@ export type MapDef = {
     // A map of an act after the first campaign (content/acts.ts): open once requires (a map id)
     // has been beaten, in any order with the act's other maps, outside the campaign's chain. Its
     // toughness is the act's step (ActDef.steps), set as a run starts by how many of the act's
-    // other maps have been beaten; difficulty is its first step's.
-    act?: { id: string; requires: string };
+    // other maps have been beaten; difficulty is its first step's. damage: its enemies' damage at
+    // every step, times this (1 when unset), for a map harder than the act's others at the same step
+    act?: { id: string; requires: string; damage?: number };
     // The rule it's played by (RunRuleDef, core/rules): what makes it that map, run by the sim
     // every tick
     rule?: RunRuleDef;

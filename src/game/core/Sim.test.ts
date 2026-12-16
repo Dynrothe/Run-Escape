@@ -1195,6 +1195,9 @@ describe("power-ups", () => {
         ] as const)("changes %s damage by %sx", (weaponId, multiplier) => {
             const hit = (boosted: boolean): number => {
                 const sim = armed(weaponId);
+                // Every roll at its middle: the two runs are compared hit for hit, and anything
+                // else that rolls (where enemies turn up) mustn't leave them apart
+                sim.rng.range = (min, max) => (min + max) / 2;
                 const enemy = dummy(sim, 1, 0);
                 if (boosted) {
                     sim.usePowerUp(getPowerUp("imbued_heart"));
@@ -4861,6 +4864,8 @@ describe("class weapons", () => {
     test("Tumeken's shadow triples the damage bonus", () => {
         const stats = { ...emptyStats(), might: 0.5 };
         const sim = armed("tumekens_shadow", "wizard", stats);
+        // Every roll at its middle, so the hit is the bonus's alone
+        sim.rng.range = (min, max) => (min + max) / 2;
         const goblin = dummy(sim, 4, 0);
         attack(sim);
         const hits: number[] = [];
@@ -4938,11 +4943,17 @@ describe("class weapons", () => {
                 dummy(sim, 5, 0);
                 attack(sim);
                 expect(sim.projectiles.length).toBeGreaterThan(0);
+                // A special (the blowpipe's Toxic Siphon, a chance a shot) has a projectile of its own
+                const siphon = getWeapon(weaponId).siphon;
                 for (const projectile of sim.projectiles) {
-                    expect(projectile).toMatchObject({
-                        spotAnim: level.projectileSpotAnim ?? -1,
-                        objId: level.projectileObjId ?? -1,
-                    });
+                    expect(projectile).toMatchObject(
+                        projectile.siphon
+                            ? { spotAnim: siphon!.projectileSpotAnim }
+                            : {
+                                  spotAnim: level.projectileSpotAnim ?? -1,
+                                  objId: level.projectileObjId ?? -1,
+                              },
+                    );
                 }
                 expect(sim.getHeldObjId()).toBe(getWeapon(weaponId).iconObjId);
                 return level.projectileObjId ?? level.projectileSpotAnim;
