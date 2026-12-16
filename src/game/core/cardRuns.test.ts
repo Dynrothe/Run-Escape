@@ -136,7 +136,9 @@ describe("Card collection only offers", () => {
     it("evolves only with the weapon's cards (its top metal's too), the passive's and what it becomes", () => {
         // The throwing axes at their last level (dragon) with the Tome of fire: the Chain-hit axes
         const axes = getWeapon("throwing_axes");
-        expect(axes.evolution).toEqual({ into: "chain_hit_axes", requiresPassive: "tome_of_fire" });
+        expect(axes.evolutions).toEqual([
+            { into: "chain_hit_axes", requiresPassive: "tome_of_fire" },
+        ]);
         const maxed = weapon("throwing_axes", axes.levels.length);
         const owned = new Set(["tome_of_fire"]);
         // (the top metal's card too: the last level, where it evolves, takes it)
@@ -232,8 +234,8 @@ describe("Card collection only offers", () => {
         ]);
         // A maxed weapon with its passive evolves only with its evolution's card
         const bow = weapon("twisted_bow", getWeapon("twisted_bow").levels.length);
-        const owned = new Set([getWeapon("twisted_bow").evolution!.requiresPassive]);
-        const into = `weapon:${getWeapon("twisted_bow").evolution!.into}`;
+        const owned = new Set([getWeapon("twisted_bow").evolutions![0].requiresPassive]);
+        const into = `weapon:${getWeapon("twisted_bow").evolutions![0].into}`;
         expect(canEvolve(bow, owned)).toBe(true);
         expect(
             canEvolve(bow, owned, undefined, new Map([["weapon:twisted_bow", "veryRare"]])),
@@ -245,7 +247,7 @@ describe("Card collection only offers", () => {
                 undefined,
                 new Map<string, Rarity>([
                     ["weapon:twisted_bow", "veryRare"],
-                    [`passive:${getWeapon("twisted_bow").evolution!.requiresPassive}`, "rare"],
+                    [`passive:${getWeapon("twisted_bow").evolutions![0].requiresPassive}`, "rare"],
                     [into, "veryRare"],
                 ]),
             ),

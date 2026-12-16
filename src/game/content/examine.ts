@@ -124,6 +124,40 @@ export const WEAPON_EXAMINE: Record<string, string> = {
     toktz_mej_tal: "A staff of obsidian heat. Its pulses leave the ground burning.",
     blue_moon_spear:
         "A spear of the Blue Moon. Ice crashes down on the enemies around you, freezing them.",
+    magic_shortbow_i:
+        "A magic shortbow, imbued. Its arrows fly fast, three at a time, and pass through two foes.",
+    zaryte_crossbow:
+        "A crossbow of zaryte, from the Nex fight. More of its bolts are enchanted, and they hit harder.",
+    crossbow: "A plain crossbow with a limb of metal. It fires bolts that pass through a crowd.",
+    dragon_crossbow: "Dragon metal on a crossbow stock. Its bolts burst where they land.",
+    light_ballista:
+        "A small siege weapon for one. Its javelins hit very hard, and knock foes back.",
+    heavy_ballista: "A heavier ballista. Now and then a javelin lands with a huge hit.",
+    craws_bow: "A bow from the Wilderness. The more enemies close by, the harder it hits.",
+    webweaver_bow: "Craw's bow, with spider silk. Its arrows slow whatever they hit for a moment.",
+    karils_crossbow: "Karil the Tainted's crossbow. Now and then a bolt hits a second time.",
+    venator_bow: "A bow made from a venator's shards. Its arrows bounce from one foe to the next.",
+    darts: "Small and quick to throw. A stream of them flies at the nearest foe.",
+    dragon_dart_p: "Dragon darts, dipped in the strongest poison. Every dart poisons what it hits.",
+    scorching_bow: "A bow from the Scorching Pit. Its arrows burst and set the ground on fire.",
+    morrigans_javelin: "A javelin of Morrigan's. What it hits bleeds for a while after.",
+    chinchompas: "A furry creature that goes off when thrown. It bursts on everything around.",
+    trident_of_the_seas:
+        "A trident charged with the sea. Its bolt bounces from one foe to the next.",
+    trident_of_the_swamp: "A trident of venom. Its bolts bounce on, and poison what they hit.",
+    thammarons_sceptre: "A sceptre of Thammaron's. Its curse leaves foes taking more damage.",
+    accursed_sceptre: "Thammaron's sceptre, made worse. Its curse goes further and hurts more.",
+    staff_of_the_dead:
+        "A staff of Zamorak's, from his general. It slashes what's in front of you, and can ward off harm.",
+    toxic_staff_of_the_dead: "The Staff of the Dead, with a fang set in it. Its slashes poison.",
+    ibans_staff: "Iban's own staff. Its blast falls from above, hard, on the enemy it picks.",
+    ibans_staff_u: "Iban's staff, made stronger. A bigger blast, and more often.",
+    ahrims_staff: "Ahrim the Blighted's staff. Its spells leave foes taking more damage.",
+    warped_sceptre: "A sceptre warped by the Wilderness. Its bolts pass through several foes.",
+    slayers_staff: "A staff for slayers. It casts quick Magic Darts at the nearest foe.",
+    slayers_staff_e: "The Slayer's staff, enchanted. Its Magic Darts hit harder.",
+    dawnbringer: "A staff from Verzik's fight. Its light passes through foes and heals you.",
+    bone_staff: "A staff of bone. When its bolt kills, it splits to hit others nearby.",
 };
 
 export const PASSIVE_EXAMINE: Record<string, string> = {

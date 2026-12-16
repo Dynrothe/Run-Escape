@@ -444,7 +444,7 @@ function EvolutionBadge({
 
 // What a weapon's evolution takes: itself at its last level, and the passive that evolves it
 function weaponIngredients(
-    evolution: NonNullable<SlotView["evolution"]>,
+    evolution: EvolutionView,
     weapon: { iconObjId: number; name: string; level: number; maxLevel: number },
 ): Ingredient[] {
     return [
@@ -467,20 +467,30 @@ function weaponIngredients(
     ];
 }
 
-// A weapon's evolution: itself at its last level, and the passive that evolves it
+// A weapon's evolution: itself at its last level, and the passive that evolves it. One with two
+// (the Shortbow) has a recipe for each, one over the other.
 function WeaponRecipe({ slot }: { slot: SlotView }): JSX.Element | null {
     const evolution = slot.evolution;
     if (!evolution) {
         return null;
     }
-    return (
+    const badges = allEvolutions(evolution).map((each) => (
         <EvolutionBadge
-            ready={evolution.ready}
-            into={evolution.into}
-            intoIconObjId={evolution.intoIconObjId}
-            ingredients={weaponIngredients(evolution, slot)}
+            key={each.into}
+            ready={each.ready}
+            into={each.into}
+            intoIconObjId={each.intoIconObjId}
+            ingredients={weaponIngredients(each, slot)}
         />
-    );
+    ));
+    return badges.length > 1 ? <span className="ui-loadout-recipes">{badges}</span> : badges[0];
+}
+
+type EvolutionView = Omit<NonNullable<SlotView["evolution"]>, "others">;
+
+// A weapon's evolution and any others it has (SlotView evolution's others)
+function allEvolutions(evolution: NonNullable<SlotView["evolution"]>): EvolutionView[] {
+    return [evolution, ...(evolution.others ?? [])];
 }
 
 // The tooltip on a weapon's row on the Combat tab: what its square on the Loadout says (what it is,
@@ -508,19 +518,23 @@ export function WeaponAboutTip({
                     evolved: about.evolved,
                 }}
             />
-            {evolution && about.level !== undefined && about.maxLevel !== undefined && (
-                <RecipePanel
-                    into={evolution.into}
-                    intoIconObjId={evolution.intoIconObjId}
-                    ready={evolution.ready}
-                    ingredients={weaponIngredients(evolution, {
-                        iconObjId: iconObjId ?? -1,
-                        name,
-                        level: about.level,
-                        maxLevel: about.maxLevel,
-                    })}
-                />
-            )}
+            {evolution &&
+                about.level !== undefined &&
+                about.maxLevel !== undefined &&
+                allEvolutions(evolution).map((each) => (
+                    <RecipePanel
+                        key={each.into}
+                        into={each.into}
+                        intoIconObjId={each.intoIconObjId}
+                        ready={each.ready}
+                        ingredients={weaponIngredients(each, {
+                            iconObjId: iconObjId ?? -1,
+                            name,
+                            level: about.level!,
+                            maxLevel: about.maxLevel!,
+                        })}
+                    />
+                ))}
         </div>
     );
 }

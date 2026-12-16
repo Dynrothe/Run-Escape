@@ -1,13 +1,13 @@
 import { weaponExamine } from "../content/examine";
 import { getPassive, passiveName } from "../content/passives";
 import { STAT_INFO, formatStatValue, statLabel } from "../content/stats";
-import { StatKey, Stats } from "../content/types";
+import { StatKey, Stats, WeaponEvolution } from "../content/types";
 import { isAvailable } from "../content/unlocks";
 import { getWeapon, weaponName } from "../content/weapons";
 import type { Sim } from "../core/Sim";
-import { CardCaps, canEvolve, cardsAllowEvolution } from "../core/Upgrades";
+import { CardCaps, cardsAllowEvolution, readyEvolutions } from "../core/Upgrades";
 import type { StatSource, WeaponState } from "../core/entities";
-import { t, tl } from "../i18n";
+import { orList, t, tl } from "../i18n";
 import { getStatBreakdown } from "./BreakdownViews";
 import type { DamageView, FormView, RevivesView, SlotView, StatRowView } from "./GameStore";
 
@@ -108,8 +108,8 @@ export function getStatRows(
 // Where a weapon stands, for the end of its tooltip: ready to evolve, able to once it has the
 // passive (and its last level), not known how to evolve yet (what it evolves into isn't unlocked),
 // at its best (it's at its last level and has nothing to evolve into; in an endless run it keeps
-// growing past it), or still to level up. A Card collection only run without the cards for its
-// evolution treats it as having none.
+// growing past it), or still to level up. A Card collection only run without the cards for an
+// evolution treats it as having none. A weapon with two evolutions (the Shortbow) names both.
 export function getWeaponForm(
     weapon: WeaponState,
     ownedPassives: ReadonlySet<string>,
@@ -117,25 +117,42 @@ export function getWeaponForm(
     endless: boolean,
     cards?: CardCaps,
 ): FormView {
-    const evolution = weapon.def.evolution;
-    if (
-        evolution &&
-        cardsAllowEvolution(cards, weapon.def.id, evolution.requiresPassive, evolution.into)
-    ) {
-        const into = getWeapon(evolution.into);
-        if (!isAvailable(into, unlocked)) {
+    const evolutions = (weapon.def.evolutions ?? []).filter((evolution) =>
+        cardsAllowEvolution(cards, weapon.def.id, evolution.requiresPassive, evolution.into),
+    );
+    if (evolutions.length > 0) {
+        const known = evolutions.filter((e) => isAvailable(getWeapon(e.into), unlocked));
+        if (known.length === 0) {
             return { kind: "unknown", text: t("pause.form.unknown") };
         }
-        const name = tl(weaponName(into));
-        return canEvolve(weapon, ownedPassives, unlocked, cards)
-            ? { kind: "ready", text: t("pause.form.ready", { into: name }) }
-            : {
-                  kind: "evolve",
-                  text: t("pause.form.evolve", {
-                      into: name,
-                      passive: tl(passiveName(getPassive(evolution.requiresPassive))),
-                  }),
-              };
+        const name = (into: string) => tl(weaponName(getWeapon(into)));
+        const ready = readyEvolutions(weapon, ownedPassives, unlocked, cards);
+        if (ready.length > 0) {
+            return {
+                kind: "ready",
+                text: t("pause.form.ready", { into: orList(ready.map((e) => name(e.into))) }),
+            };
+        }
+        const passive = (e: WeaponEvolution) => tl(passiveName(getPassive(e.requiresPassive)));
+        return {
+            kind: "evolve",
+            text:
+                known.length === 1
+                    ? t("pause.form.evolve", {
+                          into: name(known[0].into),
+                          passive: passive(known[0]),
+                      })
+                    : t("pause.form.evolve_options", {
+                          options: orList(
+                              known.map((e) =>
+                                  t("pause.form.evolve_option", {
+                                      into: name(e.into),
+                                      passive: passive(e),
+                                  }),
+                              ),
+                          ),
+                      }),
+        };
     }
     return getLevellingForm(weapon.level, weapon.def.levels.length, endless);
 }
@@ -149,31 +166,47 @@ export function getLevellingForm(level: number, maxLevel: number, endless: boole
 
 // How far a weapon has got towards its evolution, for the HUD, the pause menu's Loadout and the
 // Combat tab's tooltips. Nothing when it has none, the player doesn't know it yet, or a Card
-// collection only run hasn't the cards for it.
+// collection only run hasn't the cards for it. A weapon with two (the Shortbow) shows the one it's
+// nearest to (ready, then its passive held, then the first), with the other in others.
 export function getEvolutionView(sim: Sim, weapon: WeaponState): SlotView["evolution"] {
-    const evolution = weapon.def.evolution;
-    if (
-        !evolution ||
-        !isAvailable(getWeapon(evolution.into), sim.unlockedItems) ||
-        // A Card collection only run without the cards it takes: it won't come
-        !cardsAllowEvolution(sim.cardCaps, weapon.def.id, evolution.requiresPassive, evolution.into)
-    ) {
+    const owned = new Set(sim.passives.map((p) => p.id));
+    const ready = new Set(
+        readyEvolutions(weapon, owned, sim.unlockedItems, sim.cardCaps).map((e) => e.into),
+    );
+    const views = (weapon.def.evolutions ?? [])
+        .filter(
+            (evolution) =>
+                isAvailable(getWeapon(evolution.into), sim.unlockedItems) &&
+                // A Card collection only run without the cards it takes: it won't come
+                cardsAllowEvolution(
+                    sim.cardCaps,
+                    weapon.def.id,
+                    evolution.requiresPassive,
+                    evolution.into,
+                ),
+        )
+        .map((evolution) => {
+            const passive = getPassive(evolution.requiresPassive);
+            const into = getWeapon(evolution.into);
+            const top = into.levels[into.levels.length - 1];
+            return {
+                passive: passive.name,
+                passiveIconObjId: passive.iconObjId,
+                passiveIconSpriteId: passive.iconSpriteId,
+                into: top.name ?? into.name,
+                intoIconObjId: top.objId ?? into.iconObjId,
+                maxed: weapon.level >= weapon.def.levels.length,
+                hasPassive: owned.has(evolution.requiresPassive),
+                ready: ready.has(evolution.into),
+            };
+        });
+    if (views.length === 0) {
         return undefined;
     }
-    const owned = new Set(sim.passives.map((p) => p.id));
-    const passive = getPassive(evolution.requiresPassive);
-    const into = getWeapon(evolution.into);
-    const top = into.levels[into.levels.length - 1];
-    return {
-        passive: passive.name,
-        passiveIconObjId: passive.iconObjId,
-        passiveIconSpriteId: passive.iconSpriteId,
-        into: top.name ?? into.name,
-        intoIconObjId: top.objId ?? into.iconObjId,
-        maxed: weapon.level >= weapon.def.levels.length,
-        hasPassive: owned.has(evolution.requiresPassive),
-        ready: canEvolve(weapon, owned, sim.unlockedItems, sim.cardCaps),
-    };
+    // Sorting is stable, so the first listed stays first among equals
+    const nearest = (view: (typeof views)[number]) => (view.ready ? 0 : view.hasPassive ? 1 : 2);
+    const [first, ...others] = [...views].sort((a, b) => nearest(a) - nearest(b));
+    return others.length > 0 ? { ...first, others } : first;
 }
 
 // What the mouse over a weapon's row on the Combat tab says, as its square on the Loadout does: what
@@ -183,7 +216,9 @@ export function getWeaponAbout(sim: Sim, weaponId: string): DamageView["about"] 
     const def = getWeapon(weaponId);
     const owned = sim.weapons.find((w) => w.def.id === weaponId);
     if (!owned) {
-        const became = sim.weapons.find((w) => w.def.id === def.evolution?.into);
+        const became = sim.weapons.find((w) =>
+            (def.evolutions ?? []).some((e) => e.into === w.def.id),
+        );
         return {
             examine: weaponExamine(def),
             ...(def.evolved && { evolved: true }),

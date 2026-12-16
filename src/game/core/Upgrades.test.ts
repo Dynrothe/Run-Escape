@@ -167,8 +167,8 @@ describe("evolutions", () => {
 
     test("an evolution never pushes less than the maxed weapon it came from", () => {
         for (const def of WEAPONS) {
-            if (def.evolution) {
-                const into = getWeapon(def.evolution.into);
+            for (const evolution of def.evolutions ?? []) {
+                const into = getWeapon(evolution.into);
                 const maxed = def.levels[def.levels.length - 1].knockback;
                 expect(into.levels[0].knockback).toBeGreaterThanOrEqual(maxed - 0.001);
             }
@@ -236,9 +236,9 @@ describe("evolutions", () => {
 
     test("every evolution becomes an evolved weapon, with a passive that exists", () => {
         for (const def of WEAPONS) {
-            if (def.evolution) {
-                expect(getWeapon(def.evolution.into).evolved).toBe(true);
-                expect(PASSIVES.some((p) => p.id === def.evolution!.requiresPassive)).toBe(true);
+            for (const evolution of def.evolutions ?? []) {
+                expect(getWeapon(evolution.into).evolved).toBe(true);
+                expect(PASSIVES.some((p) => p.id === evolution.requiresPassive)).toBe(true);
             }
         }
     });

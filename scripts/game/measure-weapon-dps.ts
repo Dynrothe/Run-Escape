@@ -53,8 +53,11 @@ export function measureWeaponDps(weapon: WeaponDef, level: number, boss = false)
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-    const rows = WEAPONS.filter((weapon) => weapon.evolution).map((base) => {
-        const evolved = getWeapon(base.evolution!.into);
+    const pairs = WEAPONS.flatMap((base) =>
+        (base.evolutions ?? []).map((evolution) => ({ base, into: evolution.into })),
+    );
+    const rows = pairs.map(({ base, into }) => {
+        const evolved = getWeapon(into);
         return {
             base: base.id,
             evolution: evolved.id,

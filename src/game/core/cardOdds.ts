@@ -238,6 +238,6 @@ export function cardUnlockMap(card: CardDef): string | undefined {
         return own;
     }
     // An evolution: what it evolves from that a map brings in
-    const from = WEAPONS.find((w) => w.evolution?.into === id && w.unlock);
+    const from = WEAPONS.find((w) => w.unlock && (w.evolutions ?? []).some((e) => e.into === id));
     return from?.unlock?.mapId;
 }

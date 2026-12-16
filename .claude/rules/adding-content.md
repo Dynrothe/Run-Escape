@@ -40,10 +40,20 @@ levels or secondary attacks as well. Keep the originating weapon's damage source
 - `style` makes it a class weapon, only offered to adventurers who fight that way. Set
   `damageStyle` only for exceptions (see its comment).
 - `unlock` brings it in through a task on a map. Without one it's there from the start.
-- `evolution` needs a passive, and the weapon it becomes needs `evolved: true`, `evolvedLevels` for
-  its 3 levels, and `style`/`family` kept from what it evolves from. Set `damage` to a three-value
-  array for a tuned curve, or a number for the default progression. Recipes in `evolutions.ts`
-  and the Collection log come from these fields, so they need no extra entry.
+- `evolutions` lists what it becomes and with which passive, and the weapon it becomes needs
+  `evolved: true`, `evolvedLevels` for its 3 levels, and `style`/`family` kept from what it evolves
+  from. Set `damage` to a three-value array for a tuned curve, or a number for the default
+  progression. Recipes in `evolutions.ts` and the Collection log come from these fields, so they
+  need no extra entry. A weapon can have more than one (the Shortbow: the Dark bow with Rigour,
+  the Magic shortbow (i) with Dizana's quiver): a level up offers every one that's ready, and
+  taking one takes the weapon, so the others go with it. `evolutionBalance.test.ts` checks every
+  pair.
+- A missile's `crowd` hits harder for each enemy near the hero (Craw's bow), `twice` has a chance
+  of a second hit for a share (Karil's crossbow), `slows` slows what it hits for the level's
+  duration, `drain` and `venom` work on missiles as on auras, `burns` lights the ground where a
+  missile lands (its radius a share of the level's area), and `split.onKill` splits only off a
+  kill (the Bone staff). A slash takes `venom` too, and a special's `ward` effect cuts the hero's
+  damage taken for a while (the Staff of the Dead's Strike of Saradomin).
 - Keep a weapon's id when its progression changes: saves and cards refer to it. Naming the levels of
   a weapon that had one name gives it tiers (`weaponTiers`), and its one card becomes the first
   tier's, so a save that had it needs a step to keep what the card gave: the Wand kept `kodai_wand`

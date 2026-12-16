@@ -3,6 +3,22 @@
 What's changed in Run Escape, newest first. The game shows this on its title screen too (click
 the version in the corner).
 
+## Unreleased
+
+### Added
+
+- 18 ranged and magic weapons: the Crossbow, Light ballista, Craw's bow, Karil's crossbow, Venator
+  bow, Darts, Scorching bow, Morrigan's javelin and Chinchompas for rangers, and the Trident of the
+  Seas, Thammaron's sceptre, Staff of the Dead, Iban's staff, Ahrim's staff, Warped sceptre,
+  Slayer's staff, Dawnbringer and Bone staff for mages, with evolutions for nine of them.
+- The Shortbow can evolve with Dizana's quiver into the Magic shortbow (i), as well as into the
+  Dark bow with Rigour. With both passives you get to choose.
+- The Armadyl crossbow evolves with Dizana's quiver into the Zaryte crossbow.
+
+### Changed
+
+- Item icons show their textures instead of a flat colour.
+
 ## 0.43.0 - 2026-12-15
 
 ### Added

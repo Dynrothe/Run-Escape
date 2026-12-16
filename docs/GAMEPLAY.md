@@ -88,6 +88,31 @@ version and how to run it.
   the Master wand with Augury becomes the **Kodai wand**, whose three surges pass through an enemy
   and splash further; and the Harmonised nightmare staff with the Amulet of glory becomes the
   **Eldritch nightmare staff**, whose surges split where they hit.
+- **Two ways to evolve**: the shortbow evolves with Rigour into the Dark bow, or with **Dizana's
+  quiver** into the **Magic shortbow (i)**, three quick arrows that pass through two enemies. With
+  both passives a level up offers both, and taking one takes the other away. The Armadyl crossbow
+  with Dizana's quiver becomes the **Zaryte crossbow**, one bolt in four enchanted and its
+  enchantments stronger.
+- **Ranged and magic weapons from the cache's armoury**, available from the start, each in its own
+  class: the **Crossbow** (bronze to rune, bolts that pass through a crowd; with Rigour the
+  **Dragon crossbow**, whose bolts burst), the **Light ballista** (slow, very heavy javelins that
+  knock back; with Obsidian armour the **Heavy ballista**, which now and then lands a huge hit),
+  **Craw's bow** (harder the more enemies are close by; with the Ring of wealth the **Webweaver
+  bow**, which slows what it hits), **Karil's crossbow** (one bolt in four hits again for half),
+  the **Venator bow** (arrows that bounce on), **Darts** (bronze to dragon, a quick stream; with
+  the Amulet of glory **Dragon dart(p++)**, which poison), the **Scorching bow** (arrows that
+  splash and set the ground on fire), **Morrigan's javelin** (a bleed) and **Chinchompas** (grey,
+  then red at level 4 and black at level 7, bursting on all around). For magic: the **Trident of
+  the Seas** (a bolt that bounces on; with the Book of the dead the **Trident of the Swamp**,
+  venomous), **Thammaron's sceptre** (a curse that chains on, and what it hits takes more damage;
+  with the Ring of wealth the **Accursed sceptre**), the **Staff of the Dead** (a magic slash whose
+  every tenth is Strike of Saradomin, half damage taken for a few seconds; with Protect from Melee
+  the **Toxic Staff of the Dead**, which poisons), **Iban's staff** (a slow, very heavy blast;
+  with Augury **Iban's staff (u)**), **Ahrim's staff** (Earth Wave, and what it hits takes more
+  damage), the **Warped sceptre** (bolts that pass through several), the **Slayer's staff** (quick
+  Magic Darts; with the Divine rune pouch the **Slayer's staff (e)**), **Dawnbringer** (a beam
+  through enemies that heals you) and the **Bone staff** (a bolt that splits on a kill). Those
+  without an evolution named here don't evolve.
 - **Evolving**: a weapon at its last level with its passive (at any level) offers its evolution first
   on every level up. An evolved weapon has three levels of its own and keeps the weapon's bonus
   damage. Most other class weapons, like the Toxic blowpipe and the Thunder khopesh, don't evolve.

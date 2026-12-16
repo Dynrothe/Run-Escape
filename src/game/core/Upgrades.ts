@@ -1,7 +1,7 @@
 import { getBlessing } from "../content/blessings";
 import { tierCardId, weaponTiers } from "../content/cards";
 import { OVERLEVEL_DAMAGE, upgradedName } from "../content/endless";
-import { EVOLUTIONS, EvolutionDef, getEvolutionsWith } from "../content/evolutions";
+import { EvolutionDef, getEvolutionsOf, getEvolutionsWith } from "../content/evolutions";
 import {
     DIVINE_RUNE_POUCH,
     PASSIVES,
@@ -14,7 +14,13 @@ import {
     passiveName,
 } from "../content/passives";
 import { RARITIES, RARITY_ORDER, Rarity, atLeast, rollRarity } from "../content/rarity";
-import { BlessingsDef, CombatStyle, PassiveDef, WeaponDef } from "../content/types";
+import {
+    BlessingsDef,
+    CombatStyle,
+    PassiveDef,
+    WeaponDef,
+    WeaponEvolution,
+} from "../content/types";
 import { isAvailable } from "../content/unlocks";
 import {
     WeaponStatLine,
@@ -31,7 +37,7 @@ import {
     weaponLevelName,
     weaponName,
 } from "../content/weapons";
-import { list, t, tr } from "../i18n";
+import { list, orList, t, tr } from "../i18n";
 import { Rng } from "./Rng";
 import { PassiveState, WeaponState } from "./entities";
 
@@ -143,23 +149,34 @@ export function capQuality(
     return cap && RARITY_ORDER.indexOf(quality) > RARITY_ORDER.indexOf(cap) ? cap : quality;
 }
 
-// A weapon that's ready to evolve: at its last level, with its passive, and
+// A weapon's evolutions that are ready: at its last level, with the evolution's passive, and
 // what it evolves into not locked behind a map task (nor, in a Card collection only run, without
-// its card)
+// its card). A weapon with two (the Shortbow) can have both ready.
+export function readyEvolutions(
+    weapon: WeaponState,
+    ownedPassives: ReadonlySet<string>,
+    unlocked?: ReadonlySet<string>,
+    cards?: CardCaps,
+): WeaponEvolution[] {
+    if (weapon.level < weapon.def.levels.length) {
+        return [];
+    }
+    return (weapon.def.evolutions ?? []).filter(
+        (evolution) =>
+            ownedPassives.has(evolution.requiresPassive) &&
+            isAvailable(getWeapon(evolution.into), unlocked) &&
+            cardsAllowEvolution(cards, weapon.def.id, evolution.requiresPassive, evolution.into),
+    );
+}
+
+// Whether a weapon is ready to evolve into anything (readyEvolutions)
 export function canEvolve(
     weapon: WeaponState,
     ownedPassives: ReadonlySet<string>,
     unlocked?: ReadonlySet<string>,
     cards?: CardCaps,
 ): boolean {
-    const evolution = weapon.def.evolution;
-    return (
-        evolution !== undefined &&
-        weapon.level >= weapon.def.levels.length &&
-        ownedPassives.has(evolution.requiresPassive) &&
-        isAvailable(getWeapon(evolution.into), unlocked) &&
-        cardsAllowEvolution(cards, weapon.def.id, evolution.requiresPassive, evolution.into)
-    );
+    return readyEvolutions(weapon, ownedPassives, unlocked, cards).length > 0;
 }
 
 // What a level up card says about evolutions: the passive a weapon needs, or
@@ -175,17 +192,21 @@ export function getEvolutionHint(
     cards?: CardCaps,
 ): { text: string; held: boolean } | undefined {
     if (choice.kind === "newWeapon" || choice.kind === "weaponLevel") {
-        const evolution = EVOLUTIONS.find((e) => e.weapons.some((w) => w.id === choice.weaponId));
-        if (
-            !evolution ||
-            !isAvailable(evolution.into, unlocked) ||
-            !cardsAllowEvolution(cards, choice.weaponId, evolution.passive.id, evolution.into.id)
-        ) {
+        // Each evolution the player could know of (a Shortbow's two): "Evolves with Rigour or
+        // Dizana's quiver"
+        const evolutions = getEvolutionsOf(choice.weaponId).filter(
+            (e) =>
+                isAvailable(e.into, unlocked) &&
+                cardsAllowEvolution(cards, choice.weaponId, e.passive.id, e.into.id),
+        );
+        if (evolutions.length === 0) {
             return undefined;
         }
         return {
-            text: t("ui.levelup.evolves_with", { name: passiveName(evolution.passive) }),
-            held: passives.some((p) => p.id === evolution.passive.id),
+            text: t("ui.levelup.evolves_with", {
+                name: orList(evolutions.map((e) => passiveName(e.passive))),
+            }),
+            held: evolutions.some((e) => passives.some((p) => p.id === e.passive.id)),
         };
     }
     if (choice.kind === "newPassive" || choice.kind === "passiveLevel") {
@@ -554,12 +575,9 @@ export function rollChoices(
                 weight: WEAPON_LEVEL_WEIGHT,
             });
         }
-        if (canEvolve(weapon, ownedPassives, unlocked, cards)) {
-            evolutions.push({
-                kind: "evolve",
-                weaponId: weapon.def.id,
-                into: weapon.def.evolution!.into,
-            });
+        // Every one that's ready: with both a Shortbow's passives, both its evolutions
+        for (const evolution of readyEvolutions(weapon, ownedPassives, unlocked, cards)) {
+            evolutions.push({ kind: "evolve", weaponId: weapon.def.id, into: evolution.into });
         }
     }
     if (weapons.length < maxWeapons) {
@@ -586,7 +604,7 @@ export function rollChoices(
                 continue;
             }
             // Evolutions replace their base weapon, so don't offer the base again
-            const evolvedOwned = !!weapon.evolution && ownedWeapons.has(weapon.evolution.into);
+            const evolvedOwned = (weapon.evolutions ?? []).some((e) => ownedWeapons.has(e.into));
             if (!evolvedOwned) {
                 const familySize = weapon.family ? familySizes.get(weapon.family)! : 1;
                 pool.push({

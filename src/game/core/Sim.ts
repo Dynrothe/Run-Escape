@@ -1248,6 +1248,9 @@ export type Hero = {
     raidPointsEarned: number;
     // BossDef.stare: when hitting a staring boss can hurt this hero again
     staredUntil?: number;
+    // A weapon special's ward (SpecialAttackDef effect ward: the Staff of the Dead's): share
+    // less from every hit until this tick
+    ward?: { share: number; until: number };
     // What came out of a raid's chest at the end, for the result screen
     raidChest?: RaidChest;
     // The Wardens' orbs soaked and held (WARDENS.orbs.soak), and when the next fades
@@ -6488,6 +6491,11 @@ export class Sim {
         const guard = this.hero.raidPet?.raid;
         if (guard?.kind === "bossGuard" && ENEMY_BY_ID.get(enemyId)?.boss) {
             damage *= 1 - guard.amount;
+        }
+        // Under a weapon's ward (the Staff of the Dead's Strike of Saradomin)
+        const ward = this.hero.ward;
+        if (ward && this.tick < ward.until) {
+            damage *= 1 - ward.share;
         }
         const armor =
             ignoreArmor || hits?.throughArmor
@@ -30443,6 +30451,14 @@ export class Sim {
                     Math.round(effect.seconds * (1 + this.stats.duration) * TICKS_PER_SECOND),
                 );
             }
+            // A swing that poisons (the Toxic staff of the dead)
+            if (level.venom && !enemy.dead) {
+                this.envenom(
+                    enemy,
+                    level.venom,
+                    Math.round(level.duration * (1 + this.stats.duration) * TICKS_PER_SECOND),
+                );
+            }
         }
         // and shakes the camera, once a swing
         if (heavy && landed > 0) {
@@ -30450,6 +30466,14 @@ export class Sim {
         }
         if (special?.effect?.kind === "heal" && dealt > 0) {
             this.heal(Math.min(Math.round(dealt * special.effect.fraction), special.effect.max));
+        }
+        if (special?.effect?.kind === "ward") {
+            // Longer with duration, as a freeze is
+            const seconds = special.effect.seconds * (1 + this.stats.duration);
+            this.hero.ward = {
+                share: special.effect.share,
+                until: this.tick + Math.round(seconds * TICKS_PER_SECOND),
+            };
         }
         if (special?.effect?.kind === "restore") {
             // Tumeken's Light: whole again, poison and boss drains gone
@@ -30587,8 +30611,12 @@ export class Sim {
     // with duration (the Bandos godsword's Warstrike)
     private drainEnemy(enemy: Enemy, amount: number, seconds: number): void {
         const ticks = seconds * (1 + this.stats.duration) * TICKS_PER_SECOND;
+        this.drainFor(enemy, amount, Math.round(ticks));
+    }
+
+    private drainFor(enemy: Enemy, amount: number, ticks: number): void {
         enemy.drain = amount;
-        enemy.drainEnd = this.tick + Math.round(ticks);
+        enemy.drainEnd = this.tick + ticks;
     }
 
     // Keep the existing source on ties, for both venom and merged ground fire.
@@ -31041,6 +31069,8 @@ export class Sim {
         }
         // Now and then the weapon's special instead (the Toxic blowpipe's Toxic Siphon)
         const siphon = def.siphon && this.rng.chance(def.siphon.chance) ? def.siphon : undefined;
+        // Harder in a crowd (Craw's bow)
+        const crowd = def.crowd ? this.crowdScale(def.crowd) : 1;
         for (let i = 0; i < amount; i++) {
             const target = targets[i % targets.length];
             const projectile = this.addProjectile(
@@ -31062,8 +31092,21 @@ export class Sim {
                 projectile.damage *= siphon.damage;
                 projectile.spotAnim = siphon.projectileSpotAnim;
             }
+            projectile.damage *= crowd;
         }
         return true;
+    }
+
+    // How much harder a shot hits for the enemies round the hero (WeaponDef.crowd)
+    private crowdScale(crowd: NonNullable<WeaponDef["crowd"]>): number {
+        const player = this.player;
+        let near = 0;
+        this.enemyHash.query(player.x, player.y, crowd.range + 0.5, (enemy) => {
+            if (!enemy.dead && fm.hypot(enemy.x - player.x, enemy.y - player.y) <= crowd.range) {
+                near++;
+            }
+        });
+        return 1 + Math.min(crowd.max, near * crowd.damage);
     }
 
     private fireKnives(def: WeaponDef, level: WeaponDef["levels"][number]): void {
@@ -31479,21 +31522,32 @@ export class Sim {
         }
     }
 
-    // Leaves the ground around the player burning for the level's duration
-    // (Toktz-mej-tal), with flames across it. A pulse where the ground's
-    // already burning keeps that fire going instead, and only a few burn at
-    // once (the oldest goes out). In co-op each player has their own: one's
-    // pulse doesn't feed or put out another's fire.
+    // Leaves the ground around the player burning for the level's duration (Toktz-mej-tal)
     private burnGround(
         burns: NonNullable<WeaponDef["burns"]>,
         level: WeaponDef["levels"][number],
     ): void {
-        const { x, y } = this.player;
         const ticks = Math.round(level.duration * (1 + this.stats.duration) * TICKS_PER_SECOND);
-        const endTick = this.tick + ticks;
         // A share of the aura's own reach, so it grows with its area bonuses
         const radius = level.area * (1 + this.stats.area) * burns.radius;
-        const damage = level.damage * burns.damage;
+        const { x, y } = this.player;
+        this.burnAt(burns, x, y, radius, level.damage * burns.damage, ticks);
+    }
+
+    // Leaves the ground burning at x, y for so many ticks (round the player for Toktz-mej-tal,
+    // where a shot lands for the Scorching bow), with flames across it. A pulse where the
+    // ground's already burning keeps that fire going instead, and only a few burn at
+    // once (the oldest goes out). In co-op each player has their own: one's
+    // pulse doesn't feed or put out another's fire.
+    private burnAt(
+        burns: NonNullable<WeaponDef["burns"]>,
+        x: number,
+        y: number,
+        radius: number,
+        damage: number,
+        ticks: number,
+    ): void {
+        const endTick = this.tick + ticks;
         const hero = this.hero.index;
         const own = this.fires.filter((fire) => fire.hero === hero);
         const same = own.find(
@@ -31781,7 +31835,21 @@ export class Sim {
         if (proc) {
             this.boltProc(proc, projectile, enemy);
         }
-        if (projectile.split) {
+        if (weapon && !enemy.dead) {
+            this.missileHitEffects(weapon, projectile, enemy, damage, mightScale);
+        }
+        // Where it lands burns (the Scorching bow); an aura's burns where the player stands
+        if (weapon?.burns && weapon.kind === "missile") {
+            this.burnAt(
+                weapon.burns,
+                enemy.x,
+                enemy.y,
+                projectile.splash * weapon.burns.radius,
+                projectile.damage * weapon.burns.damage,
+                projectile.venomTicks,
+            );
+        }
+        if (projectile.split && (!projectile.split.onKill || enemy.dead)) {
             this.splitProjectile(projectile, projectile.split, enemy);
         }
         if (projectile.splash > 0) {
@@ -31799,6 +31867,33 @@ export class Sim {
                     );
                 }
             });
+        }
+    }
+
+    // What a shot's weapon does to what it hit and left standing, besides the hit: a second hit
+    // now and then (Karil's), a drain (Ahrim's) and a slow (the Webweaver's), each for as long as
+    // the shot's venom would last (the level's duration)
+    private missileHitEffects(
+        weapon: WeaponDef,
+        projectile: Projectile,
+        enemy: Enemy,
+        damage: number,
+        mightScale: number,
+    ): void {
+        const twice = weapon.twice;
+        if (twice && this.rng.chance(twice.chance)) {
+            this.addEffect(twice.spotAnim, enemy.x, enemy.y, 0, 40, enemy.uid);
+            this.damageEnemy(enemy, damage * twice.damage, 0, enemy.x, enemy.y, mightScale);
+        }
+        if (enemy.dead) {
+            return;
+        }
+        if (weapon.drain) {
+            this.drainFor(enemy, weapon.drain, projectile.venomTicks);
+        }
+        if (weapon.slows && !enemy.boss) {
+            enemy.slowed = this.tick + projectile.venomTicks;
+            enemy.slowPace = weapon.slows.pace;
         }
     }
 

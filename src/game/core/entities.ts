@@ -950,8 +950,8 @@ export type Projectile = {
     venomTicks: number;
     // Circling the player instead of flying
     orbit?: Orbit;
-    // Splits at its first hit (WeaponDef.split); gone once it has
-    split?: { count: number; damage: number; pierce: number };
+    // Splits at its first hit, or its first kill (WeaponDef.split); gone once it has
+    split?: { count: number; damage: number; pierce: number; onKill?: boolean };
     // Steering into a rift's mouth to come out by its boss (BossAttackDef.rift): that portal's
     // uid, until it's through; and once it's been through a portal, which (it goes through one)
     via?: number;

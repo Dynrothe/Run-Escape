@@ -44,14 +44,31 @@ const STANCES: (PlayerStance & { objIds: number[] })[] = [
         objIds: [
             1387, 6526, 6908, 6910, 6912, 6914, 12926, 21006, 22323, 23898, 23899, 23900, 25489,
             25491, 25492, 25731, 29000,
+            // The tridents, Thammaron's and the Accursed sceptre, the Staves of the Dead, Iban's
+            // staves, Ahrim's, the Warped sceptre, the Slayer's staves, the Dawnbringer and the
+            // Bone staff
+            11907, 12899, 22555, 27665, 11791, 12904, 1409, 12658, 4710, 28585, 4170, 21255, 22516,
+            28796,
         ],
     },
     // Nightmare staves
     { idle: 4504, run: 1210, objIds: [24422, 24423, 24424, 24425] },
     // Tumeken's shadows
     { idle: 9494, run: 1707, objIds: [27275, 28547] },
-    // Crossbows
-    { idle: 4591, run: 4228, objIds: [11785, 21012] },
+    // Crossbows: bronze to rune, dragon, Armadyl and Zaryte (XBOWS_HUMAN_READY and _RUN)
+    {
+        idle: 4591,
+        run: 4228,
+        objIds: [11785, 21012, 9174, 9177, 9179, 9181, 9183, 9185, 21902, 26374],
+    },
+    // Karil's crossbow, by name (BARROWS_REPEATING_CROSSBOW_READY and _RUN)
+    { idle: 2074, run: 2077, objIds: [4734] },
+    // The ballistae, by name (BALLISTA_READY and _RUN)
+    { idle: 7220, run: 7221, objIds: [19478, 19481] },
+    // Chinchompas, by name (HUMAN_CHINCHOMPA_READY and _RUN)
+    { idle: 3175, run: 3178, objIds: [10033, 10034, 11959] },
+    // The Venator bow, by name (HUMAN_WEAPON_BOW_VENATOR01_READY and _RUN)
+    { idle: 9857, run: 9860, objIds: [27610] },
     // The Ascension crossbows, a pair, by name (TFA_HUMAN_ASCENSION_CROSSBOW_READY and _RUN)
     { idle: 15110, run: 15112, objIds: [34681] },
 ];

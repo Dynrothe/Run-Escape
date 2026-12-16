@@ -2695,7 +2695,7 @@ export type WeaponLevel = {
     // Seconds: freeze length, how long venom lasts, how long an orbit circles
     duration: number;
     // Damage a second that its hits poison for, for duration seconds (the
-    // Toxic blowpipe's venom; projectiles and auras)
+    // Toxic blowpipe's venom; projectiles, auras, strikes and slashes)
     venom?: number;
     // Tiles pushed back per hit
     knockback: number;
@@ -2753,8 +2753,10 @@ export type WeaponDef = {
     levels: WeaponLevel[];
     // How often it's offered on level ups
     rarity: Rarity;
-    // Replaces this weapon once it's at max level and the passive is owned
-    evolution?: { into: string; requiresPassive: string };
+    // What replaces this weapon once it's at max level and an evolution's passive is owned. Most
+    // have one; with more (the Shortbow's Dark bow and Magic shortbow (i)), each has its own
+    // passive, a level up with both passives offers both, and taking one is the end of the others.
+    evolutions?: WeaponEvolution[];
     // Evolved weapons only come from evolution
     evolved?: boolean;
     // Class weapons: only offered to characters who fight this way
@@ -2785,8 +2787,8 @@ export type WeaponDef = {
     // strike's radius and played out in full, rather than drawn as it is for
     // a moment (the Nightmare's hands coming up out of the ground)
     impactFit?: number;
-    // Auras and strikes: what they hit takes this much more damage from
-    // everything for the level's duration (0.2 = +20%; Shadow Burst)
+    // Auras, strikes and missiles: what they hit takes this much more damage from
+    // everything for the level's duration (0.2 = +20%; Shadow Burst, Ahrim's staff)
     drain?: number;
     // Multiplies the damage bonus (might) for this weapon's hits (Tumeken's
     // shadow triples it)
@@ -2843,8 +2845,18 @@ export type WeaponDef = {
     chain?: { tags: EnemyTag[]; count: number; range: number; damage: number; spotAnim: number };
     // Missiles: each shot's first hit splits it into count more, which fly on
     // to the nearest other enemies for this fraction of its damage, passing
-    // through pierce more (the Crystal bow)
-    split?: { count: number; damage: number; pierce: number };
+    // through pierce more (the Crystal bow). onKill: its first kill instead, so a shot that
+    // doesn't kill goes on as it is (the Bone staff)
+    split?: { count: number; damage: number; pierce: number; onKill?: boolean };
+    // Missiles: each shot hits this much harder for every enemy within range tiles of the player
+    // as it's fired (0.05 = +5% each), up to max more (Craw's bow)
+    crowd?: { range: number; damage: number; max: number };
+    // Missiles: each hit has this chance of a second hit on what it hit, for this fraction of its
+    // damage, with spotAnim on it (Karil's crossbow, as the Barrows set's effect)
+    twice?: { chance: number; damage: number; spotAnim: number };
+    // Missiles: what they hit walks at this share of its pace for the level's duration (the
+    // Webweaver bow's webs; bosses shrug it off)
+    slows?: { pace: number };
     // Missiles: each hit has this chance of an enchanted bolt's effect, one
     // picked by weight (the Armadyl crossbow)
     boltProcs?: { chance: number; procs: BoltProcDef[] };
@@ -2863,7 +2875,8 @@ export type WeaponDef = {
     // level's duration, hurting what stands in it every half second for this
     // fraction of the level's damage (Toktz-mej-tal's obsidian), with flames
     // of locId (scenery, on its own animation) on it. radius: a fraction of
-    // the aura's radius.
+    // the aura's radius. Missiles: each hit leaves the ground burning where it
+    // landed instead, radius a fraction of the level's area (the Scorching bow).
     burns?: { damage: number; radius: number; locId: number };
     // At this level the player picks one of these weapons to become, at the
     // same level (the godsword's blade takes a hilt): the level up's next
@@ -2890,6 +2903,9 @@ export type WeaponDef = {
         };
     };
 };
+
+// A weapon's evolution: what it becomes, and the passive it takes
+export type WeaponEvolution = { into: string; requiresPassive: string };
 
 // An enchanted bolt's effect, when the Armadyl crossbow's bolt procs one
 export type BoltProcDef = {
@@ -2934,7 +2950,10 @@ export type SpecialAttackDef = {
         // second for seconds
         | { kind: "burn"; damage: number; seconds: number }
         // Heals the player to full and cures poison and boss drains (Tumeken's Light)
-        | { kind: "restore" };
+        | { kind: "restore" }
+        // The player takes share less from every hit for seconds (the Staff of the Dead's
+        // Strike of Saradomin)
+        | { kind: "ward"; share: number; seconds: number };
 };
 
 export type PassiveDef = {

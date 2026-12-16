@@ -354,6 +354,20 @@ export function list(items: string[]): string {
     }
 }
 
+// A list of options: "a, b or c"
+export function orList(items: string[]): string {
+    try {
+        const locale = current === "en" ? "en-GB" : current;
+        const format = cached(
+            "orList",
+            () => new Intl.ListFormat(locale, { style: "long", type: "disjunction" }),
+        );
+        return format.format(items);
+    } catch (e) {
+        return items.join(", ");
+    }
+}
+
 export function fmtNum(n: number, opts?: Intl.NumberFormatOptions): string {
     try {
         const id = opts ? "number" + JSON.stringify(opts) : "number";

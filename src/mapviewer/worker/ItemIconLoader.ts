@@ -47,6 +47,13 @@ export const screenX = new Int32Array(65536);
 export const screenY = new Int32Array(65536);
 // Depth from the model's origin
 const viewZ = new Int32Array(65536);
+// Depth from the eye, as each vertex was divided by: a texture's perspective
+const eyeZ = new Int32Array(65536);
+
+// A texture's pixels, ARGB, TEXTURE_SIZE square (TextureLoader.getPixelsArgb), or undefined to
+// draw its faces in its average colour
+export type TexturePixels = (id: number) => Int32Array | undefined;
+export const TEXTURE_SIZE = 128;
 
 export function projectModel(
     model: Model,
@@ -96,6 +103,7 @@ export function projectModel(
         if (z <= 0) {
             z = 1;
         }
+        eyeZ[i] = z;
         screenX[i] = (centerX + ((x << 9) * scale) / z) | 0;
         screenY[i] = (centerY + ((y << 9) * scale) / z) | 0;
     }
@@ -114,7 +122,12 @@ function shadeTextureAverage(averageHsl: number, lightness: number): number {
     return (averageHsl & 0xff80) + lightness;
 }
 
-function drawFace(model: Model, f: number, textureAverageHsl: (id: number) => number): void {
+function drawFace(
+    model: Model,
+    f: number,
+    textureAverageHsl: (id: number) => number,
+    texturePixels?: TexturePixels,
+): void {
     const a = model.indices1[f];
     const b = model.indices2[f];
     const c = model.indices3[f];
@@ -126,6 +139,11 @@ function drawFace(model: Model, f: number, textureAverageHsl: (id: number) => nu
         hslB = hslC = hslA;
     }
     const textureId = model.faceTextures ? model.faceTextures[f] : -1;
+    const texture = textureId !== -1 && model.uvs ? texturePixels?.(textureId) : undefined;
+    if (texture) {
+        drawTexturedFace(model, f, texture, hslA & 0x7f, hslB & 0x7f, hslC & 0x7f);
+        return;
+    }
     if (textureId !== -1) {
         // Textured faces store only lighting
         const average = textureAverageHsl(textureId);
@@ -151,11 +169,100 @@ function drawFace(model: Model, f: number, textureAverageHsl: (id: number) => nu
     Rasterizer3D.rasterAlpha = 0;
 }
 
+// A textured face from its texture, as the client draws one: perspective-correct, each texel
+// shaded by the face's lighting (a textured face's colours are only that), and its see-through
+// texels left out (a sparkle's, round its glints). Without this a face is its texture's average
+// colour all over: an imbued bow's sparkles came out as solid blocks.
+function drawTexturedFace(
+    model: Model,
+    f: number,
+    texture: Int32Array,
+    lightA: number,
+    lightB: number,
+    lightC: number,
+): void {
+    const uvs = model.uvs!;
+    const a = model.indices1[f];
+    const b = model.indices2[f];
+    const c = model.indices3[f];
+    const xa = screenX[a];
+    const ya = screenY[a];
+    const xb = screenX[b];
+    const yb = screenY[b];
+    const xc = screenX[c];
+    const yc = screenY[c];
+    const area = (xb - xa) * (yc - ya) - (yb - ya) * (xc - xa);
+    if (area === 0) {
+        return;
+    }
+    // Interpolated over the screen divided by depth, then multiplied back
+    const wa = 1 / eyeZ[a];
+    const wb = 1 / eyeZ[b];
+    const wc = 1 / eyeZ[c];
+    const ua = uvs[f * 6] * wa;
+    const va = uvs[f * 6 + 1] * wa;
+    const ub = uvs[f * 6 + 2] * wb;
+    const vb = uvs[f * 6 + 3] * wb;
+    const uc = uvs[f * 6 + 4] * wc;
+    const vc = uvs[f * 6 + 5] * wc;
+    const alpha = model.faceAlphas ? model.faceAlphas[f] & 0xff : 0;
+    const pixels = Rasterizer2D.pixels;
+    const width = Rasterizer2D.width;
+    const minX = Math.max(Rasterizer2D.xClipStart, Math.min(xa, xb, xc));
+    const maxX = Math.min(Rasterizer2D.xClipEnd - 1, Math.max(xa, xb, xc));
+    const minY = Math.max(Rasterizer2D.yClipStart, Math.min(ya, yb, yc));
+    const maxY = Math.min(Rasterizer2D.yClipEnd - 1, Math.max(ya, yb, yc));
+    const mask = TEXTURE_SIZE - 1;
+    for (let y = minY; y <= maxY; y++) {
+        for (let x = minX; x <= maxX; x++) {
+            // Barycentric weights of the pixel's middle, inside when all share the area's sign
+            const px = x + 0.5;
+            const py = y + 0.5;
+            const l0 = ((xb - px) * (yc - py) - (yb - py) * (xc - px)) / area;
+            const l1 = ((xc - px) * (ya - py) - (yc - py) * (xa - px)) / area;
+            const l2 = 1 - l0 - l1;
+            if (l0 < 0 || l1 < 0 || l2 < 0) {
+                continue;
+            }
+            const w = l0 * wa + l1 * wb + l2 * wc;
+            const u = (l0 * ua + l1 * ub + l2 * uc) / w;
+            const v = (l0 * va + l1 * vb + l2 * vc) / w;
+            const tx = Math.floor(u * TEXTURE_SIZE) & mask;
+            const ty = Math.floor(v * TEXTURE_SIZE) & mask;
+            const texel = texture[tx + ty * TEXTURE_SIZE];
+            if (texel >>> 24 === 0) {
+                continue;
+            }
+            // A face's light runs to 127, full: the texel as it is
+            const light = (l0 * lightA + l1 * lightB + l2 * lightC) / 127;
+            const r = Math.min(255, ((texel >> 16) & 0xff) * light) | 0;
+            const g = Math.min(255, ((texel >> 8) & 0xff) * light) | 0;
+            const bl = Math.min(255, (texel & 0xff) * light) | 0;
+            const i = x + y * width;
+            let rgb = (r << 16) | (g << 8) | bl;
+            if (alpha !== 0) {
+                const under = pixels[i];
+                const keep = alpha;
+                const put = 256 - alpha;
+                rgb =
+                    ((((under & 0xff00ff) * keep + (rgb & 0xff00ff) * put) & 0xff00ff00) |
+                        (((under & 0xff00) * keep + (rgb & 0xff00) * put) & 0xff0000)) >>>
+                    8;
+            }
+            pixels[i] = rgb === 0 ? 1 : rgb;
+        }
+    }
+}
+
 // Draws the faces that face the camera far to near, the way the client does:
 // faces are ordered by average depth, then by render priority, with the
 // priority 10 and 11 faces (decals and the like) slotted in between the others
 // by depth.
-export function drawModel(model: Model, textureAverageHsl: (id: number) => number): void {
+export function drawModel(
+    model: Model,
+    textureAverageHsl: (id: number) => number,
+    texturePixels?: TexturePixels,
+): void {
     const faceCount = model.faceCount;
     const faces: number[] = [];
     const depth = new Int32Array(faceCount);
@@ -181,7 +288,7 @@ export function drawModel(model: Model, textureAverageHsl: (id: number) => numbe
     const priorities = model.faceRenderPriorities;
     if (!priorities) {
         for (const f of faces) {
-            drawFace(model, f, textureAverageHsl);
+            drawFace(model, f, textureAverageHsl, texturePixels);
         }
         return;
     }
@@ -211,15 +318,15 @@ export function drawModel(model: Model, textureAverageHsl: (id: number) => numbe
         const before = p === 0 ? depth12 : p === 3 ? depth34 : p === 5 ? depth68 : undefined;
         if (before !== undefined) {
             while (nextDepth() > before) {
-                drawFace(model, late[next++], textureAverageHsl);
+                drawFace(model, late[next++], textureAverageHsl, texturePixels);
             }
         }
         for (const f of byPriority[p]) {
-            drawFace(model, f, textureAverageHsl);
+            drawFace(model, f, textureAverageHsl, texturePixels);
         }
     }
     while (next < late.length) {
-        drawFace(model, late[next++], textureAverageHsl);
+        drawFace(model, late[next++], textureAverageHsl, texturePixels);
     }
 }
 
@@ -306,6 +413,22 @@ export function renderLocIcon(state: WorkerState, locId: number): Int32Array {
     return pixels;
 }
 
+// Textures as icons draw them, made once each (making one is a procedural texture's whole
+// generation), and undefined for one the cache hasn't got: its average colour instead
+const texturePixelCache = new Map<number, Int32Array | undefined>();
+function getTexturePixels(state: ItemRenderState, id: number): Int32Array | undefined {
+    if (!texturePixelCache.has(id)) {
+        let pixels: Int32Array | undefined;
+        try {
+            pixels = state.textureLoader.getPixelsArgb(id, TEXTURE_SIZE, false, 1);
+        } catch {
+            pixels = undefined;
+        }
+        texturePixelCache.set(id, pixels);
+    }
+    return texturePixelCache.get(id);
+}
+
 // The largest scale an icon's drawn at (a card's picture on a sharp phone screen)
 export const MAX_ICON_SCALE = 6;
 
@@ -382,7 +505,11 @@ export function renderItemModel(
             scale,
         )
     ) {
-        drawModel(model, (id) => state.textureLoader.getAverageHsl(id));
+        drawModel(
+            model,
+            (id) => state.textureLoader.getAverageHsl(id),
+            (id) => getTexturePixels(state, id),
+        );
     }
 
     // The client's outline and shadow (not on the in-game cards' large pictures)

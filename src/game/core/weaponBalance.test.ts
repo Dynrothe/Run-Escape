@@ -174,7 +174,7 @@ describe("weapon balance in combat", () => {
         const enemy = dummy(sim);
         const def = getWeapon("fire_spells");
         sim["addProjectile"]("spell", def, { ...def.levels[0], damage: 1000 }, enemy, 0);
-        sim.addWeapon(def.evolution!.into);
+        sim.addWeapon(def.evolutions![0].into);
         sim["projectileHit"](sim.projectiles[0], enemy);
         expect(sim.damageBySource["weapon:fire_spells"]).toBe(800);
     });

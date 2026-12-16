@@ -27,6 +27,13 @@ safe nerf headroom for them. The 60% target applies to extra DPS above the paren
 upgrade guards and secondary effects mean observed DPS can change by a different percentage.
 Full-run sweeps are still needed alongside this stationary check.
 
+The ranged and magic weapons from the cache's armoury (the Crossbow, the Trident of the Seas and
+the rest) and their evolutions, the Magic shortbow (i) and the Zaryte crossbow among them, came
+after that nerf and are authored as they are, not part of it. They were tuned with the same
+measurement: each maxed new weapon sits under the best existing weapon of its rarity and style on
+one target, and each evolution over its maxed parent and under the best existing evolution of its
+style. A weapon can evolve more than one way (`WeaponDef.evolutions`); every pair is checked.
+
 See [the before/after validation](EVOLUTION_BALANCE_RESULTS.md) for the authored curves and full
 progression runs across every shipped map, difficulty and tested party size.
 

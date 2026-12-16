@@ -630,6 +630,14 @@
     line-height: 0;
 }
 
+/* A weapon with two evolutions (the Shortbow): its two, one over the other */
+.ui-loadout-recipes {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 2px;
+}
+
 .ui-loadout-sq {
     position: relative;
     display: grid;

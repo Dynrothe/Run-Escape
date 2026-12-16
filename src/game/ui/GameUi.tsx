@@ -154,7 +154,7 @@ import {
     isInvocationsUnlocked,
     isMapUnlocked,
 } from "../core/save";
-import { dateLocale, fmtNum, getLang, list, t, tl, tp, tr, useLang } from "../i18n";
+import { dateLocale, fmtNum, getLang, list, orList, t, tl, tp, tr, useLang } from "../i18n";
 import { MAX_CAMERA_DISTANCE, MIN_CAMERA_DISTANCE } from "../render/CameraRig";
 import { MapGeneratorButton } from "../scaperune/MapGeneratorScreen";
 import { AbilityButton, KitButtons } from "./AbilityButton";
@@ -3871,12 +3871,16 @@ const Slots = memo(function Slots({
 });
 
 // How far a weapon has got towards its evolution, each half ticked off
+// With two evolutions and neither passive held (the Shortbow), either passive: "Rigour or
+// Dizana's quiver"
 function EvolutionLine({
     passive,
     maxed,
     hasPassive,
     ready,
+    others,
 }: NonNullable<SlotView["evolution"]>): JSX.Element {
+    const passives = hasPassive ? [passive] : [passive, ...(others ?? []).map((o) => o.passive)];
     return ready ? (
         <div className="ui-evolve-ready">{t("ui.hud.evolve_ready")}</div>
     ) : (
@@ -3887,7 +3891,7 @@ function EvolutionLine({
             </span>
             ,{" "}
             <span className={hasPassive ? "ui-evolve-done" : undefined}>
-                {hasPassive ? "✓" : "✗"} {passive}
+                {hasPassive ? "✓" : "✗"} {orList(passives.map((name) => tl(name)))}
             </span>
         </div>
     );

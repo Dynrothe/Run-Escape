@@ -8,6 +8,7 @@ export {
     fmtNum,
     getLang,
     list,
+    orList,
     setLang,
     subscribeLang,
     t,

@@ -277,6 +277,8 @@ const SLASH_COLORS: Record<string, string> = {
     burning_claws: "240, 130, 40",
     inquisitors_mace: "230, 200, 120",
     dinhs_blazing_bulwark: "240, 130, 40",
+    staff_of_the_dead: "200, 40, 40",
+    toxic_staff_of_the_dead: "70, 170, 60",
 };
 const AURA_MS = 320;
 const BLAST_MS = 480;

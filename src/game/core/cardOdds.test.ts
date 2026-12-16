@@ -63,8 +63,8 @@ describe("a pack's preview odds", () => {
             "tombs_of_amascut",
         );
         // An evolution of something a map brings in: that map
-        const base = WEAPONS.find((w) => w.unlock && w.evolution)!;
-        const evolved = CARD_BY_ID.get(`weapon:${base.evolution!.into}`)!;
+        const base = WEAPONS.find((w) => w.unlock && w.evolutions)!;
+        const evolved = CARD_BY_ID.get(`weapon:${base.evolutions![0].into}`)!;
         expect(cardUnlockMap(evolved)).toBe(base.unlock!.mapId);
         // There from the start: none
         expect(cardUnlockMap(CARD_BY_ID.get("weapon:scimitar")!)).toBeUndefined();

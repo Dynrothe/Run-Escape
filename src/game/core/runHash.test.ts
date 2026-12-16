@@ -116,15 +116,16 @@ describe("seeded runs", () => {
     afterEach(() => usePortableMath(false));
 
     test("a wizard in Lumbridge, their spells chasing targets", () => {
-        // A magic hero's power-ups include the Imbued heart, so it changes this
-        expect(run({ party: [hero("wizard")], mapId: "lumbridge" }, 240)).toBe(0xd5d2991b);
+        // A magic hero's power-ups include the Imbued heart, and its level ups every magic
+        // weapon, so either changes this
+        expect(run({ party: [hero("wizard")], mapId: "lumbridge" }, 240)).toBe(0xbf834b0f);
     }, 60000);
 
     // A ranger's level ups can offer every ranged weapon, so a new one (Ocellus's Ascension
     // crossbows) changes it
     test("a ranger in the Inferno on hard mode", () => {
         expect(run({ party: [hero("ranger")], mapId: "inferno", hard: true }, 120)).toBe(
-            0x9d19cb9a,
+            0x1275b1a3,
         );
     }, 60000);
 
@@ -133,7 +134,7 @@ describe("seeded runs", () => {
     test("the same, as hard mode's invocations", () => {
         expect(
             run({ party: [hero("ranger")], mapId: "inferno", invocations: [...HARD_PRESET] }, 120),
-        ).toBe(0x9d19cb9a);
+        ).toBe(0x1275b1a3);
     }, 60000);
 
     test("a party of four in the God Wars, armies fighting each other", () => {
@@ -142,6 +143,6 @@ describe("seeded runs", () => {
         // Every weapon can come up, so a new one (the Nightmare staff, the Ascension crossbows)
         // changes it, as does who drops ashes (they gather apart from bones), a power-up for the
         // wizard's magic, and the warrior's slashes hitting under the whole of their swoosh
-        expect(run({ party, mapId: "god_wars" }, 120)).toBe(0xbd5f5e22);
+        expect(run({ party, mapId: "god_wars" }, 120)).toBe(0x43396321);
     }, 60000);
 });

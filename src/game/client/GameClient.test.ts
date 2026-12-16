@@ -1780,7 +1780,7 @@ test("Evolutionary registers on the third evolution and banks even if the run en
     sim.addWeapon("shortbow");
     for (const weapon of sim.weapons) {
         weapon.level = weapon.def.levels.length;
-        const passiveId = weapon.def.evolution!.requiresPassive;
+        const passiveId = weapon.def.evolutions![0].requiresPassive;
         sim.apply({ kind: "newPassive", passiveId, quality: "common" });
     }
     sim.xp = sim.xpForNextLevel;

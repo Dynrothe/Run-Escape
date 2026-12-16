@@ -85,6 +85,8 @@ export type SlotView = {
         maxed: boolean;
         hasPassive: boolean;
         ready: boolean;
+        // A weapon's other evolutions, when it has more than one (the Shortbow's), each the same
+        others?: Omit<NonNullable<SlotView["evolution"]>, "others">[];
     };
     // What it says when looked at (a line or two, as the original's examine texts)
     examine?: string;

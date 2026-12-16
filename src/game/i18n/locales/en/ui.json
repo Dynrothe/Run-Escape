@@ -33,6 +33,8 @@
     "pause.form.best": "At its best form.",
     "pause.form.best_endless": "At its best form, and still growing in endless.",
     "pause.form.evolve": "Can evolve into {into}, with {passive} and its last level.",
+    "pause.form.evolve_option": "into {into} with {passive}",
+    "pause.form.evolve_options": "Can evolve at its last level: {options}.",
     "pause.form.evolved_into": "Evolved into {into}.",
     "pause.form.levelling": "Still levelling up: {level} of {max}.",
     "pause.form.ready": "Ready to evolve into {into}!",

@@ -48,8 +48,10 @@ test("max hitpoints show the hitpoints, with what's added to them", () => {
 });
 
 // Where a weapon stands, at each point of its life
-const EVOLVER = WEAPONS.find((w) => w.evolution && getWeapon(w.evolution.into).unlock)!;
-const NO_EVOLUTION = WEAPONS.find((w) => !w.evolution && w.levels.length > 3)!;
+const EVOLVER = WEAPONS.find(
+    (w) => w.evolutions?.length === 1 && getWeapon(w.evolutions[0].into).unlock,
+)!;
+const NO_EVOLUTION = WEAPONS.find((w) => !w.evolutions && w.levels.length > 3)!;
 
 function state(def: WeaponDef, level: number): WeaponState {
     return { def, level, cooldown: 0, bonus: 0, uses: 0 };
@@ -61,14 +63,14 @@ test("a weapon whose evolution isn't unlocked says you don't know how to evolve 
 });
 
 test("a weapon that can evolve says into what and with which passive, and when it's ready", () => {
-    const into = EVOLVER.evolution!.into;
+    const into = EVOLVER.evolutions![0].into;
     const unlocked = new Set([into]);
     const wait = getWeaponForm(state(EVOLVER, 3), new Set(), unlocked, false);
     expect(wait.kind).toBe("evolve");
     expect(wait.text).toContain("Can evolve into");
     // Its last level but not the passive, and the passive but not its last level: not yet
     const last = EVOLVER.levels.length;
-    const needs = new Set([EVOLVER.evolution!.requiresPassive]);
+    const needs = new Set([EVOLVER.evolutions![0].requiresPassive]);
     expect(getWeaponForm(state(EVOLVER, last), new Set(), unlocked, false).kind).toBe("evolve");
     expect(getWeaponForm(state(EVOLVER, 3), needs, unlocked, false).kind).toBe("evolve");
     const ready = getWeaponForm(state(EVOLVER, last), needs, unlocked, false);
@@ -77,7 +79,7 @@ test("a weapon that can evolve says into what and with which passive, and when i
 });
 
 test("a Card collection only run without the cards for an evolution treats the weapon as having none", () => {
-    const evolution = EVOLVER.evolution!;
+    const evolution = EVOLVER.evolutions![0];
     const unlocked = new Set([evolution.into]);
     const needs = new Set([evolution.requiresPassive]);
     const last = EVOLVER.levels.length;

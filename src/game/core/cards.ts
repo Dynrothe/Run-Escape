@@ -71,14 +71,19 @@ function cardUnlocked(save: SaveData, card: CardDef, unlocked: ReadonlySet<strin
                 (!weapon.evolved ||
                     WEAPONS.some(
                         (from) =>
-                            from.evolution?.into === weapon.id &&
                             !from.evolved &&
                             isAvailable(from, unlocked) &&
-                            isAvailable(
-                                PASSIVES.find((p) => p.id === from.evolution!.requiresPassive) ?? {
-                                    id: "",
-                                },
-                                unlocked,
+                            (from.evolutions ?? []).some(
+                                (evolution) =>
+                                    evolution.into === weapon.id &&
+                                    isAvailable(
+                                        PASSIVES.find(
+                                            (p) => p.id === evolution.requiresPassive,
+                                        ) ?? {
+                                            id: "",
+                                        },
+                                        unlocked,
+                                    ),
                             ),
                     ))
             );

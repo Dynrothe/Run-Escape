@@ -1184,7 +1184,9 @@ page, and nothing is scaled down. It starts again from the roomiest when the win
 changes. Empty slots (`EmptyCard`, an empty gear row) show a dashed square, what the slot is and
 where one comes from. An evolution is `EvolutionBadge`: a square with what it makes and a count of how
 many of what it takes are there, and `RecipePanel` as its tooltip (`BreakdownTip`'s `content`),
-laid out as a make menu is; only weapons have one, not passives. A `BreakdownLine` whose parts
+laid out as a make menu is; only weapons have one, not passives. A weapon that evolves more than
+one way (the Shortbow) has a badge for each, stacked (`.ui-loadout-recipes`), and the HUD's slot
+follows the nearest (`SlotView.evolution`, the rest in its `others`). A `BreakdownLine` whose parts
 say what they're of (`BreakdownPart.label`, "Level 7") or that has several is a list, a row for each
 level up and never joined up (an endless run has a pick for every level, hundreds): the lines scroll
 under the head with the mouse wheel, the arrow keys or a finger. The Loadout marks an evolved

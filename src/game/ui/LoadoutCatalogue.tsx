@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
 import { CHARACTERS, characterName } from "../content/characters";
-import { EVOLUTIONS, getEvolutionsWith } from "../content/evolutions";
+import { EVOLUTIONS, getEvolutionsOf, getEvolutionsWith } from "../content/evolutions";
 import { getMap, isCharacterOut, mapName } from "../content/maps";
 import {
     PASSIVES,
@@ -172,11 +172,9 @@ function WeaponDetails({ weapon, save }: { weapon: WeaponDef; save: SaveData }):
         (base) =>
             base.id !== weapon.id && base.hilts?.into.some((pick) => pick.weaponId === weapon.id),
     );
-    const evolution = EVOLUTIONS.find((entry) =>
-        entry.weapons.some((base) => base.id === weapon.id),
-    );
+    // Every evolution it has: the Shortbow's two, each its own line
+    const evolutions = getEvolutionsOf(weapon.id);
     const recipe = EVOLUTIONS.find((entry) => entry.into.id === weapon.id);
-    const resultVisible = evolution && save.evolutionsMade.includes(evolution.into.id);
     return (
         <>
             {!weapon.evolved && !weapon.pickOnly && (
@@ -241,26 +239,32 @@ function WeaponDetails({ weapon, save }: { weapon: WeaponDef; save: SaveData }):
                     </div>
                 ))}
             </div>
-            {evolution && (
+            {evolutions.length > 0 && (
                 <div className="ui-catalogue-section">
                     <strong>{t("armoury.catalogue.evolution")}</strong>
-                    <div>
-                        {t("armoury.catalogue.evolves_with", {
-                            passive: passiveName(getPassive(weapon.evolution!.requiresPassive)),
-                            result: resultVisible ? weaponName(evolution.into) : "???",
-                        })}
-                    </div>
-                    {evolution.passive.unlock && (
-                        <div>
-                            {t("armoury.catalogue.passive_unlock", {
-                                passive: passiveName(evolution.passive),
-                                task: describeUnlockTask(evolution.passive.unlock),
-                            })}
-                        </div>
-                    )}
-                    {evolution.into.unlock && (
-                        <div>{describeUnlockTask(evolution.into.unlock)}</div>
-                    )}
+                    {evolutions.map((evolution) => (
+                        <Fragment key={evolution.into.id}>
+                            <div>
+                                {t("armoury.catalogue.evolves_with", {
+                                    passive: passiveName(evolution.passive),
+                                    result: save.evolutionsMade.includes(evolution.into.id)
+                                        ? weaponName(evolution.into)
+                                        : "???",
+                                })}
+                            </div>
+                            {evolution.passive.unlock && (
+                                <div>
+                                    {t("armoury.catalogue.passive_unlock", {
+                                        passive: passiveName(evolution.passive),
+                                        task: describeUnlockTask(evolution.passive.unlock),
+                                    })}
+                                </div>
+                            )}
+                            {evolution.into.unlock && (
+                                <div>{describeUnlockTask(evolution.into.unlock)}</div>
+                            )}
+                        </Fragment>
+                    ))}
                 </div>
             )}
         </>
