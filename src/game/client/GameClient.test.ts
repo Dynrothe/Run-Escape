@@ -301,6 +301,20 @@ describe("co-op chat's box in a run", () => {
         (client as unknown as { setCoopRun(run: undefined): void }).setCoopRun(undefined);
         expect(store.getSnapshot().chatOpen).toBe(false);
     });
+
+    test("shut, it's no longer being typed in; a run's end drops what wasn't sent", () => {
+        const { client, store, press } = inCoopRun();
+        press("Enter");
+        client.setChatTyping(true);
+        client.chatDraft = "half a mess";
+        expect(store.getSnapshot().chatTyping).toBe(true);
+        client.closeChat();
+        expect(store.getSnapshot().chatTyping).toBe(false);
+        // Kept for when the box opens again in this run
+        expect(client.chatDraft).toBe("half a mess");
+        (client as unknown as { setCoopRun(run: undefined): void }).setCoopRun(undefined);
+        expect(client.chatDraft).toBe("");
+    });
 });
 
 describe("the co-op flag", () => {

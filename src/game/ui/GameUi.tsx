@@ -170,7 +170,7 @@ import { CollectionLogScreen, LogPlace } from "./CollectionLogScreen";
 import { CombatAchievementsScreen } from "./CombatAchievementsScreen";
 import { CombatBreakdown, CombatReport } from "./CombatBreakdown";
 import { messageOptions, useConfirm } from "./ConfirmDialog";
-import { CoopChatRun } from "./CoopChat";
+import { CHAT_HOLDS, CoopChatRun } from "./CoopChat";
 import { CoopScreen, PartyFrames, ReviveNote, WaitingNote } from "./CoopScreen";
 import { DescriptionButton, ItemDescription, ItemLines } from "./DescriptionButton";
 import { DirectorPanel } from "./DirectorPanel";
@@ -3530,6 +3530,9 @@ function ShopScreen({ ui, client }: ScreenProps): JSX.Element {
 
 function RunScreen({ ui, client }: ScreenProps): JSX.Element {
     const hud = ui.hud;
+    // A choice that came up while the chat's box is typed in waits behind it till it's sent or
+    // shut (CHAT_HOLDS), rather than cutting the message off
+    const held = ui.chatOpen && ui.chatTyping && CHAT_HOLDS.has(ui.overlay);
     // Where the pause menu's Collection log was left, so it opens there again: a co-op run's level
     // up or casket takes the menu away a moment, the log with it
     const logPlace = useRef<LogPlace | undefined>(undefined);
@@ -3599,8 +3602,8 @@ function RunScreen({ ui, client }: ScreenProps): JSX.Element {
                     </div>
                 ))}
             </div>
-            {ui.overlay === "levelUp" && <LevelUpModal ui={ui} client={client} />}
-            {ui.overlay === "chest" && ui.chest && (
+            {ui.overlay === "levelUp" && !held && <LevelUpModal ui={ui} client={client} />}
+            {ui.overlay === "chest" && ui.chest && !held && (
                 <ChestModal
                     key={ui.chest.uid}
                     chest={ui.chest}
@@ -3609,7 +3612,7 @@ function RunScreen({ ui, client }: ScreenProps): JSX.Element {
                     client={client}
                 />
             )}
-            {ui.overlay === "event" && ui.event && (
+            {ui.overlay === "event" && ui.event && !held && (
                 <RunEventModal key={ui.event.uid} event={ui.event} client={client} />
             )}
             {ui.overlay === "paused" && hud && (

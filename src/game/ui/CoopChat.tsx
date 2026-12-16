@@ -2,7 +2,7 @@ import { CSSProperties, FormEvent, useEffect, useLayoutEffect, useRef, useState 
 
 import { isCoarsePointer } from "../../util/DeviceUtil";
 import { GameClient } from "../client/GameClient";
-import { UiSnapshot } from "../client/GameStore";
+import { RunOverlay, UiSnapshot } from "../client/GameStore";
 import { ChatLine, MAX_CHAT_CHARS, QUICK_CHAT, showsLine } from "../client/coop/chat";
 import { t } from "../i18n";
 import "./CoopChat.css";
@@ -48,6 +48,14 @@ export function CoopChatPanel({
     );
 }
 
+// What waits behind the chat's box while it's typed in, rather than shutting it: the choices that
+// come up by themselves mid-run. The run's auto-choice still counts down meanwhile.
+export const CHAT_HOLDS: ReadonlySet<RunOverlay> = new Set<RunOverlay>([
+    "levelUp",
+    "chest",
+    "event",
+]);
+
 export function CoopChatRun({ ui, client }: Props): JSX.Element | null {
     const { coop, display, chatOpen } = ui;
     const lines = coop.chatLines.filter((line) => showsLine(line, display.coopChat, coop.muted));
@@ -62,13 +70,15 @@ export function CoopChatRun({ ui, client }: Props): JSX.Element | null {
             client.closeChat();
         }
     }, [shown, client]);
-    // and if anything comes up over the run (a level up, a casket, the menu), whose keys
-    // what's being typed would otherwise press
+    // and if anything comes up over the run (the menu, a level up), whose keys what's being typed
+    // would otherwise press. Not a choice while its box is being typed in: that waits behind it
+    // (RunScreen, CHAT_HOLDS), so a message isn't cut off halfway.
+    const typing = ui.chatTyping;
     useEffect(() => {
-        if (ui.overlay !== "none") {
+        if (ui.overlay !== "none" && !(typing && CHAT_HOLDS.has(ui.overlay))) {
             client.closeChat();
         }
-    }, [ui.overlay, client]);
+    }, [ui.overlay, typing, client]);
     const unread = useUnreadChat(ui, client, chatOpen);
     if (!shown) {
         return null;
@@ -86,6 +96,9 @@ export function CoopChatRun({ ui, client }: Props): JSX.Element | null {
                 }}
             >
                 <ChatLog lines={lines} you={coop.you} />
+                {CHAT_HOLDS.has(ui.overlay) && (
+                    <div className="ui-coopchat-held">{t("chat.choice_waiting")}</div>
+                )}
                 <QuickChat client={client} onSaid={() => client.closeChat()} />
                 {display.coopChat === "all" ? (
                     <ChatInput
@@ -250,7 +263,8 @@ function ChatInput({
     onDone?: () => void;
     closeButton?: boolean;
 }): JSX.Element {
-    const [text, setText] = useState("");
+    // What was typed before the box last shut, still to send
+    const [text, setText] = useState(() => client.chatDraft);
     const input = useRef<HTMLInputElement>(null);
     useEffect(() => {
         if (autoFocus) {
@@ -266,6 +280,7 @@ function ChatInput({
         // Kept if the relay wouldn't take it yet, to send again
         if (client.sayChat(text)) {
             setText("");
+            client.chatDraft = "";
             onDone?.();
         }
     };
@@ -284,8 +299,13 @@ function ChatInput({
                 enterKeyHint="send"
                 autoComplete="off"
                 spellCheck={false}
-                onChange={(e) => setText(e.target.value)}
+                onChange={(e) => {
+                    setText(e.target.value);
+                    client.chatDraft = e.target.value;
+                }}
+                onFocus={() => client.setChatTyping(true)}
                 onBlur={(e) => {
+                    client.setChatTyping(false);
                     // A click back on the world shuts a run's box, as Escape does; one on
                     // the chat's own buttons doesn't
                     if (autoFocus && !e.relatedTarget?.closest(".ui-coopchat")) {

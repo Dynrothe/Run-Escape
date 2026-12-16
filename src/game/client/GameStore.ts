@@ -725,6 +725,9 @@ export type UiSnapshot = {
     coop: CoopView;
     // Co-op chat's box is open to type in, mid-run (Enter opens it; GameClient.openChat)
     chatOpen: boolean;
+    // and its box has the focus, being typed in: a level up, casket or random event waits behind it
+    // till it's sent or shut, rather than shutting it (GameUi's RunScreen)
+    chatTyping: boolean;
     party: TeammateView[];
     waitingOn: string[];
     // Co-op: a revive you're part of, as the one down or the one reviving
@@ -832,6 +835,7 @@ export class GameStore {
             overlay: "none",
             coop: OFFLINE,
             chatOpen: false,
+            chatTyping: false,
             party: [],
             waitingOn: [],
             choices: [],

@@ -362,6 +362,7 @@
     "coop.unmute": "Unmute",
     "coop.unmute_player": "Unmute {name}'s chat",
     "chat.button": "Chat",
+    "chat.choice_waiting": "Your choice is waiting: send or close the chat to see it.",
     "chat.close": "Close",
     "chat.empty": "Nothing said yet",
     "chat.log": "Chat",

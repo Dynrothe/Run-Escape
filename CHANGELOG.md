@@ -3,6 +3,14 @@
 What's changed in Run Escape, newest first. The game shows this on its title screen too (click
 the version in the corner).
 
+## Unreleased
+
+### Fixed
+
+- Co-op chat: a level up, casket or random event no longer shuts the chat box while you're typing.
+  It waits until you send or close the chat, and an unsent message is kept when the chat closes.
+  Fixed by DanielTate.
+
 ## 0.43.0 - 2026-12-15
 
 ### Added
