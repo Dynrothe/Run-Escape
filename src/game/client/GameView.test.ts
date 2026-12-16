@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { Camera } from "../../mapviewer/Camera";
+import type { MapViewer } from "../../mapviewer/MapViewer";
 import {
     ActorAnim,
     ActorModel,
@@ -7,6 +8,7 @@ import {
     ActorRenderer,
 } from "../../mapviewer/webgl/actor/ActorRenderer";
 import { getEnemy } from "../content/enemies";
+import { LASSAR_REALM } from "../content/lassar";
 import { POWER_UP_LIFETIME } from "../content/powerups";
 import { SOUNDS } from "../content/sounds";
 import { emptyStats } from "../content/types";
@@ -22,11 +24,13 @@ import { ArenaFloor } from "../core/ArenaFloor";
 import { Rng } from "../core/Rng";
 import { Sim, TICKS_PER_SECOND } from "../core/Sim";
 import { Pickup, SimEvent } from "../core/entities";
+import { RealmRule } from "../core/rules/RealmRule";
 import { makeGrid } from "../core/world/testGrid";
-import { GameAssets, HIGH_ALCH_SPOTANIM, PLAYER_SEQS } from "./GameAssets";
+import { GameAssets, HIGH_ALCH_SPOTANIM, HINT_ARROW_SPRITE, PLAYER_SEQS } from "./GameAssets";
 import { GameAudio } from "./GameAudio";
 import { GameSounds } from "./GameSounds";
 import { GameView, RUN_POSE_TICKS, getRunPoseFrame } from "./GameView";
+import { Minimap } from "./Minimap";
 import { Overlay } from "./Overlay";
 
 vi.hoisted(() => {
@@ -34,6 +38,145 @@ vi.hoisted(() => {
 });
 
 const camera = new Camera(104, -10, 204, 0, 0);
+
+describe("Whisperer invasion portals", () => {
+    function setup() {
+        const grid = makeGrid(Array(8).fill("........"));
+        const sim = new Sim({
+            grid,
+            characterId: "wizard",
+            metaStats: emptyStats(),
+            seed: 3,
+            spawnX: 102,
+            spawnY: 204,
+        });
+        const realm = new RealmRule(LASSAR_REALM, grid, 3, TICKS_PER_SECOND);
+        sim.realm = realm;
+        sim.pocket = {
+            kind: "realm",
+            place: { x: 104, y: 204, radius: 12 },
+            rule: realm,
+            over: false,
+        };
+        realm.puddle = { x: 104.5, y: 204.5, openTick: 0, closeTick: 750 };
+        sim.tick = 50;
+        return { grid, realm, sim };
+    }
+
+    test("the scaled animated model clears the uphill terrain, not just its center", () => {
+        const { grid, realm, sim } = setup();
+        realm.layer = 1;
+        realm.portal = realm.puddle;
+        realm.puddle = undefined;
+        const stride = grid.sizeX + 1;
+        for (let y = 0; y <= grid.sizeY; y++) {
+            grid.data.heights[y * stride + 5] = -128;
+        }
+        const anim = { getFrame: () => 1, bounds: [0, 0, 0, 64, -16, 0] };
+        const model = { anims: [anim], radius: 0 };
+        const view = new GameView({ get: () => model } as unknown as GameAssets);
+        const draw = vi.fn<ActorRenderer["draw"]>();
+        view["drawRealmHoles"]({ draw } as unknown as ActorRenderer, sim);
+        expect(draw).toHaveBeenCalledTimes(1);
+        const [, , frame, x, height, y, , options] = draw.mock.lastCall!;
+        expect([frame, x, y]).toEqual([1, 104.5, 204.5]);
+        const scale = options!.scale!;
+        const bottom = height + (16 * scale) / 128;
+        expect(bottom).toBeLessThan(grid.getHeight(105, 204.5) / 128);
+    });
+
+    test("points down at a nearby puddle and keeps the distant exit hint at a fixed screen range", () => {
+        const { realm, sim } = setup();
+        const sprite = document.createElement("canvas");
+        sprite.width = sprite.height = 25;
+        const getSprite = vi.fn(() => sprite);
+        const view = new GameView({ getSprite, get: () => undefined } as unknown as GameAssets);
+        const ctx = {
+            globalAlpha: 1,
+            drawImage: vi.fn(function (this: { globalAlpha: number }) {
+                return this.globalAlpha;
+            }),
+            rotate: vi.fn(),
+            save: vi.fn(),
+            restore: vi.fn(function (this: { globalAlpha: number }) {
+                this.globalAlpha = 1;
+            }),
+            translate: vi.fn(),
+        };
+        let pixelsPerTile = 20;
+        const overlay = {
+            ctx,
+            width: 400,
+            height: 300,
+            project: (x: number) => ({ x: (x - 102) * pixelsPerTile + 200, y: 150, visible: true }),
+        } as unknown as Overlay;
+
+        view["drawInvasionPortalHint"](overlay, sim, 1, 0, 1);
+        expect(getSprite).toHaveBeenCalledWith(HINT_ARROW_SPRITE);
+        expect(ctx.drawImage).toHaveBeenLastCalledWith(sprite, 235, 112, 30, 30);
+        expect(ctx.rotate).not.toHaveBeenCalled();
+        view["drawInvasionPortalHint"](overlay, sim, 1, 700, 1);
+        expect(ctx.drawImage).toHaveLastReturnedWith(1);
+
+        realm.layer = 1;
+        realm.portal = { x: 110, y: 204.5, openTick: 0, closeTick: 250 };
+        view["drawInvasionPortalHint"](overlay, sim, 1, 0, 1);
+        expect(ctx.translate).toHaveBeenCalledWith(264, 150);
+        expect(ctx.rotate).toHaveBeenCalledWith(-Math.PI / 2);
+        expect(ctx.drawImage).toHaveBeenLastCalledWith(sprite, -15, -15, 30, 30);
+        expect(ctx.drawImage).toHaveLastReturnedWith(1);
+        pixelsPerTile = 40;
+        view["drawInvasionPortalHint"](overlay, sim, 1, 700, 1);
+        expect(ctx.translate).toHaveBeenLastCalledWith(264, 150);
+        expect(ctx.drawImage).toHaveLastReturnedWith(0.65);
+
+        realm.portal = undefined;
+        view["drawInvasionPortalHint"](overlay, sim, 1, 0, 1);
+        expect(ctx.drawImage).toHaveBeenCalledTimes(4);
+    });
+
+    test("marks the active portal on the minimap or on its rim, then clears it", () => {
+        const { realm, sim } = setup();
+        const minimap = new Minimap({} as MapViewer);
+        const canvas = document.createElement("canvas");
+        Object.defineProperty(canvas, "clientWidth", { value: 100 });
+        vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 100, 100));
+        const ctx = {
+            beginPath: vi.fn(),
+            arc: vi.fn<CanvasRenderingContext2D["arc"]>(),
+            fillRect: vi.fn(),
+            stroke: vi.fn(),
+        };
+        Object.assign(canvas, { getContext: () => ctx });
+        const clock = vi.spyOn(performance, "now");
+        try {
+            clock.mockReturnValue(100);
+            minimap.draw(canvas, sim, 1);
+            const half = canvas.width / 2;
+            const scale = (3 * canvas.width) / 100;
+            expect(ctx.arc.mock.lastCall?.slice(0, 2)).toEqual([
+                half + 2.5 * scale,
+                half - 0.5 * scale,
+            ]);
+
+            realm.layer = 1;
+            realm.portal = { x: 200, y: 204, openTick: 0, closeTick: 250 };
+            clock.mockReturnValue(150);
+            minimap.draw(canvas, sim, 1);
+            const [x, y, radius] = ctx.arc.mock.lastCall!;
+            expect(x).toBeGreaterThan(half * 1.8);
+            expect(x + radius).toBeLessThan(canvas.width);
+            expect(y).toBe(half);
+
+            realm.portal = undefined;
+            clock.mockReturnValue(200);
+            minimap.draw(canvas, sim, 1);
+            expect(ctx.arc).toHaveBeenCalledTimes(2);
+        } finally {
+            clock.mockRestore();
+        }
+    });
+});
 
 test.each(["warrior", "justiciar_zachariah"])(
     "%s uses the terrain under the rendered stride for its silhouette",
