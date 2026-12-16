@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { CHARACTERS, getCharacter } from "../content/characters";
+import { COMBAT_TASK_BY_ID, getTaskTier } from "../content/combatTasks";
 import { getEnemy } from "../content/enemies";
 import { VARROCK_OPENING } from "../content/fun/varrockOpening";
 import { YAMA_WAKES } from "../content/fun/yamaWakes";
@@ -1763,16 +1764,18 @@ describe("auto alch", () => {
     });
 });
 
-test("Evolutionary registers on the third evolution and banks even if the run ends before another tick", () => {
+test("Evolutionary registers on the third evolution and is saved there and then, banked once", () => {
     const sim = createSim();
     const { client, store, sync } = createClient(sim, false);
     const combat = CombatTracker.forRun(sim, client.save)!;
+    const persist = vi.fn();
     Object.assign(client, {
         combat,
         finishRun: GameClient.prototype["finishRun"],
-        persist: vi.fn(),
+        persist,
         coop: { setMe() {} },
     });
+    const coins = client.save.coins;
     const taskDone = vi.fn();
     Object.assign(client["sounds"], { taskDone });
 
@@ -1799,11 +1802,18 @@ test("Evolutionary registers on the third evolution and banks even if the run en
         expect(taskDone).toHaveBeenCalledTimes(count < 3 ? 0 : 1);
     }
     expect(store.getSnapshot().overlay).toBe("levelUp");
-    expect(client.save.combatTasks).not.toContain("evolutionary");
+    // Saved mid-run, with its coins, so a closed tab keeps it
+    expect(client.save.combatTasks).toContain("evolutionary");
+    const tierCoins = getTaskTier(COMBAT_TASK_BY_ID.get("evolutionary")!).coins;
+    expect(client.save.coins).toBe(coins + tierCoins);
+    expect(persist).toHaveBeenCalledTimes(1);
 
+    const runCoins = sim.coins;
     client.quitRun();
     expect(sim.tick).toBe(tick);
-    expect(client.save.combatTasks).toContain("evolutionary");
+    expect(client.save.combatTasks.filter((id) => id === "evolutionary")).toHaveLength(1);
+    // Not paid again as the run's banked, and still on its results
+    expect(client.save.coins).toBe(coins + tierCoins + runCoins);
     expect(store.getSnapshot().result?.combatTasks).toEqual([
         expect.objectContaining({ name: "Evolutionary" }),
     ]);

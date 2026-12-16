@@ -4152,8 +4152,11 @@ Save format 12 adds Combat Achievements: `combatTasks` (the ids done and paid) a
 `task:enemy` to 1 for each enemy a one-of-each kill count has had killed). A
 save from before it gets the kill counts, wins and endless rounds its records show, once, without
 coins; later saves never look at those records for them, since co-op runs add to them and co-op
-doesn't count. A solo run's tasks are banked in `recordRun` from `RunSummary.combatTasks`, which
-only a run `CombatTracker` followed has. The tiers' rewards (Ghommal's hilts) go in `trophies`.
+doesn't count. A solo run's tasks are saved as they're done (`GameClient.observeCombat` calls
+`bankCombatTasksDone` and persists, so a closed tab or a crash keeps them, coins and tier rewards
+too), and banked again in `recordRun` from `RunSummary.combatTasks`, which only a run
+`CombatTracker` followed has: there it skips the ones saved, and adds what only the run's end can
+tell (kill counts and the like over more runs). The results list both. The tiers' rewards (Ghommal's hilts) go in `trophies`.
 Progress the summary can't show comes in `RunSummary.combatProgress`, the keys the tracker saw the
 run earn: `task:style` for each combat style a beat-with-each task has been won with. The
 optional `combatPinned` holds the tasks pinned on their screen, still to do, in the order they

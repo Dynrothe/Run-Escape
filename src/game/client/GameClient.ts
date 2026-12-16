@@ -135,6 +135,7 @@ import {
     RunSummary,
     SaveData,
     SaveStore,
+    bankCombatTasksDone,
     beatsMap,
     buyArmouryUpgrade,
     buyCosmetic,
@@ -1100,6 +1101,8 @@ export class GameClient implements GameFrameHandler {
     private combat?: CombatTracker;
     // Their views as the HUD last had them (getCombatTrackViews)
     private combatViews?: CombatTrackCache;
+    // Tier rewards this run's Combat Achievements brought as they were done, for its results
+    private combatTrophies?: string[];
     private attractTick = 0;
     private attractYaw = 0;
     private display = loadDisplaySettings();
@@ -3033,6 +3036,7 @@ export class GameClient implements GameFrameHandler {
         this.tasksAnnounced.clear();
         // Solo runs only: co-op never counts towards them
         this.combat = this.coopRun ? undefined : CombatTracker.forRun(sim, this.save);
+        this.combatTrophies = undefined;
         this.accumulator = 0;
         this.shownDps = 0;
         this.shownDpsTick = 0;
@@ -3888,11 +3892,18 @@ export class GameClient implements GameFrameHandler {
         this.persist();
         // A run's results: a save point for cloud save
         this.cloud?.savePoint();
-        // Combat Achievements banked, and the tier rewards they brought
-        const combatDone = this.save.combatTasks
-            .slice(combatBefore)
-            .map((id) => COMBAT_TASK_BY_ID.get(id)!);
-        for (const id of this.save.trophies.slice(trophiesBefore)) {
+        // Combat Achievements banked, as they were done and as the run ended, and the tier
+        // rewards they brought
+        const combatDone = [
+            ...new Set([
+                ...(this.combat?.done ?? []).filter((id) => this.save.combatTasks.includes(id)),
+                ...this.save.combatTasks.slice(combatBefore),
+            ]),
+        ].map((id) => COMBAT_TASK_BY_ID.get(id)!);
+        for (const id of [
+            ...(this.combatTrophies ?? []),
+            ...this.save.trophies.slice(trophiesBefore),
+        ]) {
             if (!newTrophies.includes(id)) {
                 newTrophies.push(id);
             }
@@ -3972,6 +3983,17 @@ export class GameClient implements GameFrameHandler {
         }
         if (done.length === 0) {
             return;
+        }
+        // Saved now, not only as the run ends, so closing the tab or a crash keeps them. Not
+        // while the run's banked already: that took them.
+        if (!this.runRecorded) {
+            (this.combatTrophies ??= []).push(
+                ...bankCombatTasksDone(
+                    this.save,
+                    done.map((task) => task.id),
+                ),
+            );
+            this.persist();
         }
         const tiers = done.map(getTaskTier);
         const points = tiers.reduce((sum, tier) => sum + tier.points, 0);

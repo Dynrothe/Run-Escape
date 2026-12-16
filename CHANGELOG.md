@@ -3,6 +3,13 @@
 What's changed in Run Escape, newest first. The game shows this on its title screen too (click
 the version in the corner).
 
+## Unreleased
+
+### Fixed
+
+- Combat Achievements are saved the moment they're done, not when the run ends, so closing the
+  game or a crash mid-run no longer loses them. Fixed by DanielTate.
+
 ## 0.43.0 - 2026-12-15
 
 ### Added
