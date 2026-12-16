@@ -556,8 +556,8 @@ attack a task avoids is one its boss (or what it summons) has by that name and o
 damage, so renaming a boss's attack fails it rather than making the task impossible, and a summon's
 name (the Forester's Feathered Apocalypse, which only brings his chickens) can't make it a gift.
 Its coins and points come from its tier, and the tiers' reward
-thresholds move with the tasks. Speed tasks' times are in `COMBAT_SPEED_SECONDS`. Its name and
-description are English in `COMBAT_TASKS`: `bun run tsx scripts/i18n/extract.ts` puts them in
+thresholds move with the solo tasks (co-op's points count on top, never towards a threshold).
+Speed tasks' times are in `COMBAT_SPEED_SECONDS`. Its name and description are English in `COMBAT_TASKS`: `bun run tsx scripts/i18n/extract.ts` puts them in
 `locales/en/gen.json` (`combat.task.<id>.name` and `.desc`), and the screens read them through
 `combatTaskName` and `combatTaskDescription`.
 
@@ -603,8 +603,16 @@ description are English in `COMBAT_TASKS`: `bun run tsx scripts/i18n/extract.ts`
 - Only kill counts (one of each too), map wins and endless rounds are retroactive:
   `applyRetroCombatTasks` in `save.ts` gives old saves those once, at the version 12 migration,
   without coins.
-- Co-op runs never count, so there's no party field and no co-op task. Nor do the Forgotten
-  Four's gauntlet fights, which bank no run of their own.
+- A co-op task has `coop: true`: only a party's runs follow it, and a party follows nothing else.
+  It's done for the whole party at once, so its goal is about the party, not one player: a win
+  with `rules.noneDown` (no one went down) or `styles` (that many combat styles in the party),
+  `revive` (teammates brought back, `within` seconds of going down), and `teamKill` (a boss's
+  arrival to the last of its copies going down: `share` of an even split of its damage from every
+  player still in, from `Hero.bossDamage`, `noneDown`, `within`). `combatTasks.test.ts` checks
+  those goals are only co-op tasks', and that a co-op task's map can be played by a party
+  (`isCoopMap`). `CA=1` with `PARTY=2` or `4` (`PARTY_OF=` for a mixed party) reports what the
+  bot's party did. The bot doesn't revive on purpose or play as a team, so go by its boss times.
+- The Forgotten Four's gauntlet fights never count: they bank no run of their own.
 - **Every task has to be doable every run, by playing well, not by luck.** A task that avoids
   damage leaves out what no one can dodge, in its goal's `except`: a mark lands wherever the player
   is (a curse, Phosani's parasites bursting), the sleepwalkers' blast lands even with none let

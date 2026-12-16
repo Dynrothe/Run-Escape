@@ -109,18 +109,25 @@ describe("which runs it follows", () => {
         expect(ids(track(createSim("zachariah")).tasks)).not.toContain("stand_and_deliver");
     });
 
-    test("never a co-op run", () => {
+    test("a co-op run, for co-op's tasks alone, and a solo run none of them", () => {
         const party: HeroOptions[] = ["warrior", "wizard"].map((characterId) => ({
             name: characterId,
             characterId,
             metaStats: emptyStats(),
         }));
-        expect(CombatTracker.forRun(createSim("lumbridge", { party }), createSave())).toBe(
-            undefined,
-        );
-        expect(CombatTracker.forRun(createSim("zachariah", { party }), createSave())).toBe(
-            undefined,
-        );
+        const coop = ids(track(createSim("lumbridge", { party })).tasks);
+        expect(coop).toContain("strength_in_numbers");
+        expect(coop).toContain("helping_hand");
+        expect(coop).not.toContain("first_blood");
+        expect(coop.every((id) => COMBAT_TASK_BY_ID.get(id)!.coop)).toBe(true);
+        // Melee and magic: two styles, not three
+        expect(coop).toContain("mixed_company");
+        expect(coop).not.toContain("triple_threat");
+        // Another map's
+        expect(coop).not.toContain("shared_nightmare");
+        expect(ids(track(createSim("zachariah", { party })).tasks)).toContain("joint_ruling");
+        const solo = ids(track(createSim("lumbridge")).tasks);
+        expect(solo.some((id) => COMBAT_TASK_BY_ID.get(id)!.coop)).toBe(false);
     });
 
     test("nor the raid test, or a fun map", () => {
@@ -928,6 +935,234 @@ describe("the Tombs of Amascut", () => {
         sim["crondisSpill"]();
         expect(sim.takeEvents()).toContainEqual({ type: "tombsMistake", path: "crondis" });
     });
+});
+
+// A party of these, as the player at focus sees it: every player's game runs this same sim
+function createParty(mapId: string, characters: string[], focus = 0, seed = 1): Sim {
+    return createSim(mapId, {
+        seed,
+        characterId: "",
+        focus,
+        party: characters.map((characterId, i) => ({
+            name: `${characterId}${i}`,
+            characterId,
+            metaStats: emptyStats(),
+        })),
+    });
+}
+
+// Steps every copy of a party's sim a tick, each tracker watching its own copy's events
+function stepAll(sims: Sim[], trackers: CombatTracker[]): string[][] {
+    return sims.map((sim, i) => {
+        sim.step();
+        return ids(trackers[i].observe(sim, sim.takeEvents()));
+    });
+}
+
+// Puts a hero with no ring of life on 1 hitpoint and poisoned, in every copy, so they go down
+function poison(sims: Sim[], index: number): void {
+    for (const sim of sims) {
+        const hero = sim.heroes[index];
+        hero.revivesLeft = 0;
+        hero.player.hp = 1;
+        hero.player.poisonDamage = 5;
+        hero.player.poisonEnd = sim.tick + TICKS_PER_SECOND + 1;
+    }
+}
+
+// Stands one hero over another, still, in every copy
+function standOver(sims: Sim[], index: number, downed: number): void {
+    for (const sim of sims) {
+        const hero = sim.heroes[index];
+        const them = sim.heroes[downed];
+        hero.player.x = hero.player.prevX = them.player.x + 0.5;
+        hero.player.y = hero.player.prevY = them.player.y;
+        hero.moveX = hero.moveY = 0;
+    }
+}
+
+describe("co-op", () => {
+    // Each player's own game: the same sim, seen from each hero
+    function bothPlayers(mapId = "lumbridge"): { sims: Sim[]; trackers: CombatTracker[] } {
+        const sims = [0, 1].map((focus) => createParty(mapId, ["warrior", "wizard"], focus));
+        return { sims, trackers: sims.map((sim) => track(sim)) };
+    }
+
+    test("a revive is done for both players, the one brought back too", () => {
+        const { sims, trackers } = bothPlayers();
+        poison(sims, 1);
+        const done: string[][] = [[], []];
+        for (let i = 0; i < 2 * TICKS_PER_SECOND && !sims[0].heroes[1].down; i++) {
+            stepAll(sims, trackers).forEach((each, p) => done[p].push(...each));
+        }
+        expect(sims.map((sim) => sim.heroes[1].down)).toEqual([true, true]);
+        // Down: All Standing's gone, named for who went down
+        for (const [p, sim] of sims.entries()) {
+            expect(said(status(trackers[p], sim, "all_standing"))).toMatchObject({
+                state: "failed",
+                reason: "wizard1 went down",
+            });
+        }
+        standOver(sims, 0, 1);
+        for (let i = 0; i < 6 * TICKS_PER_SECOND && sims[0].heroes[1].down; i++) {
+            stepAll(sims, trackers).forEach((each, p) => done[p].push(...each));
+        }
+        expect(sims[0].heroes[1].down).toBe(false);
+        for (const each of done) {
+            expect(each).toContain("helping_hand");
+            expect(each).toContain("quick_hands");
+            expect(each).not.toContain("back_on_your_feet");
+        }
+        expect(trackers[0].done).toEqual(trackers[1].done);
+        expect(status(trackers[1], sims[1], "back_on_your_feet").progress).toEqual({
+            done: 1,
+            of: 2,
+        });
+    });
+
+    test("a revive long after going down isn't Quick Hands'", () => {
+        const { sims, trackers } = bothPlayers();
+        poison(sims, 1);
+        for (let i = 0; i < 2 * TICKS_PER_SECOND && !sims[0].heroes[1].down; i++) {
+            stepAll(sims, trackers);
+        }
+        // Kept away for a while
+        for (const sim of sims) {
+            sim.heroes[0].player.x = sim.heroes[1].player.x + 10;
+        }
+        for (let i = 0; i < 6 * TICKS_PER_SECOND; i++) {
+            stepAll(sims, trackers);
+        }
+        standOver(sims, 0, 1);
+        const done: string[] = [];
+        for (let i = 0; i < 6 * TICKS_PER_SECOND && sims[0].heroes[1].down; i++) {
+            done.push(...stepAll(sims, trackers)[1]);
+        }
+        expect(done).toContain("helping_hand");
+        expect(done).not.toContain("quick_hands");
+    });
+
+    test("a boss's damage, by who dealt it", () => {
+        const sim = createParty("lumbridge", ["wizard", "wizard"]);
+        sim["spawnBosses"](getEnemy("wise_old_man"), "boss", undefined);
+        for (const hero of sim.heroes) {
+            hero.player.x = sim.heroes[0].player.x;
+            hero.player.y = sim.heroes[0].player.y;
+        }
+        for (let i = 0; i < 20 * TICKS_PER_SECOND && !sim.runOver; i++) {
+            sim.step();
+        }
+        for (const hero of sim.heroes) {
+            expect(hero.bossDamage.wise_old_man ?? 0).toBeGreaterThan(0);
+        }
+    });
+
+    test("Pulling Their Weight wants each player's share, of every copy, once it's all down", () => {
+        const sim = createParty("lumbridge", ["warrior", "wizard"]);
+        const tracker = track(sim);
+        const [a, b] = sim.heroes;
+        const copies = sim["spawnBosses"](getEnemy("wise_old_man"), "boss", undefined);
+        expect(copies.length).toBe(2);
+        tracker.observe(sim, sim.takeEvents());
+        // 90 to 10: short of half of an even split (25%)
+        a.bossDamage.wise_old_man = 90;
+        b.bossDamage.wise_old_man = 10;
+        for (const copy of copies) {
+            copy.dead = true;
+        }
+        expect(ids(tracker.observe(sim, [killed("wise_old_man")]))).toEqual([]);
+        expect(said(status(tracker, sim, "pulling_their_weight"))).toMatchObject({
+            state: "failed",
+            reason: "wizard1 dealt only 10% of the damage",
+        });
+        // The next one, 70 to 40 of it: done, but not till its second copy's down too
+        const next = sim["spawnBosses"](getEnemy("wise_old_man"), "boss", undefined);
+        tracker.observe(sim, sim.takeEvents());
+        expect(status(tracker, sim, "pulling_their_weight").state).toBe("on");
+        a.bossDamage.wise_old_man = 160;
+        b.bossDamage.wise_old_man = 40;
+        next[0].dead = true;
+        expect(ids(tracker.observe(sim, [killed("wise_old_man")]))).toEqual([]);
+        next[1].dead = true;
+        expect(ids(tracker.observe(sim, [killed("wise_old_man")]))).toEqual([
+            "pulling_their_weight",
+        ]);
+    });
+
+    test("a boss that goes unkilled is let go, and the next one's watched", () => {
+        const sim = createParty("lumbridge", ["warrior", "wizard"]);
+        const tracker = track(sim);
+        const gone = sim["spawnBosses"](getEnemy("highwayman"), "boss", undefined);
+        tracker.observe(sim, sim.takeEvents());
+        // Off with the coins: no kill, and nothing left up
+        for (const copy of gone) {
+            copy.dead = true;
+        }
+        tracker.observe(sim, []);
+        const next = sim["spawnBosses"](getEnemy("wise_old_man"), "boss", undefined);
+        tracker.observe(sim, sim.takeEvents());
+        sim.heroes[0].bossDamage.wise_old_man = 50;
+        sim.heroes[1].bossDamage.wise_old_man = 50;
+        for (const copy of next) {
+            copy.dead = true;
+        }
+        expect(ids(tracker.observe(sim, [killed("wise_old_man")]))).toEqual([
+            "pulling_their_weight",
+        ]);
+    });
+
+    test("Joint Ruling's spoilt by anyone going down while he's up", () => {
+        const sim = createParty("zachariah", ["warrior", "warrior"]);
+        const tracker = track(sim);
+        const boss = sim["spawnBoss"](getEnemy("justiciar_zachariah"), "finalBoss", 20)!;
+        tracker.observe(sim, sim.takeEvents());
+        expect(status(tracker, sim, "joint_ruling").state).toBe("on");
+        tracker.observe(sim, [{ type: "heroDown", hero: 1 }]);
+        expect(said(status(tracker, sim, "joint_ruling"))).toMatchObject({
+            state: "failed",
+            reason: "warrior1 went down",
+        });
+        for (const hero of sim.heroes) {
+            hero.bossDamage.justiciar_zachariah = 50;
+        }
+        boss.dead = true;
+        // An even split, so Pulling Their Weight's done, but not Joint Ruling
+        expect(ids(tracker.observe(sim, [killed("justiciar_zachariah")]))).toEqual([
+            "pulling_their_weight",
+        ]);
+    });
+
+    test("leaves a party's hash as it is, tick for tick, on every player's copy", () => {
+        const run = (tracked: boolean) => {
+            const sim = createParty("lumbridge", ["warrior", "wizard"], 1, 7);
+            sim["spawnBoss"](getEnemy("wise_old_man"), "boss", 20);
+            const tracker = tracked ? track(sim) : undefined;
+            const hashes: string[] = [];
+            for (let i = 0; i < 60 * TICKS_PER_SECOND && !sim.runOver; i++) {
+                for (const h of sim.heroes) {
+                    if (h.pendingLevelUps > 0) {
+                        sim.as(h.index, () => sim.choose(0));
+                    }
+                    if (h.chests.length > 0) {
+                        sim.as(h.index, () => sim.resolveChest("take"));
+                    }
+                    if (sim.offer?.hero === h.index) {
+                        sim.as(h.index, () => sim.leaveEvent());
+                    }
+                    const angle = (sim.tick / TICKS_PER_SECOND) * 0.5 + h.index;
+                    sim.setInput(h.index, fm.cos(angle), fm.sin(angle));
+                }
+                sim.step();
+                const events = sim.takeEvents();
+                const before = JSON.stringify(events);
+                tracker?.observe(sim, events);
+                expect(JSON.stringify(events)).toBe(before);
+                hashes.push(`${syncHash(sim)}:${before.length}`);
+            }
+            return hashes;
+        };
+        expect(run(true)).toEqual(run(false));
+    }, 60000);
 });
 
 // Plays a seeded run in circles, taking every first choice, and folds the sim's hash and each

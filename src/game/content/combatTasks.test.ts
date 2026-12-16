@@ -10,7 +10,7 @@ import {
 } from "./combatTasks";
 import { ENEMY_BY_ID } from "./enemies";
 import { RUN_SET, TOMBS_SET, getInvocationPoints, getRaidLevel } from "./invocations";
-import { ALL_MAPS, MAP_BY_ID } from "./maps";
+import { ALL_MAPS, MAP_BY_ID, isCoopMap } from "./maps";
 import { QUESTS } from "./quests";
 import { REMIX_IDS } from "./remixes";
 import { TROPHIES } from "./trophies";
@@ -29,6 +29,8 @@ function goalEnemies(goal: CombatGoal): string[] {
         case "killEachWithin":
         case "killTogether":
             return goal.bossIds;
+        case "teamKill":
+            return goal.bossIds ?? [];
         case "coinsBack":
             return [goal.enemyId];
         default:
@@ -172,8 +174,8 @@ describe("Combat Achievements' tasks", () => {
                 const bosses =
                     goal.kind === "killCount"
                         ? []
-                        : goal.kind === "kill"
-                          ? goal.bossIds.slice(0, 1)
+                        : goal.kind === "kill" || goal.kind === "teamKill"
+                          ? goalEnemies(goal).slice(0, 1)
                           : goalEnemies(goal);
                 // A raid's rooms', a fight in parts' (MapDef.stages) and the Tombs' paths'
                 const due = [
@@ -279,6 +281,84 @@ describe("Combat Achievements' tasks", () => {
         }
     });
 
+    // A party's own goals mean nothing on your own, and a co-op task is followed only where a
+    // party can play
+    test("co-op's goals are co-op tasks' alone, on maps a party can play", () => {
+        for (const task of COMBAT_TASKS) {
+            const goal = task.goal;
+            const partyGoal =
+                goal.kind === "revive" ||
+                goal.kind === "teamKill" ||
+                (goal.kind === "win" &&
+                    (goal.styles !== undefined || goal.rules?.noneDown !== undefined));
+            if (partyGoal) {
+                expect(task.coop, task.id).toBe(true);
+            }
+            if (!task.coop) {
+                continue;
+            }
+            const maps = ALL_MAPS.filter((map) => canTrackOn(task, map));
+            expect(maps.length, task.id).toBeGreaterThan(0);
+            expect(
+                maps.every((map) => isCoopMap(map)),
+                task.id,
+            ).toBe(true);
+            if (task.mapId) {
+                expect(isCoopMap(MAP_BY_ID.get(task.mapId)!), task.id).toBe(true);
+            }
+            // Never one made of others: allOf's parts are watched as solo tasks'
+            expect(goal.kind, task.id).not.toBe("allOf");
+            if (goal.kind === "win" && goal.styles !== undefined) {
+                // Of melee, ranged and magic, and more than one
+                expect(goal.styles, task.id).toBeGreaterThan(1);
+                expect(goal.styles, task.id).toBeLessThanOrEqual(3);
+            }
+            if (goal.kind === "teamKill" && goal.share !== undefined) {
+                // Of an even split: all of it would ask everyone for exactly the same
+                expect(goal.share, task.id).toBeGreaterThan(0);
+                expect(goal.share, task.id).toBeLessThan(1);
+            }
+            if (goal.kind === "revive") {
+                expect(goal.count, task.id).toBeGreaterThan(0);
+            }
+        }
+        // Ocellus's fight is on your own
+        const ocellus = ALL_MAPS.find((map) => !isCoopMap(map))!;
+        expect(COMBAT_TASKS.filter((t) => t.coop && canTrackOn(t, ocellus))).toEqual([]);
+    });
+
+    // A player on their own can still get every tier's reward; co-op's points only get there
+    // sooner, and count towards the tiers as much as a solo task's
+    test("set the tiers' thresholds by the solo tasks alone", () => {
+        const thresholds = getTierThresholds();
+        const solo = COMBAT_TASKS.filter((t) => !t.coop);
+        let total = 0;
+        for (const tier of COMBAT_TIERS) {
+            total += solo.filter((t) => t.tier === tier.id).length * tier.points;
+            expect(thresholds[tier.id], tier.id).toBe(
+                tier.id === "grandmaster" ? total : Math.ceil(total * 0.8),
+            );
+        }
+        const coop = COMBAT_TASKS.filter((t) => t.coop).map((t) => t.id);
+        expect(coop.length).toBeGreaterThan(0);
+        expect(getTiersReached(getCombatPoints(solo.map((t) => t.id)))).toEqual(
+            COMBAT_TIERS.map((t) => t.id),
+        );
+        // Co-op's points add to the player's total
+        expect(getCombatPoints(coop)).toBeGreaterThan(0);
+        expect(getTiersReached(getCombatPoints(coop))).toContain("easy");
+    });
+
+    test("have a co-op set, of every kind", () => {
+        const coop = COMBAT_TASKS.filter((t) => t.coop);
+        const kinds = new Set(coop.map((t) => t.goal.kind));
+        expect(kinds).toContain("revive");
+        expect(kinds).toContain("teamKill");
+        expect(coop.some((t) => t.goal.kind === "win" && t.goal.styles)).toBe(true);
+        expect(coop.some((t) => t.goal.kind === "win" && t.goal.rules?.noneDown)).toBe(true);
+        expect(coop.some((t) => t.type === "speed")).toBe(true);
+    });
+
     test("are never followed on the fun maps", () => {
         for (const map of ALL_MAPS.filter((m) => m.fun)) {
             expect(COMBAT_TASKS.filter((t) => canTrackOn(t, map))).toEqual([]);
@@ -287,7 +367,8 @@ describe("Combat Achievements' tasks", () => {
 
     test("have a hilt for each tier, and thresholds that climb to every point", () => {
         const thresholds = getTierThresholds();
-        const total = getCombatPoints(COMBAT_TASKS.map((t) => t.id));
+        // Every solo task's: co-op's points come on top
+        const total = getCombatPoints(COMBAT_TASKS.filter((t) => !t.coop).map((t) => t.id));
         expect(thresholds.grandmaster).toBe(total);
         let last = 0;
         for (const tier of COMBAT_TIERS) {

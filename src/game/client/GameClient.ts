@@ -1096,7 +1096,7 @@ export class GameClient implements GameFrameHandler {
     private soundToast?: number;
     // Adventurers this run has done the task for, already told about
     private tasksAnnounced = new Set<string>();
-    // A solo run's Combat Achievements, followed from outside the sim (none in co-op)
+    // A run's Combat Achievements, followed from outside the sim (co-op's own in a party)
     private combat?: CombatTracker;
     // Their views as the HUD last had them (getCombatTrackViews)
     private combatViews?: CombatTrackCache;
@@ -3031,8 +3031,13 @@ export class GameClient implements GameFrameHandler {
                   () => this.display.runStats,
               );
         this.tasksAnnounced.clear();
-        // Solo runs only: co-op never counts towards them
-        this.combat = this.coopRun ? undefined : CombatTracker.forRun(sim, this.save);
+        // A solo run follows the solo tasks, a party the co-op ones: each player's game follows
+        // the whole party in its own copy of the sim, and banks what's done on its own save. A
+        // co-op room's run of one follows neither.
+        this.combat =
+            this.coopRun && sim.heroes.length < 2
+                ? undefined
+                : CombatTracker.forRun(sim, this.save);
         this.accumulator = 0;
         this.shownDps = 0;
         this.shownDpsTick = 0;
@@ -3452,7 +3457,7 @@ export class GameClient implements GameFrameHandler {
             ...(vaultKey && { vault: vaultKey }),
             // This player's own: each co-op player records their run on their own save
             ...(sim?.heroes[sim.focus].cardCaps && { cardsOnly: true }),
-            // A solo run Combat Achievements followed: the tasks it did, banked with it
+            // A run Combat Achievements followed: the tasks it did, banked with it
             ...(combat && { combatTasks: [...combat.done], combatProgress: [...combat.earned] }),
         };
         const quests = recordRun(save, summary).map((q) => ({ name: q.name, coins: q.coins }));

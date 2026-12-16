@@ -999,9 +999,10 @@ src/game/
     fmath.ts          trigonometry that every browser works out the same, for co-op
     Upgrades.ts       level up choices
     Loot.ts           what's in a casket, the inventory
-    CombatTracker.ts  follows a solo run's Combat Achievements from outside the sim: it reads the
-                      sim and each tick's events, and never writes to them; says where each task
-                      has got (under way, done, or failed and why) for the HUD and pause menu
+    CombatTracker.ts  follows a run's Combat Achievements from outside the sim (a party's, the
+                      co-op ones): it reads the sim and each tick's events, and never writes to
+                      them; says where each task has got (under way, done, or failed and why)
+                      for the HUD and pause menu
     save.ts           versioned save with migrations, shop, unlocks (maps, and the adventurers
                       and items earned by tasks), the gear found and the Armoury's upgrades,
                       quests (and the kills and caskets they count), and LocalSaveStore (the
@@ -1091,7 +1092,7 @@ zooming never moves the picture, pitched or not. They were set by eye with the e
 sequence uses more of the cache, so deploy it with a new slim cache.
 
 The pause menu's tabs are Loadout, Combat, then Quests when there are any and Party in co-op
-(`PauseModal`; Quests has the Combat Achievements a solo run follows under its quests, in
+(`PauseModal`; Quests has the Combat Achievements a run follows under its quests, in
 `PauseQuests`), and its Collection log and settings are buttons at the bottom, beside Give up and
 Resume, each one's page replacing the open tab (`PAUSE_BUTTON_PAGES`; the button goes back to the
 tab it came from, through the other's page too). Those four buttons are one
@@ -3059,13 +3060,15 @@ scripts/game/simulate-run.ts [character] [seeds]        a bot plays full runs, f
                                                         walls, DODGE=1 dodging a boss's attacks,
                                                         REACT=0.25 each step that late, as a
                                                         person reacts, FROM=101 from that seed,
-                                                        PARTY=4 a co-op party of that adventurer;
+                                                        PARTY=4 a co-op party of that adventurer
+                                                        (PARTY_OF=warrior,wizard of those);
                                                         GOD=1 untouchable and FUNNEL=1 all into
                                                         its best weapon, with ENDLESS=1, to see
                                                         how damage keeps up with the rounds;
                                                         CA=1 which Combat Achievements each run
                                                         did, what spoilt the rest, and each
-                                                        boss's time from arrival to kill)
+                                                        boss's time from arrival to kill; with
+                                                        PARTY, co-op's tasks)
 scripts/game/simulate-tombs.ts [character] [seeds]      the Tombs of Amascut's bot (tombsBot.ts)
                                                         on one room, boss or the whole raid
                                                         (ROOM=apmeken, het, scabaras,
@@ -3564,6 +3567,15 @@ skip an immune hero while anyone else is up (pickups go by `nearestUpHero`, whic
 revived player can still eat). The reviver's emote (`REVIVE_SEQ`) is baked with
 every player look in co-op through `getRunAttackSeqs`, and its graphic (`REVIVE_SPOTANIM`) with
 the base bake.
+
+Co-op has Combat Achievements of its own (`CombatTaskDef.coop`, the Co-op tab on their screen):
+a party's run follows only those, and a solo run never does. Each player's game follows them in
+its own copy of the sim, which has every hero in it, so they all come to the same tasks at the same
+tick, and each banks them on its own save as its run ends (a player who's down too, and one who
+quits banks what was done till then). What they read is the party's: `heroDown` and `heroRevived`
+with their hero, `Hero.down` and `outTick`, and each hero's damage to each boss by its id
+(`Hero.bossDamage`, every copy's together, only written, never read by play or hashed), for a
+player's share of a kill.
 Bosses come as copies (`bossCopies` there), spawned together by `Sim.spawnBosses`: each by a
 different player, clear of the others, sharing one boss's hitpoints, experience and loot through
 their `Encounter`, so the first says so and the last to fall drops the loot. A boss with its own
@@ -4151,9 +4163,11 @@ Save format 12 adds Combat Achievements: `combatTasks` (the ids done and paid) a
 (task id to kills so far, `task:map` to 1 for each map a beat-them-all task has had beaten, or
 `task:enemy` to 1 for each enemy a one-of-each kill count has had killed). A
 save from before it gets the kill counts, wins and endless rounds its records show, once, without
-coins; later saves never look at those records for them, since co-op runs add to them and co-op
-doesn't count. A solo run's tasks are banked in `recordRun` from `RunSummary.combatTasks`, which
-only a run `CombatTracker` followed has. The tiers' rewards (Ghommal's hilts) go in `trophies`.
+coins; later saves never look at those records for them, since co-op runs add to them and solo
+tasks don't count in co-op. A run's tasks are banked in `recordRun` from
+`RunSummary.combatTasks`, which only a run `CombatTracker` followed has: a co-op run's are its
+party's co-op tasks (`CombatTaskDef.coop`), which every player's game comes to from the same sim
+and banks on its own save. The tiers' rewards (Ghommal's hilts) go in `trophies`.
 Progress the summary can't show comes in `RunSummary.combatProgress`, the keys the tracker saw the
 run earn: `task:style` for each combat style a beat-with-each task has been won with. The
 optional `combatPinned` holds the tasks pinned on their screen, still to do, in the order they

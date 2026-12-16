@@ -46,6 +46,9 @@
 //   CA=1 ...         # Combat Achievements, on a save with none done: which tasks each run did and
 //                    # what spoilt the rest, each boss's time from its arrival to its kill (for
 //                    # speed tasks' times), and how often each task was done over all the runs
+//                    # (with PARTY=2 or 4, co-op's tasks, as the first player's game follows them)
+//   PARTY_OF=warrior,ranger,wizard PARTY=3 ...  # a party of these adventurers, in turn (each
+//                    # player the adventurer named otherwise)
 //   REACT=0.25 ...   # moves as a person reacts: each step it decides is taken this many seconds
 //                    # later (by default the tick a boss's windup starts)
 //   TICKS=1 ...      # what each tick cost: the median, p95, p99, p99.9 and worst tick in ms,
@@ -178,6 +181,7 @@ const firstSeed = parseInt(process.env.FROM ?? "1");
 // A co-op party of this many of the adventurer, each played by the bot on its
 // own (it doesn't play as a team: no regrouping, no waiting for the others)
 const partySize = parseInt(process.env.PARTY ?? "1");
+const partyOf = process.env.PARTY_OF?.split(",");
 // A map with lairs (MapDef.lairs: the Battle for Varrock's generals and Yama): the lair LAIR the
 // bot goes for, after FARM seconds of the map's hordes (kept out of every lair meanwhile), and
 // with EMPOWERED=1 as if its rival were beaten first (LairDef.empowered). Yama's generals are
@@ -868,22 +872,7 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
         }
     }
     if (combat) {
-        const statuses = combat.statuses(sim);
-        for (const { task, state } of statuses) {
-            const counts = combatRuns.get(task.id) ?? { followed: 0, done: 0 };
-            counts.followed++;
-            counts.done += state === "done" ? 1 : 0;
-            combatRuns.set(task.id, counts);
-        }
-        const done = statuses.filter((s) => s.state === "done").map((s) => s.task.id);
-        const failed = statuses
-            .filter((s) => s.state === "failed")
-            .map((s) => `${s.task.id} (${s.reason ? describeCombatReason(s.reason) : ""})`);
-        console.log(`  combat tasks done: ${done.join(", ") || "none"}`);
-        console.log(`  combat tasks failed: ${failed.join(", ") || "none"}`);
-        if (bossTimes.length > 0) {
-            console.log(`  boss times: ${bossTimes.join(", ")}`);
-        }
+        reportCombat(combat, sim, bossTimes);
     }
     if (lair && lairWoken) {
         console.log(
@@ -987,6 +976,26 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
     return result;
 }
 
+// CA=1: a run's Combat Achievements, and its part of the tally over every run
+function reportCombat(combat: CombatTracker, sim: Sim, bossTimes: string[]): void {
+    const statuses = combat.statuses(sim);
+    for (const { task, state } of statuses) {
+        const counts = combatRuns.get(task.id) ?? { followed: 0, done: 0 };
+        counts.followed++;
+        counts.done += state === "done" ? 1 : 0;
+        combatRuns.set(task.id, counts);
+    }
+    const done = statuses.filter((s) => s.state === "done").map((s) => s.task.id);
+    const failed = statuses
+        .filter((s) => s.state === "failed")
+        .map((s) => `${s.task.id} (${s.reason ? describeCombatReason(s.reason) : ""})`);
+    console.log(`  combat tasks done: ${done.join(", ") || "none"}`);
+    console.log(`  combat tasks failed: ${failed.join(", ") || "none"}`);
+    if (bossTimes.length > 0) {
+        console.log(`  boss times: ${bossTimes.join(", ")}`);
+    }
+}
+
 // A co-op run, the bot deciding for each player whenever the run waits on
 // them, and moving each as it would on their own
 function runParty(characterId: string, seed: number) {
@@ -1005,7 +1014,7 @@ function runParty(characterId: string, seed: number) {
         invocations,
         party: Array.from({ length: partySize }, (_, i) => ({
             name: "bot" + (i + 1),
-            characterId,
+            characterId: partyOf ? partyOf[i % partyOf.length] : characterId,
             metaStats,
             unlockedItems,
             armoury,
@@ -1017,6 +1026,12 @@ function runParty(characterId: string, seed: number) {
     });
     const maxTicks = (endless ? 90 * 60 : runSeconds()) * TICKS_PER_SECOND;
     const moves = sim.heroes.map(() => ({ x: 0, y: 0 }));
+    // Co-op's tasks, as the first player's game follows them (every player's comes to the same)
+    const combat = combatReport ? CombatTracker.forRun(sim, createSave()) : undefined;
+    const bossArrived = new Map<string, number>();
+    const bossTimes: string[] = [];
+    let downs = 0;
+    let revives = 0;
     let firstDown: number | undefined;
     let fightTicks = 0;
     const tombsLog = sim.map.tombs ? new TombsLog() : undefined;
@@ -1071,9 +1086,31 @@ function runParty(characterId: string, seed: number) {
         if (sim.shownBoss?.bossState?.phase) {
             fightTicks++;
         }
-        for (const event of sim.takeEvents()) {
+        const events = sim.takeEvents();
+        combat?.observe(sim, events);
+        for (const event of events) {
             if (event.type === "heroDown") {
                 firstDown ??= sim.seconds;
+                downs++;
+            } else if (event.type === "heroRevived") {
+                revives++;
+            } else if (combat && event.type === "bossSpawned") {
+                bossArrived.set(event.enemyId, sim.tick);
+            } else if (combat && event.type === "kill" && event.boss) {
+                // Once the last of its copies is down
+                const at = bossArrived.get(event.enemyId);
+                const left = sim.enemies.some(
+                    (e) => e.boss && !e.dead && e.def.id === event.enemyId,
+                );
+                if (at !== undefined && !left) {
+                    const seconds = Math.round((sim.tick - at) / TICKS_PER_SECOND);
+                    bossTimes.push(`${event.enemyId} ${seconds}s`);
+                    bossSeconds.set(event.enemyId, [
+                        ...(bossSeconds.get(event.enemyId) ?? []),
+                        seconds,
+                    ]);
+                    bossArrived.delete(event.enemyId);
+                }
             }
         }
     }
@@ -1111,6 +1148,10 @@ function runParty(characterId: string, seed: number) {
                 ? `, in ${sim.map.raid.rooms[sim.raidRoom].name} (${sim.raidStage})`
                 : ""),
     );
+    if (combat) {
+        console.log(`  went down ${downs} times, revived ${revives}`);
+        reportCombat(combat, sim, bossTimes);
+    }
 }
 
 // The Forgotten Four (GAUNTLET=1, content/gauntlet.ts), on core/gauntlet.ts as the game runs it:

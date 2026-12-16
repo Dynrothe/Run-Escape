@@ -26,8 +26,9 @@ import { ItemIcon } from "./ItemIcon";
 import { useMenuKeys } from "./menuKeys";
 
 // Combat Achievements, after the client's own interface: points and the next tier's reward at the
-// top, an overview of the six tiers, and every task with filters. Solo runs only. A task still to
-// do can be pinned, for a row on the run's HUD and a word when it's spoilt.
+// top, an overview of the six tiers, and every task with filters: the solo ones on Tasks, co-op's
+// on Co-op (one set of tiers, points and rewards for both; the thresholds by the solo tasks). A task still to do can be pinned, for
+// a row on the run's HUD and a word when it's spoilt.
 
 type Props = { ui: UiSnapshot; client: GameClient };
 
@@ -36,12 +37,19 @@ const TYPES: (CombatTaskType | "all")[] = [
     "all",
     ...(Object.keys(COMBAT_TASK_TYPES) as CombatTaskType[]),
 ];
-// "" for the tasks done all over
-const PLACES: (string | undefined)[] = [
-    undefined,
-    "",
-    ...new Set(COMBAT_TASKS.flatMap((t) => (t.mapId ? [t.mapId] : []))),
-];
+type Tab = "overview" | "tasks" | "coop";
+
+// Each list's tasks: solo runs' on Tasks, co-op's on Co-op
+const LISTS: Record<Exclude<Tab, "overview">, CombatTaskDef[]> = {
+    tasks: COMBAT_TASKS.filter((t) => !t.coop),
+    coop: COMBAT_TASKS.filter((t) => t.coop),
+};
+
+// Each list's places to filter by: "" for the tasks done all over
+function getPlaces(tasks: readonly CombatTaskDef[]): (string | undefined)[] {
+    return [undefined, "", ...new Set(tasks.flatMap((t) => (t.mapId ? [t.mapId] : [])))];
+}
+const PLACES = { tasks: getPlaces(LISTS.tasks), coop: getPlaces(LISTS.coop) };
 
 const HILTS = new Map(
     TROPHIES.flatMap((t) => (t.from.kind === "combatTier" ? [[t.from.tier, t] as const] : [])),
@@ -49,7 +57,7 @@ const HILTS = new Map(
 
 export function CombatAchievementsScreen({ ui, client }: Props): JSX.Element {
     const save = ui.save;
-    const [tab, setTab] = useState<"overview" | "tasks">("overview");
+    const [tab, setTab] = useState<Tab>("overview");
     const [tier, setTier] = useState<CombatTier | "all">("all");
     const [type, setType] = useState(0);
     const [place, setPlace] = useState(0);
@@ -63,9 +71,11 @@ export function CombatAchievementsScreen({ ui, client }: Props): JSX.Element {
     const current = reached[reached.length - 1];
     const next = COMBAT_TIERS.find((t) => points < thresholds[t.id]);
     const from = current ? thresholds[current.id] : 0;
+    const list = tab === "coop" ? "coop" : "tasks";
+    const places = PLACES[list];
     const shownType = TYPES[type];
-    const shownPlace = PLACES[place];
-    const tasks = COMBAT_TASKS.filter(
+    const shownPlace = places[place % places.length];
+    const tasks = LISTS[list].filter(
         (t) =>
             (tier === "all" || t.tier === tier) &&
             (shownType === "all" || t.type === shownType) &&
@@ -111,13 +121,20 @@ export function CombatAchievementsScreen({ ui, client }: Props): JSX.Element {
                     >
                         {t("ca.tab.overview")}
                     </button>
-                    <button
-                        className={"ui-log-tab" + (tab === "tasks" ? " ui-log-selected" : "")}
-                        aria-pressed={tab === "tasks"}
-                        onClick={() => setTab("tasks")}
-                    >
-                        {t("ca.tab.tasks")}
-                    </button>
+                    {(["tasks", "coop"] as const).map((id) => (
+                        <button
+                            key={id}
+                            className={"ui-log-tab" + (tab === id ? " ui-log-selected" : "")}
+                            aria-pressed={tab === id}
+                            onClick={() => {
+                                setTab(id);
+                                // Each list has places of its own
+                                setPlace(0);
+                            }}
+                        >
+                            {t(id === "coop" ? "ca.tab.coop" : "ca.tab.tasks")}
+                        </button>
+                    ))}
                 </div>
                 {tab === "overview" ? (
                     <Overview save={save} thresholds={thresholds} points={points} />
@@ -150,7 +167,7 @@ export function CombatAchievementsScreen({ ui, client }: Props): JSX.Element {
                             </button>
                             <button
                                 className="ui-log-tab ui-ca-filter"
-                                onClick={() => setPlace((place + 1) % PLACES.length)}
+                                onClick={() => setPlace((place + 1) % places.length)}
                             >
                                 {t("ca.filter.where", { place: describePlace(shownPlace) })}
                             </button>
@@ -178,6 +195,7 @@ export function CombatAchievementsScreen({ ui, client }: Props): JSX.Element {
                             </button>
                         </div>
                         <div className="ui-ca-list">
+                            {tab === "coop" && <p className="ui-subtle">{t("ca.coop_intro")}</p>}
                             {tasks.map((task) => (
                                 <TaskRow
                                     key={task.id}

@@ -15,10 +15,14 @@ import { Enemy, SimEvent } from "./entities";
 import { fm } from "./fmath";
 import { QuestProgress, SaveData, getCombatProgress } from "./save";
 
-// Follows a solo run for its Combat Achievements (content/combatTasks.ts). It only watches: it
-// reads the sim and the events each tick or action drains, and never writes to either, so the
-// run plays and hashes exactly as it would without it. Time is the sim's ticks. Co-op runs and
-// runs that don't count get none (forRun).
+// Follows a run for its Combat Achievements (content/combatTasks.ts): a solo run for the solo
+// tasks, a co-op run for co-op's. It only watches: it reads the sim and the events each tick or
+// action drains, and never writes to either, so the run plays and hashes exactly as it would
+// without it. Time is the sim's ticks. Runs that don't count get none (forRun).
+//
+// In co-op every player's game runs the same sim, with every hero in it, so each player's tracker
+// sees the whole party (who's down, who revived whom, each one's damage to a boss) and comes to
+// the same tasks at the same tick, and each player's own game banks them on their own save.
 
 type Hero = Sim["heroes"][number];
 
@@ -51,11 +55,20 @@ type Watch = {
     late?: Set<string>;
     kills?: number[];
     killed?: Set<string>;
-    // guardDown, abilityHits, artefacts: how many times so far
+    // guardDown, abilityHits, artefacts, revive: how many times so far
     count?: number;
+    // revive: the tick each hero (by index) last went down
+    downAt?: Map<number, number>;
+    // teamKill: a window for each boss that's come, by its first form's id, until it's down or
+    // gone (a boss with no window of its own: any boss that comes)
+    teams?: Map<string, TeamWindow>;
     // allOf: its tasks' own watches
     parts?: Watch[];
 };
+
+// A teamKill's look at one boss: the tick it came, its forms' ids, and what each hero (by index)
+// had dealt them by then
+type TeamWindow = { openTick: number; ids: readonly string[]; dealtAtOpen: number[] };
 
 // Where a task the run follows has got: still to do, done this run, or out of reach (reason says
 // why), with how far it's come for one that counts (kills, Smites, maps)
@@ -82,12 +95,12 @@ export class CombatTracker {
     // The adventurer's combat style, for beatWithEach
     private readonly style: CombatStyle;
 
-    // The tracker for a run, or none for one Combat Achievements don't follow: co-op, the fun and
-    // dev maps, the raid test (?raidtest), and a fight of the Forgotten Four's gauntlet, which
-    // records the gauntlet rather than the run (and starts on the last fight's hitpoints)
+    // The tracker for a run, or none for one Combat Achievements don't follow: the fun and dev
+    // maps, the raid test (?raidtest), and a fight of the Forgotten Four's gauntlet, which records
+    // the gauntlet rather than the run (and starts on the last fight's hitpoints). A party follows
+    // the co-op tasks, and only those; a player on their own, the rest.
     static forRun(sim: Sim, save: Readonly<SaveData>): CombatTracker | undefined {
         if (
-            sim.heroes.length !== 1 ||
             sim.testing ||
             sim.gauntlet !== undefined ||
             isFunMap(sim.map.id) ||
@@ -105,8 +118,10 @@ export class CombatTracker {
         const hero = sim.heroes[sim.focus];
         this.teleportsAtStart = sim.raidTeleportsLeft;
         this.style = getCharacter(hero.characterId).style;
+        const party = sim.heroes.length > 1;
         this.watches = COMBAT_TASKS.filter(
             (task) =>
+                (task.coop === true) === party &&
                 !save.combatTasks.includes(task.id) &&
                 canTrackOn(task, sim.map) &&
                 this.canDoInRun(task.goal, sim),
@@ -125,6 +140,13 @@ export class CombatTracker {
                     );
                     if (boss) {
                         this.openWindow(each, sim, boss);
+                    }
+                }
+                if (goal.kind === "teamKill") {
+                    for (const e of sim.enemies) {
+                        if (e.boss && !e.dead) {
+                            openTeamWindow(each, sim, e.def.id);
+                        }
                     }
                 }
             }
@@ -192,7 +214,8 @@ export class CombatTracker {
                     (!goal.awakened || sim.awakened) &&
                     sim.remixes.length >= (goal.remixes ?? 0) &&
                     sim.invocationPoints >= (goal.points ?? 0) &&
-                    sim.raidLevel >= (goal.raidLevel ?? 0)
+                    sim.raidLevel >= (goal.raidLevel ?? 0) &&
+                    partyStyles(sim) >= (goal.styles ?? 0)
                 );
             case "beatWithEach":
                 return (
@@ -310,6 +333,26 @@ export class CombatTracker {
                 );
             case "kill":
                 return this.checkKill(watch, goal, sim, events);
+            case "teamKill":
+                return this.checkTeamKill(watch, goal, sim, events);
+            case "revive": {
+                const downAt = (watch.downAt ??= new Map());
+                const limit = goal.within === undefined ? Infinity : goal.within * TICKS_PER_SECOND;
+                for (const e of events) {
+                    if (e.hero === undefined) {
+                        continue;
+                    }
+                    if (e.type === "heroDown") {
+                        downAt.set(e.hero, sim.tick);
+                    } else if (e.type === "heroRevived") {
+                        const at = downAt.get(e.hero);
+                        if (at !== undefined && sim.tick - at <= limit) {
+                            watch.count = (watch.count ?? 0) + 1;
+                        }
+                    }
+                }
+                return (watch.count ?? 0) >= goal.count;
+            }
             case "killEachWithin": {
                 const arrived = (watch.arrived ??= new Map());
                 const inTime = (watch.inTime ??= new Set());
@@ -569,7 +612,87 @@ export class CombatTracker {
         ) {
             return { kind: "frozen" };
         }
+        if (rules.noneDown) {
+            const downed = whoWentDown(sim, events);
+            if (downed) {
+                return { kind: "wentDown", name: downed.name };
+            }
+        }
         return undefined;
+    }
+
+    // Co-op's kill of a boss by the whole party (teamKill): each boss watched from its arrival to
+    // the last of its copies going down, and spoilt by anyone in the party going down, a player's
+    // light share of its damage, or time. A boss that goes without being killed (the Highwayman
+    // off with his coins) is let go.
+    private checkTeamKill(
+        watch: Watch,
+        goal: Extract<CombatGoal, { kind: "teamKill" }>,
+        sim: Sim,
+        events: readonly SimEvent[],
+    ): boolean {
+        const teams = (watch.teams ??= new Map());
+        const spoil = (why: CombatReason) => {
+            teams.clear();
+            watch.reason = why;
+        };
+        for (const e of events) {
+            if (e.type === "bossSpawned") {
+                openTeamWindow(watch, sim, e.enemyId);
+                continue;
+            }
+            if (teams.size === 0) {
+                continue;
+            }
+            if (goal.noneDown && e.type === "heroDown") {
+                spoil({ kind: "wentDown", name: sim.heroes[e.hero ?? sim.focus].name });
+                continue;
+            }
+            if (e.type !== "kill" || !e.boss) {
+                continue;
+            }
+            for (const [key, team] of teams) {
+                // Down once every copy of it is (co-op's bosses come in copies)
+                if (!team.ids.includes(e.enemyId) || isUp(sim, team.ids)) {
+                    continue;
+                }
+                teams.delete(key);
+                const why = lightShare(team, goal, sim) ?? this.teamLateness(team, goal, sim);
+                if (!why) {
+                    return true;
+                }
+                watch.reason = why;
+            }
+        }
+        for (const [key, team] of teams) {
+            // (one down since it came: one already down as it came isn't the fight's)
+            const downed = goal.noneDown
+                ? sim.heroes.find((hero) => hero.down && hero.outTick >= team.openTick)
+                : undefined;
+            if (downed) {
+                spoil({ kind: "wentDown", name: downed.name });
+                break;
+            }
+            const late = this.teamLateness(team, goal, sim);
+            if (late) {
+                teams.delete(key);
+                watch.reason = late;
+            } else if (!isUp(sim, team.ids)) {
+                teams.delete(key);
+            }
+        }
+        return false;
+    }
+
+    private teamLateness(
+        team: TeamWindow,
+        goal: Extract<CombatGoal, { kind: "teamKill" }>,
+        sim: Sim,
+    ): CombatReason | undefined {
+        return goal.within !== undefined &&
+            sim.tick - team.openTick > goal.within * TICKS_PER_SECOND
+            ? { kind: "notWithin", seconds: goal.within }
+            : undefined;
     }
 
     private checkKill(
@@ -771,6 +894,8 @@ export class CombatTracker {
                 return upTo(sim.round, goal.round);
             case "evolve":
                 return upTo(hero.evolutionsMade.length, goal.count);
+            case "revive":
+                return upTo(watch.count ?? 0, goal.count);
             case "killEachWithin":
                 return upTo(watch.inTime?.size ?? 0, goal.bossIds.length);
             case "guardDown":
@@ -805,6 +930,74 @@ function startWatch(task: CombatTaskDef): Watch {
             parts: goal.taskIds.map((id) => startWatch(COMBAT_TASK_BY_ID.get(id)!)),
         }),
     };
+}
+
+// A teamKill's window for a boss that's come, if it's one the goal wants (its first form; any
+// boss, for a goal that names none) and there isn't one already. It clears the last one's reason:
+// this one can still be done.
+function openTeamWindow(watch: Watch, sim: Sim, bossId: string): void {
+    const goal = watch.task.goal as Extract<CombatGoal, { kind: "teamKill" }>;
+    const teams = (watch.teams ??= new Map());
+    if ((goal.bossIds && goal.bossIds[0] !== bossId) || teams.has(bossId)) {
+        return;
+    }
+    const ids = goal.bossIds ?? [bossId];
+    teams.set(bossId, {
+        openTick: sim.tick,
+        ids,
+        dealtAtOpen: sim.heroes.map((hero) => dealtTo(hero, ids)),
+    });
+    watch.reason = undefined;
+}
+
+// Whether any of these bosses (any copy) is still up
+function isUp(sim: Sim, ids: readonly string[]): boolean {
+    return sim.enemies.some((enemy) => enemy.boss && !enemy.dead && ids.includes(enemy.def.id));
+}
+
+// What a hero's dealt these bosses (each of their copies) over the run
+function dealtTo(hero: Hero, bossIds: readonly string[]): number {
+    return sumAttacks(hero.bossDamage, bossIds);
+}
+
+// The player in the party (any who haven't left) furthest short of their share of a teamKill's
+// boss's damage, if any is
+function lightShare(
+    team: TeamWindow,
+    goal: Extract<CombatGoal, { kind: "teamKill" }>,
+    sim: Sim,
+): CombatReason | undefined {
+    if (goal.share === undefined) {
+        return undefined;
+    }
+    const dealt = sim.heroes.map(
+        (hero) => dealtTo(hero, team.ids) - (team.dealtAtOpen[hero.index] ?? 0),
+    );
+    const total = dealt.reduce((sum, each) => sum + each, 0);
+    const present = sim.heroes.filter((hero) => !hero.left);
+    if (present.length === 0) {
+        return undefined;
+    }
+    const least = present.reduce((a, b) => (dealt[b.index] < dealt[a.index] ? b : a));
+    // None of it the party's (another faction's kill) is no one's share
+    return total <= 0 || dealt[least.index] < (goal.share * total) / present.length
+        ? {
+              kind: "lightShare",
+              name: least.name,
+              percent: total > 0 ? Math.floor((100 * dealt[least.index]) / total) : 0,
+          }
+        : undefined;
+}
+
+// Co-op: the hero who went down in these events, or one who's down now
+function whoWentDown(sim: Sim, events: readonly SimEvent[]): Hero | undefined {
+    const e = events.find((event) => event.type === "heroDown");
+    return e ? sim.heroes[e.hero ?? sim.focus] : sim.heroes.find((hero) => hero.down);
+}
+
+// How many combat styles there are among the party's adventurers
+function partyStyles(sim: Sim): number {
+    return new Set(sim.heroes.map((hero) => getCharacter(hero.characterId).style)).size;
 }
 
 // What an event spoils a kill's window with, if anything: a hit from the boss, a sleepwalker

@@ -1404,13 +1404,20 @@ version and how to run it.
   lasted or a level reached in one run. A week's are harder and pay more (defeat three bosses, beat
   three maps). They count over the period's runs, on any map but the fun ones, and pay once when
   the run that finishes them ends, which the results screen lists.
-- **Combat Achievements** (on the title screen) are challenges for solo runs, in six tiers from
+- **Combat Achievements** (on the title screen) are challenges for your runs, in six tiers from
   Easy to Grandmaster: kill a boss without it hitting you, avoid one of its attacks, beat a map
   under a restriction, or kill it fast. What no one can dodge (a parasite bursting, the
   sleepwalkers' blast) never counts against one. Each pays its tier's coins once (100 to 3,000)
   when the run it's done in ends, with a toast as it's done, and its points earn each tier's reward,
-  Ghommal's hilt 1 to 6, for the Collection log. Kill counts add up over solo runs. Co-op runs,
-  the Forgotten Four's gauntlet, the fun maps and dev maps don't count. Saves from before them get the kill counts, wins and
+  Ghommal's hilt 1 to 6, for the Collection log. Kill counts add up over solo runs. Co-op runs
+  follow only co-op's own tasks (the Co-op tab), on the same tiers, points and coins (their points
+  come on top: each tier's reward needs only what the solo tasks give), each done
+  for the whole party at once, a player who's down too: a campaign map beaten together, with no
+  one going down, or with a party of two or of all three combat styles; a teammate brought back,
+  within 10 seconds, or twice in a run; a boss killed with every player dealing at least half an
+  even split of its damage; Phosani's Nightmare with no one going down, or in under 4 minutes;
+  Justiciar Zachariah with no one going down and everyone's share; and the Theatre of Blood with
+  no one going down. The Forgotten Four's gauntlet, the fun maps and dev maps don't count. Saves from before them get the kill counts, wins and
   endless rounds they'd already done, without the coins. The screen has an overview of the tiers
   and every task, with filters by tier, type and map. Some take more than one run: wins with a
   melee, a ranged and a magic adventurer, every Act II map beaten, one of each Awakened invader

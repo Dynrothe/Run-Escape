@@ -3006,7 +3006,7 @@ export type QuestDef = {
     coins: number;
 };
 
-// Combat Achievements (combatTasks.ts): challenges done in solo runs, by tier
+// Combat Achievements (combatTasks.ts): challenges done in solo runs, and co-op's own, by tier
 export type CombatTier = "easy" | "medium" | "hard" | "elite" | "master" | "grandmaster";
 export type CombatTaskType =
     | "killCount"
@@ -3050,6 +3050,8 @@ export type CombatRules = {
     noDeaths?: boolean;
     // Under the cold (ColdRuleDef): never frozen solid
     noFreezing?: boolean;
+    // Co-op: no one in the party going down
+    noneDown?: boolean;
 };
 
 export type CombatGoal =
@@ -3117,6 +3119,22 @@ export type CombatGoal =
           remixes?: number;
           points?: number;
           raidLevel?: number;
+          // Co-op: a party of at least this many different combat styles
+          styles?: number;
+      }
+    // Co-op, in one run: teammates brought back this many times, by anyone in the party; within:
+    // only a revive this many seconds after they went down counts
+    | { kind: "revive"; count: number; within?: number }
+    // Co-op: kill one of these bosses (any boss without them; bossIds: all its forms, the first
+    // the one that arrives), from its arrival to its kill (each of its copies down): share, every
+    // player still in the party dealing at least this much of an even split of its damage;
+    // noneDown, no one in the party going down; within, this many seconds
+    | {
+          kind: "teamKill";
+          bossIds?: string[];
+          share?: number;
+          noneDown?: boolean;
+          within?: number;
       }
     // Evolve this many weapons in one run
     | { kind: "evolve"; count: number }
@@ -3160,6 +3178,9 @@ export type CombatTaskDef = {
     // The map it's done on: which runs track it, and the list's groups. None for the ones done
     // all over.
     mapId?: string;
+    // Done in a co-op run, and only there: done for everyone in the party at once, even a player
+    // who's down as it's done (the Co-op tab). Solo runs never follow it, nor co-op runs the rest.
+    coop?: boolean;
     goal: CombatGoal;
 };
 

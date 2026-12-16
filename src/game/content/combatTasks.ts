@@ -4,13 +4,15 @@ import { formatTime } from "./format";
 import { INVADERS, INVADER_BY_ID } from "./invaders";
 import { takesInvasions } from "./invasions";
 import { getMapEnemyIds } from "./mapEnemies";
-import { CAMPAIGN_MAPS, MAP_BY_ID, isDevMap, isFunMap } from "./maps";
+import { CAMPAIGN_MAPS, MAP_BY_ID, isCoopMap, isDevMap, isFunMap } from "./maps";
 import { CombatGoal, CombatTaskDef, CombatTaskType, CombatTier, MapDef } from "./types";
 
-// Combat Achievements: challenges done in solo runs, apart from quests. Each pays its tier's coins
+// Combat Achievements: challenges done in runs, apart from quests. Each pays its tier's coins
 // once, when the run it's done in ends, and its points count towards the tiers' rewards (Ghommal's
-// hilts, in the Collection log). Co-op runs don't count. The tracker that follows a run is
-// core/CombatTracker.ts; it only watches the sim, never changes it.
+// hilts, in the Collection log). Solo runs follow the solo tasks, and co-op runs only the co-op
+// ones (CombatTaskDef.coop), which are done for the whole party at once, on the same tiers,
+// points and coins. The tracker that follows a run is core/CombatTracker.ts; it only watches the
+// sim, never changes it.
 
 export type CombatTierDef = {
     id: CombatTier;
@@ -62,7 +64,16 @@ export const COMBAT_SPEED_SECONDS = {
     // every boss had phases a quick kill can't skip
     chambers: 1200,
     chambersChallenge: 2100,
+    // Co-op: Phosani's Nightmare with a party, tighter than on your own (her hitpoints keep up
+    // with the party)
+    coopPhosani: 240,
 };
+
+// Co-op's even split: the share of a boss's damage each player deals at least, for Pulling Their
+// Weight and Joint Ruling, as a part of what each would deal were it split evenly
+export const COOP_FAIR_SHARE = 0.5;
+// How soon after a teammate goes down Quick Hands' revive has to come
+export const COOP_QUICK_REVIVE_SECONDS = 10;
 
 const ACT_II = ["stranglewood", "lassar_undercity", "ghorrock", "scar"];
 const INVADER_IDS = INVADERS.map((invader) => invader.id);
@@ -82,6 +93,7 @@ const PHOSANI_LAST_STAND = [
     "The dream's lattice",
 ];
 const TOB = "theatre_of_blood";
+const CAMPAIGN = { campaignFrom: "lumbridge" };
 const COX = "chambers_of_xeric";
 const TOMBS = "tombs_of_amascut";
 const SANDS = "beneath_cursed_sands";
@@ -1702,6 +1714,121 @@ export const COMBAT_TASKS: CombatTaskDef[] = [
             within: COMBAT_SPEED_SECONDS.awakenedLeviathan,
         },
     },
+    // Co-op (the Co-op tab): all over first, then map by map
+    {
+        id: "strength_in_numbers",
+        name: "Strength in Numbers",
+        description: "Beat a campaign map in co-op.",
+        tier: "easy",
+        type: "killCount",
+        coop: true,
+        goal: { kind: "win", maps: CAMPAIGN },
+    },
+    {
+        id: "helping_hand",
+        name: "Helping Hand",
+        description: "Bring a downed teammate back in co-op.",
+        tier: "easy",
+        type: "mechanical",
+        coop: true,
+        goal: { kind: "revive", count: 1 },
+    },
+    {
+        id: "mixed_company",
+        name: "Mixed Company",
+        description: "Beat a campaign map in co-op with a party of more than one combat style.",
+        tier: "medium",
+        type: "restriction",
+        coop: true,
+        goal: { kind: "win", maps: CAMPAIGN, styles: 2 },
+    },
+    {
+        id: "all_standing",
+        name: "All Standing",
+        description: "Beat a campaign map in co-op without anyone in the party going down.",
+        tier: "medium",
+        type: "perfection",
+        coop: true,
+        goal: { kind: "win", maps: CAMPAIGN, rules: { noneDown: true } },
+    },
+    {
+        id: "pulling_their_weight",
+        name: "Pulling Their Weight",
+        description:
+            "Kill a boss in co-op with every player dealing at least half an even split of its damage.",
+        tier: "medium",
+        type: "mechanical",
+        coop: true,
+        goal: { kind: "teamKill", share: COOP_FAIR_SHARE },
+    },
+    {
+        id: "quick_hands",
+        name: "Quick Hands",
+        description: `Bring a teammate back within ${COOP_QUICK_REVIVE_SECONDS} seconds of their going down.`,
+        tier: "hard",
+        type: "mechanical",
+        coop: true,
+        goal: { kind: "revive", count: 1, within: COOP_QUICK_REVIVE_SECONDS },
+    },
+    {
+        id: "back_on_your_feet",
+        name: "Back on Your Feet",
+        description: "Bring teammates back twice in one co-op run.",
+        tier: "hard",
+        type: "mechanical",
+        coop: true,
+        goal: { kind: "revive", count: 2 },
+    },
+    {
+        id: "triple_threat",
+        name: "Triple Threat",
+        description: "Beat a campaign map in co-op with melee, ranged and magic in the party.",
+        tier: "hard",
+        type: "restriction",
+        coop: true,
+        goal: { kind: "win", maps: CAMPAIGN, styles: 3 },
+    },
+    {
+        id: "shared_nightmare",
+        name: "Shared Nightmare",
+        description: "Kill Phosani's Nightmare in co-op without anyone in the party going down.",
+        tier: "elite",
+        type: "perfection",
+        mapId: "phosani",
+        coop: true,
+        goal: { kind: "teamKill", bossIds: PHOSANI, noneDown: true },
+    },
+    {
+        id: "joint_ruling",
+        name: "Joint Ruling",
+        description:
+            "Kill Justiciar Zachariah in co-op with no one going down and every player dealing at least half an even split of his damage.",
+        tier: "elite",
+        type: "mechanical",
+        mapId: "zachariah",
+        coop: true,
+        goal: { kind: "teamKill", bossIds: ZACHARIAH, share: COOP_FAIR_SHARE, noneDown: true },
+    },
+    {
+        id: "tag_team",
+        name: "Tag Team",
+        description: `Kill Phosani's Nightmare in co-op in under ${formatTime(COMBAT_SPEED_SECONDS.coopPhosani)}.`,
+        tier: "master",
+        type: "speed",
+        mapId: "phosani",
+        coop: true,
+        goal: { kind: "win", maps: ["phosani"], within: COMBAT_SPEED_SECONDS.coopPhosani },
+    },
+    {
+        id: "full_house",
+        name: "Full House",
+        description: "Beat the Theatre of Blood in co-op without anyone in the party going down.",
+        tier: "master",
+        type: "perfection",
+        mapId: TOB,
+        coop: true,
+        goal: { kind: "win", maps: [TOB], rules: { noneDown: true } },
+    },
 ];
 
 export const COMBAT_TASK_BY_ID: Map<string, CombatTaskDef> = new Map(
@@ -1724,16 +1851,18 @@ export function getCombatPoints(done: readonly string[]): number {
     return points;
 }
 
-// The points each tier's reward needs: about 80% of every task's points up to and including that
-// tier's, so a few can be skipped, and all of them for Grandmaster. They come from the tasks, so
-// new ones move them (a reward already had stays). Worked out once: the tasks don't change.
+// The points each tier's reward needs: about 80% of every solo task's points up to and including
+// that tier's, so a few can be skipped, and all of them for Grandmaster. Co-op's tasks are left
+// out, so a player on their own can get every reward, and co-op's points on top get there sooner.
+// They come from the tasks, so new ones move them (a reward already had stays). Worked out once:
+// the tasks don't change.
 let tierThresholds: Readonly<Record<CombatTier, number>> | undefined;
 export function getTierThresholds(): Readonly<Record<CombatTier, number>> {
     if (!tierThresholds) {
         const thresholds = {} as Record<CombatTier, number>;
         let total = 0;
         for (const tier of COMBAT_TIERS) {
-            total += COMBAT_TASKS.filter((t) => t.tier === tier.id).length * tier.points;
+            total += COMBAT_TASKS.filter((t) => !t.coop && t.tier === tier.id).length * tier.points;
             thresholds[tier.id] = tier.id === "grandmaster" ? total : Math.ceil(total * 0.8);
         }
         tierThresholds = Object.freeze(thresholds);
@@ -1769,9 +1898,10 @@ export function getGoalMaps(
     return from < 0 ? [] : CAMPAIGN_MAPS.slice(from).map((m) => m.id);
 }
 
-// Whether a run on this map follows the task. Fun and dev maps never do.
+// Whether a run on this map follows the task. Fun and dev maps never do, nor a map that's on your
+// own (isCoopMap) a co-op task.
 export function canTrackOn(task: CombatTaskDef, map: MapDef): boolean {
-    if (isFunMap(map.id) || isDevMap(map.id)) {
+    if (isFunMap(map.id) || isDevMap(map.id) || (task.coop && !isCoopMap(map))) {
         return false;
     }
     if (task.mapId !== undefined) {
@@ -1848,6 +1978,9 @@ export type CombatReason =
     | { kind: "healed"; enemyId: string }
     | { kind: "landed"; enemyId: string }
     | { kind: "outOfReach"; seconds: number }
+    // Co-op: a player (their name) went down; dealt only this much of a boss's damage, in percent
+    | { kind: "wentDown"; name: string }
+    | { kind: "lightShare"; name: string; percent: number }
     // allOf: one of its tasks, and why
     | { kind: "part"; taskId: string; reason: CombatReason }
     | {
@@ -1882,6 +2015,8 @@ export const COMBAT_MESSAGES: Record<string, string> = {
     "combat.reason.healed": "{name} was healed",
     "combat.reason.landed": "{name} landed",
     "combat.reason.out_of_reach": "out of reach for {seconds} seconds",
+    "combat.reason.went_down": "{name} went down",
+    "combat.reason.light_share": "{name} dealt only {percent}% of the damage",
     "combat.reason.part": "{task}: {reason}",
     "combat.reason.sleepwalker": "a sleepwalker reached her",
     "combat.reason.drifted": "they drifted too far apart",
@@ -1953,6 +2088,13 @@ export function describeCombatReason(reason: CombatReason): string {
             return message("combat.reason.landed", { name: nameOf(reason.enemyId) });
         case "outOfReach":
             return message("combat.reason.out_of_reach", { seconds: reason.seconds });
+        case "wentDown":
+            return message("combat.reason.went_down", { name: reason.name });
+        case "lightShare":
+            return message("combat.reason.light_share", {
+                name: reason.name,
+                percent: reason.percent,
+            });
         case "part":
             return message("combat.reason.part", {
                 task: combatTaskName(COMBAT_TASK_BY_ID.get(reason.taskId)!),

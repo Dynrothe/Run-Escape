@@ -1334,6 +1334,9 @@ export type Hero = {
     // Of that, what each of a boss's attacks did, by name: for tuning a fight
     // (the balance bot prints it, and it's there in the console)
     damageByAttack: Record<string, number>;
+    // Damage dealt to bosses, by enemy id (a boss's copies together): for co-op's Combat
+    // Achievements, each player's share of a kill. Only written, never read by play.
+    bossDamage: Record<string, number>;
     healed: number;
     highestHit: number;
     weaponSince: Record<string, number>;
@@ -3140,6 +3143,7 @@ export class Sim {
             damageBlocked: 0,
             lowestHpShare: 1,
             damageByAttack: {},
+            bossDamage: {},
             raidPoints: 0,
             raidDamageAtStart: 0,
             raidPointsEarned: 0,
@@ -28825,6 +28829,10 @@ export class Sim {
         this.highestHit = Math.max(this.highestHit, shown);
         const kind = this.damageKind(poison);
         this.hero.damageByKind[kind] = (this.hero.damageByKind[kind] ?? 0) + shown;
+        if (enemy.boss) {
+            const bossDamage = this.hero.bossDamage;
+            bossDamage[enemy.def.id] = (bossDamage[enemy.def.id] ?? 0) + shown;
+        }
         this.emit({
             type: "damage",
             x: enemy.x,

@@ -203,11 +203,16 @@ go stale. Add anything that cost you time to work out.
 `src/game/core/` has no DOM or rendering. The UI reads from `GameClient` and `GameStore`, and never
 changes the sim directly.
 
-Combat Achievements are for solo runs only. `CombatTracker` watches the `Sim` and each tick's events
-from outside it, and must never write to either: the run's hash has to come out the same with it
-(`CombatTracker.test.ts` checks). `GameClient.handleEvents` hands it every batch of events, empty
-ones too, so every `sim.takeEvents()` has to go straight into it. Actions between ticks emit
-events as well: a Smite can kill Zachariah, or move him on a phase, there and then. Every task has
+Combat Achievements: a solo run follows the solo tasks, and a co-op run only the co-op ones
+(`CombatTaskDef.coop`, the screen's Co-op tab), on the same tiers, points and coins: their points
+add to the player's total, but the tiers' thresholds go by the solo tasks alone (`getTierThresholds`). Every player's
+game runs the same sim with every hero in it, so each player's tracker sees the whole party
+(`heroDown` and `heroRevived` with their hero, each hero's `bossDamage`) and comes to the same
+tasks, banked on each player's own save, a player who's down too. `CombatTracker` watches the
+`Sim` and each tick's events from outside it, and must never write to either: the run's hash has
+to come out the same with it (`CombatTracker.test.ts` checks, solo and in a party).
+`GameClient.handleEvents` hands it every batch of events, empty ones too, so every
+`sim.takeEvents()` has to go straight into it. Actions between ticks emit events as well: a Smite can kill Zachariah, or move him on a phase, there and then. Every task has
 to be doable on every run, by playing well: see Combat task in `.claude/rules/adding-content.md`
 for what that rules out. `CombatTracker.statuses` says where each task has got (under way, done,
 or failed and why), for the HUD's rows of pinned tasks (`SaveData.combatPinned`) and the pause

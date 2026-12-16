@@ -961,8 +961,8 @@ export function grantCombatRewards(save: SaveData): string[] {
     return granted;
 }
 
-// A solo run's Combat Achievements (RunSummary.combatTasks): the ones it did, and its part of the
-// ones that take more runs. Each new one pays its tier's coins. Returns those.
+// A run's Combat Achievements (RunSummary.combatTasks, a co-op run's its party's): the ones it did,
+// and its part of the ones that take more runs. Each new one pays its tier's coins. Returns those.
 function bankCombatTasks(save: SaveData, run: RunSummary): CombatTaskDef[] {
     if (!run.combatTasks) {
         return [];
@@ -1181,9 +1181,10 @@ export type RunSummary = {
     // For quests: enemy id -> times killed, and reward caskets opened
     enemyKills?: Record<string, number>;
     caskets?: number;
-    // A solo run Combat Achievements followed (core/CombatTracker.ts): the ones it did, and the
-    // combatProgress keys it earned that the rest of this doesn't show (the style a map was beaten
-    // with). Left out of co-op runs and of runs that don't count, which bank none.
+    // A run Combat Achievements followed (core/CombatTracker.ts): the ones it did (a co-op run's,
+    // the party's co-op tasks), and the combatProgress keys it earned that the rest of this
+    // doesn't show (the style a map was beaten with). Left out of runs that don't count, which
+    // bank none.
     combatTasks?: string[];
     combatProgress?: string[];
     // Of those, the ones opened in a map's Shadow Realm (RealmRuleDef)
