@@ -1599,7 +1599,8 @@ A boss's fight is in its `BossDef` and `BossAttackDef`, with no boss named in `S
       with one still on them first. The boons are read where they act: `warn` in
       `startBossAttack`, `spare` in `damagePlayer`, `shots` in `fireMissiles` (`empowerShot`),
       `chain` in `abilityReach` and `fireAnchor`. The HUD's row beside the fight's button is
-      `AbilityView.artefacts` (`ArtefactRow`), and `BossFightView` draws them and the ring round a
+      `AbilityView.artefacts` (`ArtefactRow`, from `artefactViews`: in co-op one a teammate took
+      shows as theirs, by name), and `BossFightView` draws them and the ring round a
       standing one. A phase's `music` is crossfaded to as it begins (`GameAudio.playMusic`'s
       `fade`), its `threshold.sound` plays at its threshold, and `rings.hardEvery` is its clock
       on hard mode. `BossAttackDef.hard` is an attack only hard mode has, and `EnemyDef.quickens`
@@ -3569,6 +3570,27 @@ different player, clear of the others, sharing one boss's hitpoints, experience 
 their `Encounter`, so the first says so and the last to fall drops the loot. A boss with its own
 spots (`spawnAt`) gets no more copies than it has free spots, which keeps Pest Control's portals
 single, and a scripted entrance (`startIntro`) stays one boss.
+
+A map can have co-op numbers of its own (`MapDef.party`, which `getPartyScale` takes in place of
+`BOSS_HP_PER_PLAYER` and `DAMAGE_PER_PLAYER`). Ocellus's are higher than the usual: he's one boss
+for the whole party, and with co-op's usual numbers a party of bots won about half as often again
+as one alone. Everyone plays the Archivist there, each with an Anchor of their own (`Sim.anchors`
+keeps whose each is). The rest of his fight in co-op:
+
+- The Rift's floor falling under a hero downs them (`lostToChase`, then `heroWentDown`, as
+  `playerDied` does) and the rest run on; the run's lost only when no one's left up. The first
+  hero to reach its portal takes everyone through (`chaseOut`, whose lead is theirs), and the
+  next place puts them all side by side (`moveToPlace`), where the downed can be revived.
+- An artefact's boon is its taker's (`Hero.artefacts`), but the Lantern's longer warnings are
+  everyone's (`warnBoon`), as everyone sees them. The others' HUD row shows it as the taker's,
+  by name (`artefactViews`, its `teammate` state), not lost.
+- An unleash goes for the quadrant most of the party stands on (`partyGroup`), and doesn't come
+  while anyone's out on an island. Two on one island share its clock (`stepDevour` copies the
+  record), so it goes once.
+- Portals are per hero (`portalReady`), and a guest's prediction snaps through one as any other
+  teleport (`SNAP_DISTANCE`).
+- The bots (`PARTY=`) don't revive one another, so the sims' party numbers are a little low.
+  `PARTY_HP` and `PARTY_DAMAGE` in `simulate-run.ts` try other numbers than the map's.
 
 The boss bar in co-op is each player's own: `GameClient.getCoopBarBoss` shows the living boss
 nearest that player, so it's the copy in front of them. Unlike solo, the final boss comes first

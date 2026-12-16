@@ -7,6 +7,7 @@
 // fast as a player on their own. It's worked out again whenever a player
 // goes down or leaves, counting each of them as half a player (PLAYER_GONE),
 // so the rest have it easier but not as easy as a party that size.
+import type { MapDef } from "./types";
 
 export const MAX_PARTY = 4;
 
@@ -56,13 +57,14 @@ export function bossCopies(players: number, hard: boolean): number {
     return hard ? Math.min(players, MAX_PARTY) : 2;
 }
 
-export function getPartyScale(players: number): PartyScale {
+// own: a map's own numbers in place of these (MapDef.party: Ocellus, one boss for the whole party)
+export function getPartyScale(players: number, own?: MapDef["party"]): PartyScale {
     const extra = Math.max(0, Math.min(players, MAX_PARTY) - 1);
     return {
         crowd: 1 + CROWD_PER_PLAYER * extra,
         hp: 1 + HP_PER_PLAYER * extra,
-        bossHp: 1 + BOSS_HP_PER_PLAYER * extra,
-        damage: 1 + DAMAGE_PER_PLAYER * extra,
+        bossHp: 1 + (own?.bossHp ?? BOSS_HP_PER_PLAYER) * extra,
+        damage: 1 + (own?.damage ?? DAMAGE_PER_PLAYER) * extra,
         xp: 1 + XP_PER_PLAYER * extra,
         caskets: 1 / (1 + CASKETS_PER_PLAYER * extra),
     };

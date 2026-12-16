@@ -95,7 +95,7 @@ export function AbilityButton({
 
 // The fight's artefacts (ArenaFeatures.artefacts: Ocellus's islands), in a row beside its button:
 // each one still out on its island faint, the player's lit (a Fresnel casing's shots left on it),
-// one spent or lost to him greyed. Hovered, focused or held, it says what it does (a description
+// one spent or lost to him greyed, a teammate's (co-op) faint and edged blue, saying whose. Hovered, focused or held, it says what it does (a description
 // button, as the bag's: a title alone never shows on a touch screen).
 function ArtefactRow({
     artefacts,
@@ -107,7 +107,10 @@ function ArtefactRow({
     return (
         <div className={touch ? "ui-artefacts ui-artefacts-touch" : "ui-artefacts"}>
             {artefacts.map((artefact) => {
-                const state = t(`canvas.artefact_${artefact.state}`);
+                const state =
+                    artefact.state === "teammate"
+                        ? t("canvas.artefact_teammate", { name: artefact.by ?? "" })
+                        : t(`canvas.artefact_${artefact.state}`);
                 return (
                     <DescriptionButton
                         key={artefact.id}

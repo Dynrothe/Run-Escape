@@ -1318,7 +1318,8 @@ as Zachariah's shadows are tested tile by tile.
 **Dynny's answers (2026-11-30), which override the defaults below and anything above:**
 
 1. The hero: **the Archivist**.
-2. Co-op: **solo only** (`fight.solo`).
+2. Co-op: **solo only** (`fight.solo`). Co-op came after (16.20): one Ocellus for the party,
+   everyone the Archivist.
 3. How hard: **the targets in section 9**.
 4. Phase 4's loss: **yes**, the floor running out ends the run.
 5. Music: **as in OSRS**: Artifacts of Old for phases 1 and 2, then Ascension from phase 3, so
@@ -3364,3 +3365,37 @@ Fragments caught: careful 984 of 1,535 (64%), hard 471 of 727, reacting 571 of 7
 heal costs the careful bot about six wins in a hundred, spread over phases 3 and 4 (it reaches
 4 with less). Hard mode's hitpoints stay 1.6: the careful bot's 4.0% is what H11 had, a point
 over its band.
+
+### 16.20 Co-op (2026-12-16)
+
+Ocellus is open to a party now (no more `fight.solo`). There's one of him, as a scripted entrance
+gets no copies, and everyone plays the Archivist, each with an Anchor of their own: each holds and
+binds as one alone does, and each player's cooldown and last anchor are theirs. Every player is
+moved to each place (the Rift, the Vault) side by side, on floor. In the Rift, a player whose
+floor falls is down, not the run lost: the rest run on, the first through the portal takes
+everyone, and the downed can be revived in the Vault. The run's lost to the Rift only when
+everyone's fallen. An artefact's boon is its taker's (the Lantern's warnings are everyone's, as
+everyone sees them), and the others' row of them says whose it is; the Blade's hands hit whoever's in reach; an unleash goes for the quadrant
+most of the party stands on, and waits while anyone's out on an island; an island two stand on
+goes once.
+
+**The numbers.** Co-op's usual (each player past the first adding 1.1 of his hitpoints and a tenth
+to his hits) left a party of bots winning half as often again as one alone: he can only be after
+one of them, and the rest fight on when one falls. More of his hits (0.3) evened a party of two
+but left four far behind, as every hit counts for each of them. So it's mostly hitpoints:
+`MapDef.party` is `{ bossHp: 2.4, damage: 0.15 }`. `MAP=ocellus META=max ARMOURY=max DODGE=1`, the
+archivist, 200 seeds each (the bots never revive one another):
+
+| Party (`PARTY=`) | Careful, `REACT=0`         | Reacting, `REACT=0.25` |
+| ---------------- | -------------------------- | ---------------------- |
+| Alone            | 41.5%, a win's fight 318 s | 1.0%                   |
+| 2, co-op's usual | 62% (100 seeds), 285 s     | 17% (100 seeds)        |
+| 4, co-op's usual | 61% (100 seeds), 309 s     | 16% (100 seeds)        |
+| 2, 1.8 and 0.3   | 50.0%, 341 s               | 0.5%                   |
+| 4, 1.8 and 0.3   | 29.5%, 417 s               | 0%                     |
+| **2, 2.4, 0.15** | **50.0%**, 390 s           | **2.5%**               |
+| **4, 2.4, 0.15** | **43.5%**, 512 s           | **0%**                 |
+
+A party's fight is longer than one alone's (the bots shoot less of it while they dodge, and a
+downed one isn't brought back); a party of two still wins a little more often. `PARTY_HP` and
+`PARTY_DAMAGE` in `simulate-run.ts` try other numbers.

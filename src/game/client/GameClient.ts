@@ -4444,27 +4444,9 @@ export class GameClient implements GameFrameHandler {
         };
     }
 
-    // The map's artefacts as the shown hero sees them (ArenaFeatures.artefacts)
+    // The map's artefacts as the shown hero sees them
     private getArtefactViews(sim: Sim): ArtefactView[] {
-        const hero = sim.heroes[this.viewHero] ?? sim.heroes[sim.focus];
-        return sim.artefacts.map(({ def, state, hero: by }) => {
-            const held = hero.artefacts?.find((a) => a.id === def.id);
-            return {
-                id: def.id,
-                name: def.name,
-                description: def.description,
-                iconObjId: def.iconObjId,
-                state:
-                    state === "standing"
-                        ? "standing"
-                        : state === "lost" || by !== hero.index
-                          ? "lost"
-                          : held?.spent || held?.shots === 0
-                            ? "spent"
-                            : "held",
-                shots: held?.shots,
-            };
-        });
+        return artefactViews(sim, sim.heroes[this.viewHero] ?? sim.heroes[sim.focus]);
     }
 
     // Seconds since the boss on the bar was up, or undefined with none living. Another
@@ -6229,4 +6211,32 @@ function getReviveView(sim: Sim): ReviveView | undefined {
         };
     }
     return undefined;
+}
+
+// The map's artefacts (ArenaFeatures.artefacts) as this hero sees them: one a teammate took is
+// theirs, by name, not lost
+export function artefactViews(sim: Sim, hero: Hero): ArtefactView[] {
+    return sim.artefacts.map(({ def, state, hero: by }) => {
+        const held = hero.artefacts?.find((a) => a.id === def.id);
+        const teammate =
+            state === "taken" && by !== undefined && by !== hero.index ? sim.heroes[by] : undefined;
+        return {
+            id: def.id,
+            name: def.name,
+            description: def.description,
+            iconObjId: def.iconObjId,
+            state:
+                state === "standing"
+                    ? "standing"
+                    : teammate
+                      ? "teammate"
+                      : state === "lost" || by !== hero.index
+                        ? "lost"
+                        : held?.spent || held?.shots === 0
+                          ? "spent"
+                          : "held",
+            shots: held?.shots,
+            by: teammate?.name,
+        };
+    });
 }

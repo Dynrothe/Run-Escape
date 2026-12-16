@@ -3,6 +3,14 @@
 What's changed in Run Escape, newest first. The game shows this on its title screen too (click
 the version in the corner).
 
+## Unreleased
+
+### Changed
+
+- Ocellus can be fought in co-op: one Ocellus for the whole party, tougher for each player, and
+  everyone plays the Archivist with an Anchor of their own. An artefact a teammate takes shows as
+  theirs.
+
 ## 0.43.0 - 2026-12-15
 
 ### Added

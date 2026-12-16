@@ -6,6 +6,7 @@ import { YAMA_WAKES } from "../content/fun/yamaWakes";
 import { GAUNTLET_FIGHTS } from "../content/gauntlet";
 import { MAX_INVOCATION_PRESETS } from "../content/invocations";
 import { getMap } from "../content/maps";
+import { ARCHIVIST_ID, OCELLUS_ID } from "../content/ocellus";
 import { Rarity } from "../content/rarity";
 import { TROPHIES } from "../content/trophies";
 import { emptyStats } from "../content/types";
@@ -23,6 +24,7 @@ import {
     createSave,
     getMetaStats,
 } from "../core/save";
+import { archiveHeartGrid } from "../core/world/testArchiveHeart";
 import { makeGrid } from "../core/world/testGrid";
 import { CinematicCamera, CinematicPlayer } from "./Cinematic";
 import { DamageMeter } from "./DamageMeter";
@@ -39,6 +41,7 @@ import {
     GameClient,
     SPECIAL_COUNTER_MIN,
     TICK_MS,
+    artefactViews,
     cleanLoadout,
     getHpShare,
     getObjectiveView,
@@ -3443,5 +3446,59 @@ describe("the menus from a co-op room", () => {
         expect(store.getSnapshot().roomMenu).toBe("ABCDE");
         client.setRoomMenu(false);
         expect(store.getSnapshot().roomMenu).toBeUndefined();
+    });
+});
+
+describe("the artefacts' row", () => {
+    function ocellus(players: number): Sim {
+        const map = getMap(OCELLUS_ID);
+        return new Sim({
+            grid: archiveHeartGrid(),
+            mapId: OCELLUS_ID,
+            characterId: ARCHIVIST_ID,
+            metaStats: emptyStats(),
+            seed: 1,
+            spawnX: map.spawn.x,
+            spawnY: map.spawn.y,
+            party:
+                players > 1
+                    ? Array.from({ length: players }, (_, i) => ({
+                          name: `Player ${i + 1}`,
+                          characterId: ARCHIVIST_ID,
+                          metaStats: emptyStats(),
+                      }))
+                    : undefined,
+        });
+    }
+
+    it("shows one a teammate took as theirs, by name, and yours as yours", () => {
+        const sim = ocellus(2);
+        const [first, second] = sim.artefacts;
+        first.state = "taken";
+        first.hero = 1;
+        sim.heroes[1].artefacts = [{ id: first.def.id }];
+        second.state = "lost";
+        const mine = artefactViews(sim, sim.heroes[1]);
+        expect(mine[0]).toMatchObject({ state: "held", by: undefined });
+        expect(mine[1].state).toBe("lost");
+        const theirs = artefactViews(sim, sim.heroes[0]);
+        expect(theirs[0]).toMatchObject({ state: "teammate", by: "Player 2" });
+        expect(theirs[1].state).toBe("lost");
+        expect(theirs[2]).toMatchObject({ state: "standing", by: undefined });
+    });
+
+    it("on your own, one taken is yours and one lost is lost", () => {
+        const sim = ocellus(1);
+        const [first, second] = sim.artefacts;
+        first.state = "taken";
+        first.hero = 0;
+        sim.heroes[0].artefacts = [{ id: first.def.id }];
+        second.state = "lost";
+        expect(artefactViews(sim, sim.heroes[0]).map((a) => a.state)).toEqual([
+            "held",
+            "lost",
+            "standing",
+            "standing",
+        ]);
     });
 });

@@ -47,12 +47,15 @@
 //                    # what spoilt the rest, each boss's time from its arrival to its kill (for
 //                    # speed tasks' times), and how often each task was done over all the runs
 //   REACT=0.25 ...   # moves as a person reacts: each step it decides is taken this many seconds
-//                    # later (by default the tick a boss's windup starts)
+//                    # later (by default the tick a boss's windup starts); each player's, with PARTY
 //   TICKS=1 ...      # what each tick cost: the median, p95, p99, p99.9 and worst tick in ms,
 //                    # the most enemies and pickups there were at once, and the heap at the end
 //                    # (after a collection, with node --expose-gc). For before-and-after tables:
 //                    # see Development, Keeping it light on a phone
 //   FROM=101 ...     # the first seed (1 by default), to split a long sweep across processes
+//   PARTY_HP=1.6 PARTY_DAMAGE=0.2 ...  # with PARTY: each player past the first adds this much
+//                    # of a boss's hitpoints, and of what enemies hit with, in place of the map's
+//                    # own (MapDef.party) or co-op's
 //   GAZE=never ...   # a hero with their own buttons (the Battle for Varrock's Justiciar) never
 //                    # casts the Owl's gaze; GAZE=waste casts it whenever it's ready, not only at
 //                    # the meteor it stops (Yama's). A map with one lair to retry at starts there
@@ -213,6 +216,15 @@ configureBot({
 const pet = process.env.PET || undefined;
 // Raid chests' finds already had (TROPHIES=dark_relic): the Dark relic in the bag in a raid, used at once
 const trophiesFound = process.env.TROPHIES ? new Set(process.env.TROPHIES.split(",")) : undefined;
+// PARTY_HP=1.6, PARTY_DAMAGE=0.2: what each player past the first adds to a boss's hitpoints and
+// to what enemies hit with here, to tune a map's own (MapDef.party) without changing it
+if (process.env.PARTY_HP || process.env.PARTY_DAMAGE) {
+    map.party = {
+        ...map.party,
+        ...(process.env.PARTY_HP && { bossHp: parseFloat(process.env.PARTY_HP) }),
+        ...(process.env.PARTY_DAMAGE && { damage: parseFloat(process.env.PARTY_DAMAGE) }),
+    };
+}
 if (finalBoss) {
     map.events = map.events.map((e) =>
         e.kind === "finalBoss" ? { at: e.at, kind: e.kind, enemyId: finalBoss, hp: e.hp } : e,
@@ -1017,8 +1029,15 @@ function runParty(characterId: string, seed: number) {
     });
     const maxTicks = (endless ? 90 * 60 : runSeconds()) * TICKS_PER_SECOND;
     const moves = sim.heroes.map(() => ({ x: 0, y: 0 }));
+    // Each player's moves decided and not yet taken (REACT), and the one being taken
+    const reacting = sim.heroes.map((): { tick: number; move: { x: number; y: number } }[] => []);
+    const taken = sim.heroes.map(() => ({ x: 0, y: 0 }));
     let firstDown: number | undefined;
+    let downs = 0;
     let fightTicks = 0;
+    // A phased fight's time in each phase (a chase between them on its own)
+    const phaseTicks: number[] = [];
+    let chaseTicks = 0;
     const tombsLog = sim.map.tombs ? new TombsLog() : undefined;
     while (sim.tick < maxTicks && !sim.runOver) {
         tombsLog?.step(sim);
@@ -1063,17 +1082,31 @@ function runParty(characterId: string, seed: number) {
                 if (smites) {
                     pressButton(sim, sloppy);
                 }
-                const pressed = uncursed(sim, moves[hero.index]);
+                const queue = reacting[hero.index];
+                if (queue[queue.length - 1]?.move !== moves[hero.index]) {
+                    queue.push({ tick: sim.tick + reactTicks, move: moves[hero.index] });
+                }
+                while (queue.length > 0 && queue[0].tick <= sim.tick) {
+                    taken[hero.index] = queue.shift()!.move;
+                }
+                const pressed = uncursed(sim, taken[hero.index]);
                 sim.setInput(hero.index, pressed.x, pressed.y);
             });
         }
         sim.step();
-        if (sim.shownBoss?.bossState?.phase) {
+        const phase = sim.shownBoss?.bossState?.phase;
+        if (phase) {
             fightTicks++;
+            if (sim.chase) {
+                chaseTicks++;
+            } else {
+                phaseTicks[phase.index] = (phaseTicks[phase.index] ?? 0) + 1;
+            }
         }
         for (const event of sim.takeEvents()) {
             if (event.type === "heroDown") {
                 firstDown ??= sim.seconds;
+                downs++;
             }
         }
     }
@@ -1106,6 +1139,17 @@ function runParty(characterId: string, seed: number) {
             (gear.reduce((a, b) => a + b, 0) / gear.length).toFixed(1) +
             " each" +
             (fightTicks > 0 ? ", fight " + (fightTicks / TICKS_PER_SECOND).toFixed(0) + "s" : "") +
+            // A phased fight: how far it got, each phase's time, the downs, and what ended it
+            (phaseTicks.length > 1
+                ? `, phase ${sim.shownBoss?.bossState?.phase ? sim.shownBoss.bossState.phase.index + 1 : "-"}` +
+                  ` (${phaseTicks.map((t, i) => `${i + 1} ${(t / TICKS_PER_SECOND).toFixed(0)}s`).join(", ")}` +
+                  (chaseTicks > 0 ? `, chase ${(chaseTicks / TICKS_PER_SECOND).toFixed(0)}s` : "") +
+                  `), ${downs} downs, ${sim.heroes.reduce((n, h) => n + h.revived, 0)} revives` +
+                  (sim.ability?.anchor
+                      ? `, ${sim.dragDowns} drag-downs, ${sim.ringsTaken} rings, ${sim.ringsBack} back`
+                      : "") +
+                  (sim.endCause ? `, lost to ${sim.endCause}` : "")
+                : "") +
             // Where a raid that timed out was held up
             (outcome === "timed out" && sim.map.raid
                 ? `, in ${sim.map.raid.rooms[sim.raidRoom].name} (${sim.raidStage})`

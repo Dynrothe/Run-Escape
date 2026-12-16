@@ -773,7 +773,7 @@ version and how to run it.
       no picks, no items: you play the Lantern-bearer with Fire spells at their top level and
       **Shadow**. It rises with you south of its pool, to Colossus of the Deep. It can't be endless;
       it has a hard mode once it's beaten. Beating it finds **Lil'viathan**, its pet, every time.
-    - **Ocellus** (a boss fight, open from the start, played on your own): the Fractured
+    - **Ocellus** (a boss fight, open from the start, alone or in co-op): the Fractured
       Archive's last boss, a Guardian of Guthix who'd take Guthix's place, on the Archive's
       Heart, a platform over the void with four islands off its corners. No waves, no picks, no
       items: you play the Archivist with the Ascension crossbows (fired left and right in turn)

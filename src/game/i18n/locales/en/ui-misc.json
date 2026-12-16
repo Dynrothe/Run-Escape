@@ -116,6 +116,7 @@
     "canvas.artefact_lost": "lost to him",
     "canvas.artefact_spent": "spent",
     "canvas.artefact_standing": "on its island",
+    "canvas.artefact_teammate": "{name} has it",
     "canvas.back": "Back",
     "canvas.banish": "Banish",
     "canvas.boss_penalty": "-{percent}% damage to bosses: they pray against {style}",

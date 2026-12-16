@@ -13,6 +13,12 @@ import { type Sim, TICKS_PER_SECOND } from "../../src/game/core/Sim";
 import { BossWindup, Enemy } from "../../src/game/core/entities";
 
 type Point = { x: number; y: number };
+
+// The hero the sim's working as (Sim.as: each of a party's bots in turn), not the one this copy
+// plays (Sim.focus)
+function ownHero(sim: Sim) {
+    return sim.heroes.find((hero) => hero.player === sim.player) ?? sim.heroes[sim.focus];
+}
 // A wall of a boss's bullets (BulletPatternDef shape "wall") coming at it: across to the nearest
 // spot in line with the way through (or past its end), as a person walks to the gap. Undefined
 // when there's none coming, or it's in line with a way through already.
@@ -659,8 +665,7 @@ export function realmPress(sim: Sim): boolean {
     if (!inRealm) {
         return cityBlowComing(boss) || souls.length > 0;
     }
-    const hero = sim.heroes.find((h) => h.player === sim.player);
-    const sanity = sim.realm!.sanityOf(hero?.index ?? 0);
+    const sanity = sim.realm!.sanityOf(ownHero(sim).index);
     if (sanity < 22) {
         return true;
     }
@@ -1258,7 +1263,7 @@ export function bladeFightMove(
     spot: () => Point | undefined,
 ): Point | undefined {
     const blade = sim.enemies.find((e) => e.def.charge && !e.dead);
-    const islandOf = sim.heroes[sim.focus].island;
+    const islandOf = ownHero(sim).island;
     if (!blade && !islandOf && sim.portals.length === 0) {
         return undefined;
     }
@@ -2099,7 +2104,7 @@ function stepTo(sim: Sim, to: Point): Point {
 // it's on an island; undefined when there's none, or no way
 function fetchFragment(sim: Sim, boss: Enemy, gates: boolean): Point | undefined {
     const floor = sim.floor;
-    const fragment = sim.fragments.find((f) => f.hero === sim.focus);
+    const fragment = sim.fragments.find((f) => f.hero === ownHero(sim).index);
     if (!floor || !fragment) {
         return undefined;
     }
@@ -2386,7 +2391,7 @@ export function anchorPress(sim: Sim): boolean {
         return true;
     }
     // Not to hold an island he's devouring: off it through its gate instead
-    if (sim.heroes[sim.focus].island) {
+    if (ownHero(sim).island) {
         return false;
     }
     const floor = sim.floor;

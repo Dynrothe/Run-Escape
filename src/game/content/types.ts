@@ -3421,6 +3421,10 @@ export type MapDef = {
     // as wide (a raid's, and so its expert mode's too). crowd: what everything but its bosses
     // takes in place of hp and damage (the Chambers' Challenge Mode is its bosses')
     hard?: { hp: number; damage: number; bullets?: number; crowd?: number };
+    // Co-op's scale here, where it's the map's own (content/coop.ts has the rest): what each player
+    // past the first adds to a boss's hitpoints (bossHp) and to what enemies hit with (damage), in
+    // shares of them (Ocellus: one boss for the whole party, no copies)
+    party?: { bossHp?: number; damage?: number };
     waves: WaveDef[];
     events: RunEventDef[];
     // The countdown before the final boss, and the victory title

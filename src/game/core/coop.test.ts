@@ -1,8 +1,10 @@
+import { ARCHIVE_HEART_MIDDLE, ARCHIVE_PORTALS } from "../content/archiveHeart";
 import { REVIVE_IMMUNITY_SECONDS, REVIVE_SECONDS, getPartyScale } from "../content/coop";
 import { getEnemy } from "../content/enemies";
 import { HARD_XP, getHardScale } from "../content/hard";
 import { CASKET_GEAR, GEAR_SLOTS, UTILITY } from "../content/items";
-import { getMap } from "../content/maps";
+import { getMap, isCoopMap } from "../content/maps";
+import { ARCHIVIST_ID, OCELLUS_ID } from "../content/ocellus";
 import { getPowerUp } from "../content/powerups";
 import { OLD_MAN_OFFERS, getRandomEvent } from "../content/randomEvents";
 import { GearSlot, emptyStats } from "../content/types";
@@ -12,6 +14,7 @@ import { Hero, HeroOptions, Sim, SimOptions, TICKS_PER_SECOND } from "./Sim";
 import { Enemy } from "./entities";
 import { fm, usePortableMath } from "./fmath";
 import { applyFrameEvent, cleanAction, syncHash } from "./lockstep";
+import { archiveHeartGrid } from "./world/testArchiveHeart";
 import { makeGrid } from "./world/testGrid";
 
 function openField(): string[] {
@@ -1355,5 +1358,381 @@ describe("platinum tokens in co-op", () => {
         expect(a).toBeGreaterThan(0);
         // Each player's copy works out the same, and each records it on their own save
         expect(b).toBe(a);
+    });
+});
+
+// Ocellus in co-op (docs/design/ocellus.md): one of him with the party's hitpoints, everyone the
+// Archivist with an Anchor of their own, on his real map built without the cache
+describe("co-op at Ocellus", () => {
+    const ocellusDef = () => getEnemy(OCELLUS_ID);
+    const attackNamed = (name: string) => ocellusDef().boss!.attacks.find((a) => a.name === name)!;
+
+    function ocellusParty(players = 2, seed = 1): Sim {
+        const map = getMap(OCELLUS_ID);
+        return new Sim({
+            grid: archiveHeartGrid(),
+            mapId: OCELLUS_ID,
+            characterId: "",
+            metaStats: emptyStats(),
+            seed,
+            spawnX: map.spawn.x,
+            spawnY: map.spawn.y,
+            party: Array.from({ length: players }, (_, i) => hero(ARCHIVIST_ID, `p${i + 1}`)),
+        });
+    }
+
+    // Everyone standing still, so many seconds
+    function run(sim: Sim, seconds: number): void {
+        for (const h of sim.heroes) {
+            sim.setInput(h.index, 0, 0);
+        }
+        const ticks = Math.round(seconds * TICKS_PER_SECOND);
+        for (let i = 0; i < ticks && !sim.runOver; i++) {
+            sim.step();
+        }
+    }
+
+    function place(h: Hero, x: number, y: number): void {
+        h.player.x = h.player.prevX = x;
+        h.player.y = h.player.prevY = y;
+    }
+
+    // Nothing of his going after anyone, nothing of theirs hitting him (as Ocellus.test.ts's)
+    function quiet(sim: Sim, boss: Enemy): void {
+        boss.attackCooldown = 1e9;
+        const state = boss.bossState!;
+        state.windup = undefined;
+        state.chain = undefined;
+        state.follow = undefined;
+        state.channelEnd = 0;
+        sim.hazards = [];
+        sim.enemyProjectiles = [];
+        sim["stepHazardActor"]();
+        if (sim.hazardActor) {
+            sim.hazardActor.quiet = true;
+            sim.hazardActor.focus = undefined;
+        }
+    }
+
+    function startFight(sim: Sim): Enemy {
+        run(sim, ocellusDef().boss!.intro!.seconds + 0.5);
+        const boss = sim.enemies.find((e) => e.def.id === OCELLUS_ID)!;
+        quiet(sim, boss);
+        for (const h of sim.heroes) {
+            h.weapons.length = 0;
+        }
+        return boss;
+    }
+
+    // Down to a phase's threshold and through it, quiet after (through a chase or an arrival at
+    // once)
+    function toPhase(sim: Sim, boss: Enemy, phase: number): void {
+        const until = ocellusDef().boss!.phases!.phases[phase - 2].until!;
+        boss.hp = Math.round(boss.maxHp * until) + 1;
+        sim.damageEnemy(boss, 50, 0, boss.x, boss.y, 0);
+        if (sim.chase) {
+            expect(sim.devEndChase()).toBe(true);
+        }
+        if (sim.arrival) {
+            expect(sim.devNextPhase()).toBe(true);
+        }
+        expect(boss.bossState!.phase!.index).toBe(phase - 1);
+        run(sim, (boss.bossState!.phase!.pauseEnd! - sim.tick) / TICKS_PER_SECOND + 0.05);
+        quiet(sim, boss);
+        sim.projectiles.length = 0;
+    }
+
+    // Phase 2 brought to its end, and through his portal into the Rift
+    function toRift(sim: Sim, boss: Enemy): NonNullable<Sim["chase"]> {
+        toPhase(sim, boss, 2);
+        boss.hp = Math.round(boss.maxHp * ocellusDef().boss!.phases!.phases[1].until!) + 1;
+        sim.damageEnemy(boss, 50, 0, boss.x, boss.y, 0);
+        const chase = sim.chase!;
+        run(sim, (chase.runTick - sim.tick) / TICKS_PER_SECOND + 0.02);
+        expect(chase.stage).toBe("run");
+        chase.debrisNext = Infinity;
+        chase.volleyNext = Infinity;
+        return chase;
+    }
+
+    const tileOf = (sim: Sim, h: Hero) =>
+        sim.floor!.index(Math.floor(h.player.x), Math.floor(h.player.y));
+
+    it("is a co-op map: one Ocellus, with the party's hitpoints, and everyone the Archivist", () => {
+        const map = getMap(OCELLUS_ID);
+        expect(isCoopMap(map)).toBe(true);
+        const solo = startFight(ocellusParty(1));
+        for (const players of [2, 4]) {
+            const sim = ocellusParty(players);
+            const boss = startFight(sim);
+            expect(sim.enemies.filter((e) => e.def.id === OCELLUS_ID)).toEqual([boss]);
+            expect(boss.encounter).toBeUndefined();
+            const scale = getPartyScale(players, map.party).bossHp;
+            expect(boss.maxHp).toBeCloseTo(solo.maxHp * scale, 0);
+            // More than co-op's usual for a boss, as there's no second copy
+            expect(scale).toBeGreaterThan(getPartyScale(players).bossHp);
+            expect(sim.heroes.map((h) => h.characterId)).toEqual(Array(players).fill(ARCHIVIST_ID));
+        }
+    });
+
+    it("each player's Anchor is their own: where they stand, holding the floor there, on their own clock", () => {
+        const sim = ocellusParty(2);
+        const boss = startFight(sim);
+        const [one, two] = sim.heroes;
+        // The second within reach of him, the first far off
+        place(two, boss.x + 3, boss.y);
+        place(one, boss.x - 12, boss.y);
+        expect(sim.as(1, () => sim.useAbility())).toBe(true);
+        expect(sim.anchors).toEqual([expect.objectContaining({ hero: 1, x: two.player.x })]);
+        expect(sim.anchors[0].bound?.uid).toBe(boss.uid);
+        expect(sim.isStunned(boss)).toBe(true);
+        expect(sim.floor!.isHeld(tileOf(sim, two), sim.tick)).toBe(true);
+        expect(sim.floor!.isHeld(tileOf(sim, one), sim.tick)).toBe(false);
+        // Theirs is charging; the first player's is still ready
+        expect(sim.as(1, () => sim.abilitySecondsLeft())).toBeGreaterThan(0);
+        expect(sim.as(0, () => sim.abilitySecondsLeft())).toBe(0);
+        expect(sim.as(0, () => sim.useAbility())).toBe(true);
+        expect(sim.anchors.map((a) => a.hero).sort()).toEqual([0, 1]);
+        expect(sim.floor!.isHeld(tileOf(sim, one), sim.tick)).toBe(true);
+        // A second of theirs takes their first one's place, not the other player's
+        two.abilityReadyTick = 0;
+        place(two, boss.x + 2, boss.y + 2);
+        expect(sim.as(1, () => sim.useAbility())).toBe(true);
+        expect(sim.anchors.map((a) => [a.hero, a.x]).sort()).toEqual([
+            [0, one.player.x],
+            [1, two.player.x],
+        ]);
+    });
+
+    it("every player moves with the fight, to the Rift and to the Vault, each onto floor that stands", () => {
+        for (const players of [2, 4]) {
+            const sim = ocellusParty(players);
+            // From the start, too
+            for (const h of sim.heroes) {
+                expect(sim.floor!.isStanding(tileOf(sim, h))).toBe(true);
+            }
+            startFight(sim);
+            // The fight's moves: into the Rift (the chase), then the Vault
+            for (const id of ["rift", "vault"]) {
+                const p = getMap(OCELLUS_ID).features!.places!.find((p) => p.id === id)!;
+                expect(sim.moveToPlace(id)).toBe(true);
+                for (const h of sim.heroes) {
+                    expect([id, sim.floor!.isStanding(tileOf(sim, h))]).toEqual([id, true]);
+                    const away = Math.hypot(h.player.x - p.arrive.x, h.player.y - p.arrive.y);
+                    expect(away).toBeLessThan(3);
+                }
+            }
+        }
+    });
+
+    it("in the chase, one who falls is down and the rest run on; at the portal they're all taken through, to be revived", () => {
+        const sim = ocellusParty(2);
+        const boss = startFight(sim);
+        const chase = toRift(sim, boss);
+        const [one, two] = sim.heroes;
+        sim.takeEvents();
+        // The second player's tile goes under them
+        const floor = sim.floor!;
+        floor.doom([tileOf(sim, two)], sim.tick, sim.tick + 1, true);
+        run(sim, 0.1);
+        expect(two.down).toBe(true);
+        expect(one.down).toBe(false);
+        expect(sim.runOver).toBe(false);
+        expect(sim.takeEvents()).toContainEqual(
+            expect.objectContaining({ type: "heroDown", hero: 1 }),
+        );
+        // The first gets to the portal: both are taken on, into the Vault's arrival
+        place(one, chase.def.portal.x, chase.def.portal.y + 0.4);
+        run(sim, 0.02);
+        run(sim, (chase.doneTick - sim.tick) / TICKS_PER_SECOND + 0.01);
+        expect(sim.chase).toBeUndefined();
+        expect(sim.arrival?.stage).toBe("scene");
+        expect(sim.place?.id).toBe("vault");
+        expect(Math.hypot(two.player.x - one.player.x, two.player.y - one.player.y)).toBeLessThan(
+            3,
+        );
+        // Brought back by the first standing over them, once they're free to move
+        run(sim, sim.arrival!.def.seconds);
+        standOver(one, two);
+        run(sim, REVIVE_SECONDS + 0.2);
+        expect(two.down).toBe(false);
+    });
+
+    it("in the chase, the run's lost only once everyone's fallen", () => {
+        const sim = ocellusParty(2);
+        const boss = startFight(sim);
+        toRift(sim, boss);
+        for (const h of sim.heroes) {
+            sim.floor!.doom([tileOf(sim, h)], sim.tick, sim.tick + 1, true);
+        }
+        run(sim, 0.1);
+        expect(sim.runOver).toBe(true);
+        expect(sim.endCause).toBe("rift");
+    });
+
+    it("everyone's held and untouchable through the arrival, and a second player's Anchor binds him in the Pull", () => {
+        const sim = ocellusParty(2);
+        const boss = startFight(sim);
+        const chase = toRift(sim, boss);
+        const [one, two] = sim.heroes;
+        place(one, chase.def.portal.x, chase.def.portal.y + 0.4);
+        run(sim, 0.02);
+        run(sim, (chase.doneTick - sim.tick) / TICKS_PER_SECOND + 0.01);
+        const arrival = sim.arrival!;
+        run(sim, 1);
+        for (const h of sim.heroes) {
+            expect(h.player.frozen).toBeGreaterThan(0);
+            const hp = h.player.hp;
+            sim.as(h.index, () => sim["bossHit"](boss.def.id, boss, attackNamed("Earth"), 5));
+            expect(h.player.hp).toBe(hp);
+        }
+        run(sim, (arrival.pullTick - sim.tick) / TICKS_PER_SECOND + 0.02);
+        expect(arrival.stage).toBe("pull");
+        place(two, boss.x + 3, boss.y);
+        two.abilityReadyTick = 0;
+        expect(sim.as(1, () => sim.useAbility())).toBe(true);
+        expect(arrival.anchored).toBe(true);
+        expect(sim.anchors[0].hero).toBe(1);
+    });
+
+    it("a second player through a gate comes out of its twin, and the portal's theirs", () => {
+        const sim = ocellusParty(2);
+        const boss = startFight(sim);
+        toPhase(sim, boss, 2);
+        sim.moveToPlace("vault");
+        sim["setGates"](true);
+        quiet(sim, boss);
+        const gate = ARCHIVE_PORTALS[0];
+        const two = sim.heroes[1];
+        place(two, gate.a.x + gate.a.nx * 0.55, gate.a.y + gate.a.ny * 0.55);
+        sim.takeEvents();
+        sim.setInput(1, -gate.a.nx, -gate.a.ny);
+        sim.step();
+        expect(Math.hypot(two.player.x - gate.b.x, two.player.y - gate.b.y)).toBeLessThan(0.95);
+        expect(sim.takeEvents()).toContainEqual(
+            expect.objectContaining({ type: "portal", hero: 1 }),
+        );
+        // The first's where they were
+        expect(
+            Math.hypot(sim.heroes[0].player.x - gate.b.x, sim.heroes[0].player.y - gate.b.y),
+        ).toBeGreaterThan(3);
+    });
+
+    it("an artefact's the taker's, its boon theirs alone", () => {
+        const sim = ocellusParty(2);
+        const boss = startFight(sim);
+        toPhase(sim, boss, 2);
+        sim.moveToPlace("vault");
+        quiet(sim, boss);
+        sim.hands = [];
+        const chainlinks = sim.artefacts.find((a) => a.def.id === "chainlinks")!;
+        const [one, two] = sim.heroes;
+        place(two, chainlinks.def.x, chainlinks.def.y);
+        run(sim, 0.04);
+        expect(chainlinks.state).toBe("taken");
+        expect(chainlinks.hero).toBe(1);
+        expect(two.artefacts).toEqual([{ id: "chainlinks" }]);
+        expect(one.artefacts).toBeUndefined();
+        // Their Anchor reaches further; the other's doesn't
+        expect(sim.as(1, () => sim.abilityReachOf(boss))).toBeGreaterThan(
+            sim.as(0, () => sim.abilityReachOf(boss)),
+        );
+    });
+
+    it("the Hand hits each player across it, each once an interval", () => {
+        const sim = ocellusParty(2);
+        const boss = startFight(sim);
+        toPhase(sim, boss, 2);
+        const hand = sim.hands[0];
+        run(sim, (hand.startTick - sim.tick) / TICKS_PER_SECOND + 0.05);
+        // Both on its line ahead of it, out of its notch
+        const angle = sim.handAngle(hand) + 0.3;
+        const notch = sim.handNotch(hand, sim.tick + 6);
+        const r = notch > 7.5 ? 3.5 : 11.5;
+        sim.heroes.forEach((h, k) => {
+            const along = r + (k === 0 ? 0 : 0.6);
+            place(h, hand.x + fm.cos(angle) * along, hand.y + fm.sin(angle) * along);
+        });
+        const hp = sim.heroes.map((h) => h.player.hp);
+        run(sim, 0.2);
+        const damage = attackNamed("The Hand").damage;
+        expect(sim.heroes.map((h, k) => Math.round(hp[k] - h.player.hp))).toEqual(
+            [damage, damage].map((d) =>
+                Math.round(d * getPartyScale(2, getMap(OCELLUS_ID).party).damage),
+            ),
+        );
+    });
+
+    it("Unleash takes the quadrant most of the party's on, and waits while anyone's on an island", () => {
+        const sim = ocellusParty(3);
+        const boss = startFight(sim);
+        toPhase(sim, boss, 2);
+        toPhase(sim, boss, 3);
+        run(sim, 4);
+        quiet(sim, boss);
+        sim.hands = [];
+        sim.enemies.filter((e) => e !== boss).forEach((e) => (e.dead = true));
+        const M = ARCHIVE_HEART_MIDDLE;
+        const at = (angle: number, out = 7) => ({
+            x: M.x + Math.cos(angle) * out,
+            y: M.y + Math.sin(angle) * out,
+        });
+        const unleash = attackNamed("Unleash");
+        const [one, two, three] = sim.heroes;
+        // The first (nearest him, the one he's after) on the north-east; the other two on the
+        // south-west
+        const ne = at(Math.PI / 4);
+        const sw = at((-3 * Math.PI) / 4);
+        place(one, ne.x, ne.y);
+        place(two, sw.x, sw.y);
+        place(three, sw.x + 0.5, sw.y);
+        boss.x = ne.x + 1;
+        boss.y = ne.y;
+        expect(sim["attackOpen"](boss, unleash)).toBe(true);
+        sim.as(0, () => sim["startBossAttack"](boss, unleash));
+        expect(boss.bossState!.windup?.group).toBe("quadrant_sw");
+        boss.bossState!.windup = undefined;
+        // One of them on an island: not now
+        const gate = ARCHIVE_PORTALS[0];
+        const island = sim.floor!.layout.groups.get(gate.island!)!;
+        const tile = sim.floor!.tileOf(island[Math.floor(island.length / 2)]);
+        place(three, tile.x + 0.5, tile.y + 0.5);
+        run(sim, 0.04);
+        expect(three.island?.group).toBe(gate.island);
+        expect(sim.as(0, () => sim["attackOpen"](boss, unleash))).toBe(false);
+    });
+
+    it("an island two players are on goes once, on the first one's clock", () => {
+        const sim = ocellusParty(2);
+        const boss = startFight(sim);
+        toPhase(sim, boss, 2);
+        toPhase(sim, boss, 3);
+        run(sim, 4);
+        quiet(sim, boss);
+        sim.hands = [];
+        sim.enemies.filter((e) => e !== boss).forEach((e) => (e.dead = true));
+        const devours = ocellusDef().boss!.phases!.phases[2].devours!;
+        const floor = sim.floor!;
+        const name = devours.groups.find((g) =>
+            floor.layout.groups.get(g)!.every((i) => !floor.isGone(i, sim.tick)),
+        )!;
+        const island = floor.layout.groups.get(name)!.filter((i) => floor.isStanding(i));
+        const spot = (k: number) => {
+            const t = floor.tileOf(island[k]);
+            return { x: t.x + 0.5, y: t.y + 0.5 };
+        };
+        const [one, two] = sim.heroes;
+        const a = spot(Math.floor(island.length / 3));
+        const b = spot(Math.floor((2 * island.length) / 3));
+        const devoured = sim.islandsDevoured;
+        place(one, a.x, a.y);
+        run(sim, 2);
+        place(two, b.x, b.y);
+        // Going from the first one's 6 s, not the second's
+        run(sim, devours.after - 2 + 0.1);
+        expect(sim.islandsDevoured).toBe(devoured + 1);
+        expect(two.island).toEqual(one.island);
+        run(sim, 3);
+        expect(sim.islandsDevoured).toBe(devoured + 1);
     });
 });

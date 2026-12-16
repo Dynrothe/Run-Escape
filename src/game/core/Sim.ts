@@ -999,6 +999,7 @@ const PERSONAL_EVENTS = new Set<SimEvent["type"]>([
     "playerCursed",
     "ability",
     "blessing",
+    "portal",
 ]);
 
 // levelUp and chest wait for the player to choose
@@ -2977,7 +2978,7 @@ export class Sim {
                     (this.map.fight?.weaponDamage ?? 1),
             ]),
         );
-        this.partyScale = getPartyScale(party.length);
+        this.partyScale = getPartyScale(party.length, this.map.party);
         this.partyXp = this.partyScale.xp;
         this.focus = Math.min(options.focus ?? 0, party.length - 1);
         this.eventRng = new Rng(options.seed ^ RANDOM_EVENT_SEED);
@@ -7365,13 +7366,13 @@ export class Sim {
         this.stepChaseDebris(chase, boss);
         this.stepChaseBoss(chase, boss);
         const portal = chase.def.portal;
-        const there = this.heroes.some(
+        const there = this.heroes.find(
             (hero) =>
                 this.isUp(hero) &&
                 fm.hypot(hero.player.x - portal.x, hero.player.y - portal.y) <= portal.reach,
         );
         if (there) {
-            this.chaseOut(chase);
+            this.chaseOut(chase, there);
         }
     }
 
@@ -8077,13 +8078,14 @@ export class Sim {
     }
 
     // A hero at the portal: a flash, and everyone's held a moment (nothing can hurt them) before
-    // the next phase takes them on (endChase)
-    private chaseOut(chase: BossChase): void {
+    // the next phase takes them on (endChase), whoever's still on the way carried along
+    private chaseOut(chase: BossChase, first: Hero): void {
         const def = chase.def;
         const ticks = secondsToTicks(CHASE_FLASH_SECONDS);
         // How far ahead of the wave they were, where they are
         const floor = this.floor;
-        const at = floor ? floor.index(Math.floor(this.player.x), Math.floor(this.player.y)) : -1;
+        const { x, y } = first.player;
+        const at = floor ? floor.index(Math.floor(x), Math.floor(y)) : -1;
         if (at >= 0 && chase.from[at] >= 0) {
             this.chaseLeads.push(
                 (this.chaseFrontTick(chase, chase.from[at]) - this.tick) / TICKS_PER_SECOND,
@@ -8124,7 +8126,8 @@ export class Sim {
     }
 
     // A hero on the floor as it falls, in a chase: taken by the void (BossChaseDef cause), and the
-    // run lost once none is left
+    // run lost once none is left. In co-op the rest run on, and they're down as from any death,
+    // to be revived once the next place brings them all together
     private lostToChase(chase: BossChase): void {
         const hero = this.hero;
         if (hero.down) {
@@ -8137,7 +8140,9 @@ export class Sim {
         if (!this.heroes.some((other) => this.isUp(other))) {
             this.endCause = chase.def.cause;
             this.endRun("dead");
+            return;
         }
+        this.heroWentDown();
     }
 
     // Dev only: through a chase at once, to its portal (?devtools' Next phase)
@@ -24727,8 +24732,8 @@ export class Sim {
         const unleash = attack.unleash;
         if (unleash) {
             const phase = state.phase;
-            // Not while they're on an island: its gate's on what it'd take, and they'd be cut off
-            if (this.hero.island) {
+            // Not while anyone's on an island: its gate's on what it'd take, and they'd be cut off
+            if (this.heroes.some((hero) => hero.island && this.isUp(hero))) {
                 return false;
             }
             if ((phase?.unleashed ?? 0) >= unleash.most) {
@@ -24815,7 +24820,8 @@ export class Sim {
     }
 
     // An unleash begins (BossAttackDef.unleash): the group the player it's after is on (or the
-    // nearest still standing) shakes from now, to fall as it lands, glowing end to end
+    // nearest still standing; in co-op the one most of the party's on) shakes from now, to fall as
+    // it lands, glowing end to end
     private startUnleash(enemy: Enemy, attack: BossAttackDef, windup: BossWindup): void {
         const unleash = attack.unleash!;
         const floor = this.floor;
@@ -24825,6 +24831,9 @@ export class Sim {
         const player = this.player;
         const standing = unleash.groups.filter((g) => this.groupStanding(g));
         let group = this.groupAt(standing, player.x, player.y);
+        if (this.heroes.length > 1) {
+            group = this.partyGroup(standing, group);
+        }
         if (!group) {
             let nearest = Infinity;
             for (const name of standing) {
@@ -24848,6 +24857,33 @@ export class Sim {
             const at = this.arenaMiddle;
             this.addEffect(spotAnim, at.x, at.y, 0, windup.landTick - this.tick);
         }
+    }
+
+    // Of these groups, the one most heroes up are on: the given one (the hero it's after's) as
+    // long as none has more
+    private partyGroup(groups: string[], theirs: string | undefined): string | undefined {
+        let best = theirs;
+        let most = 0;
+        const counts = new Map<string, number>();
+        for (const hero of this.heroes) {
+            const on = this.isUp(hero)
+                ? this.groupAt(groups, hero.player.x, hero.player.y)
+                : undefined;
+            if (on !== undefined) {
+                counts.set(on, (counts.get(on) ?? 0) + 1);
+            }
+        }
+        if (theirs !== undefined) {
+            most = counts.get(theirs) ?? 0;
+        }
+        for (const name of groups) {
+            const count = counts.get(name) ?? 0;
+            if (count > most) {
+                most = count;
+                best = name;
+            }
+        }
+        return best;
     }
 
     // An anchor thrown down on what an unleash is to take holds it
@@ -25739,7 +25775,7 @@ export class Sim {
     }
 
     // How much longer a boss's warnings are for the party (the Lantern's): any hero up's who holds
-    // one, as the fight's solo
+    // one, as the warnings are everyone's to see
     private warnBoon(): number {
         let more = 0;
         for (const hero of this.heroes) {
@@ -26909,9 +26945,25 @@ export class Sim {
                 continue;
             }
             if (hero.island?.group !== group) {
-                hero.island = { group, since: this.tick, going: false };
+                // On one a teammate's on already: its clock's theirs, so it goes once
+                const shared = this.heroes.find(
+                    (other) => other !== hero && this.isUp(other) && other.island?.group === group,
+                )?.island;
+                hero.island = shared ? { ...shared } : { group, since: this.tick, going: false };
             }
             const island = hero.island;
+            // Begun to go by a teammate's clock this tick: it goes once
+            const begun = this.heroes.find(
+                (other) =>
+                    other !== hero &&
+                    this.isUp(other) &&
+                    other.island?.group === group &&
+                    other.island.going,
+            )?.island;
+            if (begun && !island.going) {
+                hero.island = { ...begun };
+                continue;
+            }
             // Still on it once it's gone (an anchor held some of it): it starts again
             if (
                 island.going &&
@@ -28453,8 +28505,13 @@ export class Sim {
             this.endRun("dead");
             return;
         }
-        // Co-op: they're out of the fight until a teammate revives them (or
-        // for the rest of the run), and the rest fight on
+        this.heroWentDown();
+    }
+
+    // Co-op: the current hero's out of the fight until a teammate revives them (or for the rest
+    // of the run), and the rest fight on
+    private heroWentDown(): void {
+        const player = this.player;
         player.prevX = player.x;
         player.prevY = player.y;
         player.moving = false;
@@ -28540,7 +28597,10 @@ export class Sim {
     // each one who's down or gone
     private rescaleParty(): void {
         const up = this.heroes.filter((hero) => this.isUp(hero)).length;
-        this.partyScale = getPartyScale(up + (this.heroes.length - up) * PLAYER_GONE);
+        this.partyScale = getPartyScale(
+            up + (this.heroes.length - up) * PLAYER_GONE,
+            this.map.party,
+        );
     }
 
     // Returns the damage done (0 if it was already dead, or what a clamp let through). mightScale

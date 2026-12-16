@@ -31,74 +31,28 @@ import { getPlayerStance } from "../content/stances";
 import { TROPHY_BY_ID } from "../content/trophies";
 import { BossAttackDef, emptyStats } from "../content/types";
 import { getWeapon } from "../content/weapons";
-import { getCollisionFlags } from "../scaperune/collision";
-import { MAP_SQUARE_SIZE, createTileGrid, writeLocs, writeTerrain } from "../scaperune/format";
-import {
-    ARCHIVE_HEART,
-    ARCHIVE_HEART_RECIPE,
-    SOLID_LOCS,
-    WALK_THROUGH,
-    buildArchiveHeart,
-} from "../scaperune/maps/archiveHeart";
+import { ARCHIVE_HEART } from "../scaperune/maps/archiveHeart";
 import { layRift } from "../scaperune/maps/ocellusRift";
-import { BuildContext } from "../scaperune/recipe";
 import { Rng } from "./Rng";
 import { Sim, TICKS_PER_SECOND } from "./Sim";
 import { Enemy, Projectile } from "./entities";
 import { TYPE_PILLAR } from "./floorLayout";
 import { mouthFront } from "./portals";
 import { createSave, isMapUnlocked } from "./save";
-import { SOLID_FLAGS } from "./world/ArenaGrid";
-import { makeGrid } from "./world/testGrid";
+import { archiveHeartGrid } from "./world/testArchiveHeart";
 
 // Ocellus on the Archive's Heart, as far as it's built (docs/design/ocellus.md, 13: the hero and
 // the crossbows, the arena, the Anchor and his four phases). On the real map, built without the cache as
 // its own test does. Each warning's tested as a person meets it: a quarter of a second to react
 // (REACT), then the step the design's 7.5 says, at the Archivist's pace, and clear of it.
 
-const sizes = new Map(SOLID_LOCS.map(([id, sizeX, sizeY]) => [id, { sizeX, sizeY }]));
-const walkThrough = new Set(WALK_THROUGH);
-const emptySquare = (() => {
-    const grid = createTileGrid(64, 64);
-    return { terrain: writeTerrain(grid, 0, 0), locs: writeLocs(grid, 0, 0) };
-})();
-const context: BuildContext = {
-    maps: { getTerrainData: () => emptySquare.terrain, getLocData: () => emptySquare.locs },
-    locs: (id) => ({
-        name: String(id),
-        ...(sizes.get(id) ?? { sizeX: 1, sizeY: 1 }),
-        clipType: walkThrough.has(id) ? 0 : 2,
-        blocksProjectile: !walkThrough.has(id),
-        drawn: true,
-    }),
-};
-
 const O = ARCHIVE_HEART.origin;
-// The whole map inside its margin: the Vault's square, the Rift's two and the Archive's
-const ROWS = (() => {
-    const { grid } = buildArchiveHeart(context);
-    const flags = getCollisionFlags(grid, context.locs);
-    const size = ARCHIVE_HEART_RECIPE.squaresX * MAP_SQUARE_SIZE;
-    const base = ARCHIVE_HEART_RECIPE.margin * MAP_SQUARE_SIZE;
-    const tall =
-        (ARCHIVE_HEART_RECIPE.squaresY - 2 * ARCHIVE_HEART_RECIPE.margin) * MAP_SQUARE_SIZE;
-    const rows: string[] = [];
-    for (let row = 0; row < tall; row++) {
-        const y = tall - 1 - row;
-        let line = "";
-        for (let x = 0; x < MAP_SQUARE_SIZE; x++) {
-            line += flags[base + x + (base + y) * size] & SOLID_FLAGS ? "#" : ".";
-        }
-        rows.push(line);
-    }
-    return rows;
-})();
 
 function createSim(seed = 1, hard = false): Sim {
     const map = getMap(OCELLUS_ID);
     return new Sim({
         hard,
-        grid: makeGrid(ROWS, O.x, O.y),
+        grid: archiveHeartGrid(),
         mapId: OCELLUS_ID,
         characterId: ARCHIVIST_ID,
         metaStats: emptyStats(),
@@ -116,17 +70,17 @@ function run(sim: Sim, seconds: number, moveX = 0, moveY = 0): void {
 }
 
 describe("the map", () => {
-    test("is one fight, open from the start and solo, with the Archivist at the crossbows' top", () => {
+    test("is one fight, open from the start and in co-op too, with the Archivist at the crossbows' top", () => {
         const map = getMap(OCELLUS_ID);
         expect(map.fight).toEqual({
             character: ARCHIVIST_ID,
             weaponLevel: 5,
-            solo: true,
             ability: OCELLUS_ANCHOR,
             weaponDamage: 0.5,
         });
         expect(isMapUnlocked(createSave(), OCELLUS_ID)).toBe(true);
-        expect(isCoopMap(map)).toBe(false);
+        // (co-op.test.ts has him in a party)
+        expect(isCoopMap(map)).toBe(true);
         expect(map.waves).toEqual([]);
         expect(map.events).toEqual([
             { at: 0, kind: "finalBoss", enemyId: OCELLUS_ID, hp: OCELLUS_HITPOINTS },

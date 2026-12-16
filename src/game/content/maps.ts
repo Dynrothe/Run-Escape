@@ -872,6 +872,12 @@ export const MAPS: MapDef[] = [
         // fetch: 5 in 200, 16.17; 1.6 from H11, the fragment on your quadrant and healing a quarter
         // more than it took: 8 in 200, 16.18; still 8 in 200 at a tenth more, 16.19)
         hard: { hp: 1.6, damage: 1.5 },
+        // In co-op there's one of him (a scripted entrance gets no copies), so each player past
+        // the first adds more of his hitpoints than co-op's usual, and a little more to his hits:
+        // with co-op's usual a party of bots won half as often again as one alone, as he can only
+        // be after one of them and the rest fight on when one falls. More of his hits instead
+        // left a party of four well behind one of two (docs/design/ocellus.md, 16.20)
+        party: { bossHp: 2.4, damage: 0.15 },
         waves: [],
         events: [{ at: 0, kind: "finalBoss", enemyId: OCELLUS_ID, hp: OCELLUS_HITPOINTS }],
         finalBossWarning: "",
@@ -884,11 +890,11 @@ export const MAPS: MapDef[] = [
         floor: ARCHIVE_HEART_FLOOR,
         lighting: ARCHIVE_HEART_LIGHTING,
         scaperune: true,
-        // Open from the start (Dynny's answer, the design's 15), and on your own
+        // Open from the start (Dynny's answer, the design's 15); in co-op, one Ocellus with the
+        // party's hitpoints, and everyone the Archivist with an Anchor of their own
         fight: {
             character: ARCHIVIST_ID,
             weaponLevel: 5,
-            solo: true,
             ability: OCELLUS_ANCHOR,
             // The crossbows as the fight was tuned to them: they hit twice this in other runs,
             // where they're its reward

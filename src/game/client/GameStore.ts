@@ -548,8 +548,10 @@ export type ArtefactView = {
     name: string;
     description: string;
     iconObjId: number;
-    state: "standing" | "held" | "spent" | "lost";
+    // teammate: taken by another player in co-op (by: their name)
+    state: "standing" | "held" | "spent" | "lost" | "teammate";
     shots?: number;
+    by?: string;
 };
 
 // One player's own numbers for the results screen (a teammate who fell or

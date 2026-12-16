@@ -363,7 +363,10 @@ Add it to `MAPS` in `maps.ts` (fun maps go in `fun/maps.ts`), with its waves in 
   long the kit takes, not how a player fares. A fight can open after another fight (Justiciar
   Zachariah after Phosani's), as long as the chain ends at a map that isn't one. It's listed
   under Boss fights on the map screen's Bosses tab, and can't be endless. `fight.solo` keeps it to
-  one player (the quest's fights): co-op's lobby leaves it out (`isCoopMap`). Sim it with
+  one player (the quest's fights): co-op's lobby leaves it out (`isCoopMap`). A fight that's one boss for the
+  whole party (a scripted entrance gets no copies) can set its own co-op numbers (`MapDef.party`,
+  as Ocellus does): sim it with `PARTY=2` and `PARTY=4`, and try numbers with `PARTY_HP` and
+  `PARTY_DAMAGE`. Sim it with
   `FLAT=1 MAP=phosani DODGE=1`, which needs no cache, and go by how long the bot lasts and what
   hits it (its `boss attacks that hit` line says which of the boss's attacks did it): it can't
   dodge as a person does.
