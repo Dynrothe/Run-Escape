@@ -3,6 +3,14 @@
 What's changed in Run Escape, newest first. The game shows this on its title screen too (click
 the version in the corner).
 
+## Unreleased
+
+### Added
+
+- Fast mode: a switch beside Hard, once a map's beaten. The waves come twice as fast and turn up
+  just off the screen, while bosses and events keep their times. It works on every map with
+  waves, raids too, goes with Hard and Endless, and keeps its own records. Made by DanielTate.
+
 ## 0.43.0 - 2026-12-15
 
 ### Added

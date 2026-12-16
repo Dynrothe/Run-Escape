@@ -18,6 +18,7 @@
 //             made up as people tend to: the bosses' own first, then the rest; never Attempts
 //             or a time limit, so the sim's tries are endless)
 //   PARTY=2   a co-op party, each played by the bot
+//   FAST=1    fast mode (content/fast.ts): the rooms' streams twice as fast
 //   KIT=max   the dev kit (every weapon style, the best gear) rather than the adventurer's start
 //   META=max ARMOURY=max   as simulate-run.ts; META=mid ARMOURY=mid half way there (the kits
 //                          sweep-tombs.sh runs: nothing bought, mid, everything)
@@ -78,6 +79,7 @@ const seeds = parseInt(seedsArg ?? "3");
 const roomArg = process.env.ROOM ?? "raid";
 const level = parseInt(process.env.LEVEL ?? "0");
 const partySize = parseInt(process.env.PARTY ?? "1");
+const fast = process.env.FAST === "1";
 const kit = process.env.KIT === "max";
 // A weapon added to the kit as the room starts (a casket's lucky drop), e.g. WEAPON=twisted_bow
 const extraWeapon = process.env.WEAPON;
@@ -234,6 +236,7 @@ function newSim(seed: number): Sim {
         spawnY: map.spawn.y,
         armoury,
         invocations,
+        fast,
         ...(partySize > 1 && {
             party: Array.from({ length: partySize }, (_, i) => ({
                 name: "bot" + (i + 1),

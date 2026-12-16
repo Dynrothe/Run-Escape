@@ -6,6 +6,7 @@ import { describeMissing, parseRoomCode, roomPlaysCardsOnly } from "../client/co
 import { RoomListing, RoomView } from "../client/coop/protocol";
 import { CHARACTERS, characterName, getCharacter } from "../content/characters";
 import { MAX_PARTY } from "../content/coop";
+import { takesFast } from "../content/fast";
 import {
     HARD_PRESET,
     cleanInvocations,
@@ -42,6 +43,7 @@ import "./CoopScreen.css";
 import { CountryFlag } from "./CountryFlag";
 import {
     AdventurerPanel,
+    FastSwitch,
     ModeSwitch,
     PhoneAdventurerCard,
     PickerHeading,
@@ -792,6 +794,8 @@ function CoopLobby({ ui, client, room }: Props & { room: RoomView }): JSX.Elemen
                     onToggle={() => client.toggleHard()}
                 />
             )}
+            {/* The host's own, as their remixes are: it goes on the run as it starts */}
+            {isHost && takesFast(map) && <FastSwitch ui={ui} client={client} />}
         </>
     );
     const ready = (

@@ -935,6 +935,9 @@ describe("co-op lockstep", () => {
         expect(isGameStart({ ...good, invocations: "insanity" }, 4)).toBe(false);
         expect(isGameStart({ ...good, invocations: [3] }, 4)).toBe(false);
         expect(isGameStart({ ...good, invocations: Array(101).fill("x") }, 4)).toBe(false);
+        // Fast mode, the host's: on or off, if it's there at all
+        expect(isGameStart({ ...good, fast: true }, 4)).toBe(true);
+        expect(isGameStart({ ...good, fast: "yes" }, 4)).toBe(false);
     });
 
     it("sees a number a save can't hold, and none in a real result", () => {

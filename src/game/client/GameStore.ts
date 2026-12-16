@@ -707,6 +707,9 @@ export type UiSnapshot = {
     mapId: string;
     endless: boolean;
     hard: boolean;
+    // Fast mode (content/fast.ts), once the map's been beaten. In a room, the host's goes on the
+    // run (GameStart.fast), as their remixes do.
+    fast: boolean;
     // The remixes switched on for it (content/remixes.ts), those open on it
     remixes: RemixId[];
     // An Awakener's orb to be spent on its final boss (act-2-fallen-empire.md 8.6), once one's held
@@ -826,6 +829,7 @@ export class GameStore {
             mapId: "lumbridge",
             endless: false,
             hard: false,
+            fast: false,
             remixes: [],
             awaken: false,
             expert: false,

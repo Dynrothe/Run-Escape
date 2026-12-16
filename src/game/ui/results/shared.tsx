@@ -302,7 +302,16 @@ export function resultUnlocks(result: UiSnapshot["result"]): JSX.Element[] {
     if (result.endlessRecord) {
         line(
             "endless",
-            t(result.hard ? "ui.result.endless_record_hard" : "ui.result.endless_record", { map }),
+            t(
+                result.fast
+                    ? result.hard
+                        ? "ui.result.endless_record_fast_hard"
+                        : "ui.result.endless_record_fast"
+                    : result.hard
+                      ? "ui.result.endless_record_hard"
+                      : "ui.result.endless_record",
+                { map },
+            ),
         );
     }
     if (result.firstHardWin) {

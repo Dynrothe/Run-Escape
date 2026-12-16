@@ -17,6 +17,7 @@ import {
     isMultiRunGoal,
 } from "../content/combatTasks";
 import { ENEMY_BY_ID } from "../content/enemies";
+import { takesFast } from "../content/fast";
 import {
     FIRST_CLEAR_ORBS,
     GAUNTLET_FIGHTS,
@@ -188,6 +189,8 @@ export type SaveData = {
     // A set of remixes on a map (content/remixes.ts, remixKey: "lumbridge:dark+frozen") -> its
     // records, relic-free (act-2-fallen-empire.md, 8.3)
     remixVictories?: Record<string, RemixRecord>;
+    // Fast mode's records on a map (content/fast.ts), apart from its others, relic-free
+    fastRecords?: Record<string, FastRecord>;
     // The acts (content/acts.ts) whose ending has been told: it's told once, as the last of the
     // act's Awakened fights falls, and again only from its card
     actEndings?: string[];
@@ -273,6 +276,16 @@ export type RemixRecord = {
     seconds?: number;
     hard?: number;
     endless?: { round: number; seconds: number };
+};
+
+// Fast mode's records on a map (SaveData.fastRecords): wins, the quickest, wins on hard, and the
+// furthest endless runs, normal and hard
+export type FastRecord = {
+    wins: number;
+    seconds?: number;
+    hard?: number;
+    endless?: { round: number; seconds: number };
+    hardEndless?: { round: number; seconds: number };
 };
 
 // A clear of the Forgotten Four: the fights' time (the camps left out), whether no fight was
@@ -514,6 +527,30 @@ export function migrateSave(raw: unknown): SaveData {
             }
             save.remixVictories ??= {};
             save.remixVictories[remixKey(parsed.mapId, parsed.remixes)] = clean;
+        }
+    }
+    if (data.fastRecords && typeof data.fastRecords === "object") {
+        for (const [id, record] of Object.entries(data.fastRecords)) {
+            if (!MAP_BY_ID.has(id) || !record || typeof record !== "object") {
+                continue;
+            }
+            const clean: FastRecord = { wins: Math.max(0, Math.floor(num(record.wins, 0))) };
+            const seconds = num(record.seconds, 0);
+            if (seconds > 0) {
+                clean.seconds = seconds;
+            }
+            const hard = Math.floor(num(record.hard, 0));
+            if (hard > 0) {
+                clean.hard = hard;
+            }
+            for (const key of ["endless", "hardEndless"] as const) {
+                const round = Math.floor(num(record[key]?.round, 0));
+                if (round > 0) {
+                    clean[key] = { round, seconds: num(record[key]?.seconds, 0) };
+                }
+            }
+            save.fastRecords ??= {};
+            save.fastRecords[id] = clean;
         }
     }
     if (data.invocationBest && typeof data.invocationBest === "object") {
@@ -1157,6 +1194,9 @@ export type RunSummary = {
     endless?: boolean;
     round?: number;
     hard?: boolean;
+    // Fast mode (content/fast.ts): it sets its own records (SaveData.fastRecords), not the map's
+    // others
+    fast?: boolean;
     // A raid's expert mode (hard as well)
     expert?: boolean;
     // An act's map: the step it was played at (content/acts.ts)
@@ -1436,7 +1476,12 @@ export function recordRun(save: SaveData, run: RunSummary): QuestDef[] {
         // A win with relics on still counts, but sets only the map's ordinary records
         // (act-2-fallen-empire.md, 13.2): not hard mode's. A remixed win sets its remixes' instead.
         const remixed = isRemixed(run);
-        if (remixed) {
+        if (run.fast) {
+            // An endless one's recorded as it ends, below
+            if (!run.endless) {
+                recordFast(save, run);
+            }
+        } else if (remixed) {
             // An endless one's recorded as it ends, below
             if (!run.endless) {
                 recordRemix(save, run);
@@ -1444,10 +1489,10 @@ export function recordRun(save: SaveData, run: RunSummary): QuestDef[] {
         } else if (isHardRecord(run)) {
             save.hardVictories[run.mapId] = (save.hardVictories[run.mapId] ?? 0) + 1;
         }
-        if (run.expert && isRelicFree(run)) {
+        if (run.expert && isRelicFree(run) && !run.fast) {
             save.expertVictories[run.mapId] = (save.expertVictories[run.mapId] ?? 0) + 1;
         }
-        if (!remixed && !run.endless && isActRecord(save, run)) {
+        if (!remixed && !run.fast && !run.endless && isActRecord(save, run)) {
             save.actBest ??= {};
             save.actBest[run.mapId] = {
                 seconds: run.seconds,
@@ -1455,7 +1500,7 @@ export function recordRun(save: SaveData, run: RunSummary): QuestDef[] {
                 ...runSetup(run),
             };
         }
-        if (!remixed && !run.endless && isInvocationRecord(save, run)) {
+        if (!remixed && !run.fast && !run.endless && isInvocationRecord(save, run)) {
             save.invocationBest ??= {};
             save.invocationBest[run.mapId] = {
                 points: run.points!,
@@ -1467,7 +1512,9 @@ export function recordRun(save: SaveData, run: RunSummary): QuestDef[] {
     save.totalKills += run.kills;
     save.bestSeconds = Math.max(save.bestSeconds, run.seconds);
     save.bestLevel = Math.max(save.bestLevel, run.level);
-    if (run.endless && isRemixed(run)) {
+    if (run.endless && run.fast) {
+        recordFast(save, run);
+    } else if (run.endless && isRemixed(run)) {
         recordRemix(save, run);
     } else if (run.endless && isEndlessRecord(save, run)) {
         const records = isHardRecord(run) ? save.hardEndlessBest : save.endlessBest;
@@ -1595,7 +1642,12 @@ export function isEndlessRecord(save: SaveData, run: RunSummary): boolean {
     if (isDevMap(run.mapId)) {
         return false;
     }
-    const best = (isHardRecord(run) ? save.hardEndlessBest : save.endlessBest)[run.mapId];
+    const fast = save.fastRecords?.[run.mapId];
+    const best = run.fast
+        ? run.hard
+            ? fast?.hardEndless
+            : fast?.endless
+        : (isHardRecord(run) ? save.hardEndlessBest : save.endlessBest)[run.mapId];
     const round = run.round ?? 1;
     return !best || round > best.round || (round === best.round && run.seconds > best.seconds);
 }
@@ -1633,6 +1685,34 @@ function recordRemix(save: SaveData, run: RunSummary): void {
     save.remixVictories[key] = record;
 }
 
+// A fast run's records (SaveData.fastRecords): only a relic-free run's. A win counts once (an
+// endless run is recorded as it ends, won or not).
+function recordFast(save: SaveData, run: RunSummary): void {
+    if (!isRelicFree(run) || isDevMap(run.mapId)) {
+        return;
+    }
+    const record: FastRecord = save.fastRecords?.[run.mapId] ?? { wins: 0 };
+    if (run.victory) {
+        record.wins++;
+        if (run.hard) {
+            record.hard = (record.hard ?? 0) + 1;
+        }
+        if (!run.endless && (record.seconds === undefined || run.seconds < record.seconds)) {
+            record.seconds = run.seconds;
+        }
+    }
+    if (run.endless) {
+        const key = run.hard ? "hardEndless" : "endless";
+        const round = run.round ?? 1;
+        const best = record[key];
+        if (!best || round > best.round || (round === best.round && run.seconds > best.seconds)) {
+            record[key] = { round, seconds: run.seconds };
+        }
+    }
+    save.fastRecords ??= {};
+    save.fastRecords[run.mapId] = record;
+}
+
 // The most remixes a map's been beaten with at once (its card's badge), relic-free
 export function getRemixBest(save: SaveData, mapId: string): number {
     let most = 0;
@@ -1652,7 +1732,7 @@ export function isRelicFree(run: RunSummary): boolean {
 
 // A hard run that sets hard mode's records: one with no relics on
 export function isHardRecord(run: RunSummary): boolean {
-    return run.hard === true && isRelicFree(run);
+    return run.hard === true && isRelicFree(run) && !run.fast;
 }
 
 // What a record keeps of the run that set it
@@ -1816,6 +1896,16 @@ export function isEndlessUnlocked(save: SaveData, mapId: string): boolean {
 export function isHardUnlocked(save: SaveData, mapId: string): boolean {
     // The Tombs of Amascut's invocations take hard mode's place
     if (MAP_BY_ID.get(mapId)?.tombs) {
+        return false;
+    }
+    return isFunMap(mapId) || (save.mapVictories[mapId] ?? 0) > 0;
+}
+
+// Fast mode opens as hard mode does: once the map's been beaten (the Tombs and the other raids
+// too), and from the start on the fun maps. Not on a map without waves (takesFast).
+export function isFastUnlocked(save: SaveData, mapId: string): boolean {
+    const map = MAP_BY_ID.get(mapId);
+    if (!map || !takesFast(map)) {
         return false;
     }
     return isFunMap(mapId) || (save.mapVictories[mapId] ?? 0) > 0;
