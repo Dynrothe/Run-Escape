@@ -409,7 +409,7 @@ describe("co-op relay", () => {
         const client = await connect();
         client.send({ t: "join", code: "ZZZZZ" });
         expect((await client.next("error")).message).toMatch(/no room/);
-        const { code } = await party(3);
+        const { code } = await party(7);
         client.send({ t: "join", code });
         expect((await client.next("error")).message).toMatch(/full/);
     });

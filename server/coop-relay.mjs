@@ -105,7 +105,7 @@ export function maxRoomsSetting(env = process.env, argv = process.argv) {
     return rooms;
 }
 
-const MAX_PARTY = 4;
+const MAX_PARTY = 8;
 // No game has more maps than this
 const MAX_UNLOCKED_MAPS = 200;
 // Rooms on the relay at once unless the server sets it (see maxRoomsSetting);

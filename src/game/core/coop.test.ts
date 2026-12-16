@@ -1,4 +1,13 @@
-import { REVIVE_IMMUNITY_SECONDS, REVIVE_SECONDS, getPartyScale } from "../content/coop";
+import {
+    FULL_PARTY,
+    MAX_ENEMIES,
+    MAX_PARTY,
+    REVIVE_IMMUNITY_SECONDS,
+    REVIVE_SECONDS,
+    getPartyScale,
+    maxEnemies,
+    partyCount,
+} from "../content/coop";
 import { getEnemy } from "../content/enemies";
 import { HARD_XP, getHardScale } from "../content/hard";
 import { CASKET_GEAR, GEAR_SLOTS, UTILITY } from "../content/items";
@@ -208,7 +217,7 @@ describe("co-op", () => {
         expect(createParty(["warrior", "wizard"], 1, 1).player).not.toBe(a.player);
     });
 
-    it.each([2, 3, 4])("keeps gear and effects isolated across %i heroes", (partySize) => {
+    it.each([2, 3, 4, 8])("keeps gear and effects isolated across %i heroes", (partySize) => {
         const characters = Array.from({ length: partySize }, (_, index) =>
             index % 2 === 0 ? "warrior" : "wizard",
         );
@@ -878,6 +887,39 @@ describe("co-op", () => {
         expect(together.xp).toBeLessThan(alone.xp);
     });
 
+    it("counts each player past four as half, so eight scale as six did", () => {
+        expect(MAX_PARTY).toBe(8);
+        // A party up to FULL_PARTY plays exactly as before
+        for (let players = 1; players <= FULL_PARTY; players++) {
+            expect(partyCount(players)).toBe(players);
+        }
+        expect(partyCount(6)).toBe(5);
+        expect(partyCount(8)).toBe(6);
+        // Half a player gone, past four, still counts for less
+        expect(partyCount(7.5)).toBeCloseTo(5.75);
+        expect(getPartyScale(4).hp).toBeCloseTo(2.5);
+        expect(getPartyScale(8).hp).toBeCloseTo(3.5);
+        expect(getPartyScale(8).xp).toBeGreaterThan(0.3);
+        // Never past MAX_PARTY
+        expect(getPartyScale(12)).toEqual(getPartyScale(8));
+    });
+
+    it("lets a party past four have more enemies alive at once", () => {
+        expect(maxEnemies(1)).toBe(MAX_ENEMIES);
+        expect(maxEnemies(FULL_PARTY)).toBe(MAX_ENEMIES);
+        expect(maxEnemies(8)).toBeGreaterThan(maxEnemies(6));
+        expect(maxEnemies(6)).toBeGreaterThan(MAX_ENEMIES);
+        expect(maxEnemies(12)).toBe(maxEnemies(8));
+    });
+
+    it("sizes a raid room's crowd for a party past four by its count, not one each", () => {
+        const four = createParty(["warrior", "wizard", "ranger", "warrior"]);
+        const eight = createParty(Array.from({ length: 8 }, () => "warrior"));
+        expect(four["crowdHeroes"]).toBe(4);
+        expect(eight["crowdHeroes"]).toBe(6);
+        expect(createParty(Array.from({ length: 7 }, () => "warrior"))["crowdHeroes"]).toBe(6);
+    });
+
     it("drops fewer caskets from ordinary kills for a bigger party, as each opens for all", () => {
         // About as many items each as solo: a bigger party's crowd brings more kills
         expect(getPartyScale(2).caskets).toBeCloseTo(0.69, 2);
@@ -1042,7 +1084,16 @@ describe("co-op", () => {
 });
 
 describe("co-op boss encounters", () => {
-    const characters = ["warrior", "wizard", "ranger", "warrior"];
+    const characters = [
+        "warrior",
+        "wizard",
+        "ranger",
+        "warrior",
+        "wizard",
+        "ranger",
+        "warrior",
+        "wizard",
+    ];
 
     function party(players: number, hard: boolean, options: Partial<SimOptions> = {}): Sim {
         const sim = createParty(characters.slice(0, players), 1, 0, hard, options);
@@ -1070,6 +1121,8 @@ describe("co-op boss encounters", () => {
         [2, true, 2],
         [3, true, 3],
         [4, true, 4],
+        [8, false, 2],
+        [8, true, 8],
     ] as const)("spawns %i players' bosses with hard=%s as %i copies", (players, hard, count) => {
         const sim = party(players, hard);
         sim.takeEvents();

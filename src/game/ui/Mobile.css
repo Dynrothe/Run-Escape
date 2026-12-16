@@ -1918,3 +1918,41 @@
         display: none;
     }
 }
+
+/* A party past four on a phone: small frames, a name and a thin bar each, so seven stay clear of
+   the HUD's slots above them (PartyFrames, MANY_TEAMMATES) */
+@media (pointer: coarse) {
+    .ui-party-many {
+        gap: 2px;
+    }
+
+    /* The stone border at half its width, as most of a small frame's height was border */
+    .ui-party-many .ui-party-member {
+        width: 104px;
+        padding: 1px 4px;
+        border-width: 3px;
+        border-image-width: 3px;
+    }
+
+    .ui-party-many .ui-party-member > :first-child:not(.ui-party-body) {
+        display: none;
+    }
+
+    .ui-party-many .ui-party-name {
+        font-size: 12px;
+        line-height: 13px;
+    }
+
+    .ui-party-many .ui-party-note {
+        font-size: 11px;
+        line-height: 12px;
+    }
+
+    .ui-party-many .ui-party-bar {
+        height: 7px;
+    }
+
+    .ui-party-many .ui-party-bar span {
+        display: none;
+    }
+}

@@ -48,7 +48,7 @@
 //                    # speed tasks' times), and how often each task was done over all the runs
 //   REACT=0.25 ...   # moves as a person reacts: each step it decides is taken this many seconds
 //                    # later (by default the tick a boss's windup starts)
-//   TICKS=1 ...      # what each tick cost: the median, p95, p99, p99.9 and worst tick in ms,
+//   TICKS=1 ...      # what each tick cost (a party's too): the median, p95, p99, p99.9 and worst tick in ms,
 //                    # the most enemies and pickups there were at once, and the heap at the end
 //                    # (after a collection, with node --expose-gc). For before-and-after tables:
 //                    # see Development, Keeping it light on a phone
@@ -1020,6 +1020,9 @@ function runParty(characterId: string, seed: number) {
     let firstDown: number | undefined;
     let fightTicks = 0;
     const tombsLog = sim.map.tombs ? new TombsLog() : undefined;
+    // Each tick's cost in ms (TICKS=1), and the most enemies at once, as a solo run's
+    const tickMs: number[] | undefined = process.env.TICKS === "1" ? [] : undefined;
+    let mostEnemies = 0;
     while (sim.tick < maxTicks && !sim.runOver) {
         tombsLog?.step(sim);
         if (sim.state !== "playing") {
@@ -1067,7 +1070,12 @@ function runParty(characterId: string, seed: number) {
                 sim.setInput(hero.index, pressed.x, pressed.y);
             });
         }
+        const before = tickMs ? performance.now() : 0;
         sim.step();
+        if (tickMs) {
+            tickMs.push(performance.now() - before);
+            mostEnemies = Math.max(mostEnemies, sim.enemies.length);
+        }
         if (sim.shownBoss?.bossState?.phase) {
             fightTicks++;
         }
@@ -1111,6 +1119,16 @@ function runParty(characterId: string, seed: number) {
                 ? `, in ${sim.map.raid.rooms[sim.raidRoom].name} (${sim.raidStage})`
                 : ""),
     );
+    if (tickMs && tickMs.length > 0) {
+        tickMs.sort((a, b) => a - b);
+        const at = (share: number) =>
+            tickMs[Math.min(tickMs.length - 1, Math.floor(tickMs.length * share))].toFixed(3);
+        const mean = tickMs.reduce((sum, t) => sum + t, 0) / tickMs.length;
+        console.log(
+            `  ticks: ${tickMs.length}, mean ${mean.toFixed(3)}ms, p50 ${at(0.5)}, p95 ${at(0.95)}, ` +
+                `p99 ${at(0.99)}, worst ${at(1)}; most enemies ${mostEnemies}`,
+        );
+    }
 }
 
 // The Forgotten Four (GAUNTLET=1, content/gauntlet.ts), on core/gauntlet.ts as the game runs it:

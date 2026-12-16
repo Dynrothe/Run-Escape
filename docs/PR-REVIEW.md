@@ -228,7 +228,7 @@ The game has to run on phones. Measure rather than guess, and put the numbers in
 ### Balance
 
 - **Simulations as `CLAUDE.md` asks**: `scripts/game/simulate-run.ts` before and after, every
-  affected map, all three styles, `PARTY=2` and `PARTY=4` for co-op, and at least six seeds for
+  affected map, all three styles, `PARTY=2`, `PARTY=4` and `PARTY=8` for co-op, and at least six seeds for
   hard mode. A one-minute damage harness on its own, one map with one adventurer, or after-only
   numbers aren't enough.
 - **The numbers shown have to match.** Cards, pause and tooltips read `content/weaponStats.ts`. A

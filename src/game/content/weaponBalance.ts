@@ -1,4 +1,9 @@
-import { WEAPON_DAMAGE_BALANCE, WeaponDamageBalance, WeaponDamageProfile } from "./balance";
+import {
+    PartySize,
+    WEAPON_DAMAGE_BALANCE,
+    WeaponDamageBalance,
+    WeaponDamageProfile,
+} from "./balance";
 import { WeaponDef } from "./types";
 import { getWeaponStyle } from "./weapons";
 
@@ -42,7 +47,7 @@ export function getWeaponDamageMultiplier(
         balance.difficulty?.[difficulty],
         balance.playMode?.[playMode],
         balance.modes?.[playMode]?.[difficulty],
-        balance.partySize?.[players as 1 | 2 | 3 | 4],
+        balance.partySize?.[players as PartySize],
     ];
     return profiles.reduce(
         (scale, profile) => scale * weaponDamageProfileScale(profile, weapon),

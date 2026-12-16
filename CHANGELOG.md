@@ -3,6 +3,14 @@
 What's changed in Run Escape, newest first. The game shows this on its title screen too (click
 the version in the corner).
 
+## Unreleased
+
+### Changed
+
+- Co-op is now for up to eight players. Parties of five to eight get a bigger, tougher crowd as
+  before, but each player past four counts for half, so eight play about as four do. Up to four
+  plays exactly as it did. Made by DanielTate.
+
 ## 0.43.0 - 2026-12-15
 
 ### Added

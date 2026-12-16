@@ -3379,6 +3379,15 @@ host turns away counts as an answer too, so the client checks what the sim would
 sending it (a reroll with none left, during a hilt choice, or an event's option that's sold or too
 dear), or a refused action would hold up the real one.
 
+A party is up to eight players (`MAX_PARTY` in `content/coop.ts`, and the relays' own
+`MAX_PARTY` in `server/coop-relay.mjs` and `server/cloudflare/src/shared.mjs`: change all three
+together). Up to `FULL_PARTY` (four) each player counts in full for the party's scale; past it each
+counts for half (`partyCount`), so eight play about as four do (`docs/plans/eight-player-coop.md`
+has the sims). Anything in the sim that grows with each player, a raid room's crowd or goal, goes
+by `Sim.crowdHeroes` (`partyCount`, rounded), never `heroes.length`, and the most enemies alive at
+once by `Sim.enemyCap` (`maxEnemies`: 400, and more past four). Up to four plays exactly as it did.
+`PARTY=8` on the balance bot plays one, with `TICKS=1` for what its ticks cost.
+
 Auto alch and Auto equip are local `DisplaySettings`, off by default, so never apply them in `Sim`:
 `GameClient.autoAnswerChest` sends the casket's usual action through `act`, as a click would, and
 Auto alch comes first. Auto equip goes by `Loot.shouldAutoEquip`, as Production Prodigy does in

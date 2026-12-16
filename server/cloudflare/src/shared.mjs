@@ -2,7 +2,7 @@
 // what players send, as server/coop-relay.mjs has them (copied rather than
 // imported, as that file needs Node's http and net)
 
-export const MAX_PARTY = 4;
+export const MAX_PARTY = 8;
 const MAX_UNLOCKED_MAPS = 200;
 export const MAX_ROOMS = 500;
 export const MAX_CONNECTIONS_PER_ADDRESS = 16;

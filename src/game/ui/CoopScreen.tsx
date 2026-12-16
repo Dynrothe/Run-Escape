@@ -1097,6 +1097,9 @@ function LobbyMenu({
 // they're down or gone. With loadoutOf (a mouse; on a touch screen they're under the stick),
 // clicking one opens their loadout beside them (TeammatePeek); again, or on another, closes it or
 // moves it. The run goes on: it's a look, not a menu.
+// Teammates past which a phone shows them small (ui-party-many)
+const MANY_TEAMMATES = 4;
+
 export const PartyFrames = memo(function PartyFrames({
     party,
     loadoutOf,
@@ -1107,7 +1110,9 @@ export const PartyFrames = memo(function PartyFrames({
     useLang();
     const [open, setOpen] = useState<number>();
     return (
-        <div className="ui-party">
+        // A party past four (MANY_TEAMMATES or more to show) gets small frames on a phone, so they
+        // stay clear of the HUD's slots above them (Mobile.css)
+        <div className={"ui-party" + (party.length >= MANY_TEAMMATES ? " ui-party-many" : "")}>
             {party.map((member, i) => {
                 const className =
                     "ui-party-member rs-border rs-background" +

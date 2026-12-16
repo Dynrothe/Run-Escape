@@ -24,8 +24,11 @@ export type WeaponDamageBalance = {
     playMode?: Partial<Record<PlayMode, WeaponDamageProfile>>;
     modes?: Partial<Record<PlayMode, Partial<Record<Difficulty, WeaponDamageProfile>>>>;
     // Starting party size; going down or leaving doesn't change weapon damage.
-    partySize?: Partial<Record<1 | 2 | 3 | 4, WeaponDamageProfile>>;
+    partySize?: Partial<Record<PartySize, WeaponDamageProfile>>;
 };
+
+// A party's size, one to MAX_PARTY (content/coop.ts)
+export type PartySize = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 // Leave authored weapon balance unchanged unless a rule is explicitly added.
 export const WEAPON_DAMAGE_BALANCE: WeaponDamageBalance = {};

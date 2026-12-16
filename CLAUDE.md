@@ -304,7 +304,7 @@ CA=1 MAP=lumbridge META=max ARMOURY=max bun run tsx scripts/game/simulate-run.ts
 - **Run every map that's affected**, not only Lumbridge. A change can help one map and hurt another.
 - For a change to one combat style, compare all three styles, so you can see the gap between them.
 - For a change to co-op's balance (`content/balance.ts`, `content/coop.ts`, or anything a party does differently), run
-  `PARTY=2` and `PARTY=4` too. The bot plays each player on their own, with no teamwork.
+  `PARTY=2`, `PARTY=4` and `PARTY=8` too. The bot plays each player on their own, with no teamwork.
 - For hard mode's numbers, compare `HARD=1` with normal on the same seeds, and use at least 6 seeds:
   with 3, a lower multiplier can come out harder. Go by wins as well as how long runs last: the bot
   can't win on some maps even on normal, and on early maps it lasts until the final boss either way.

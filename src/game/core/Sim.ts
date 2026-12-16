@@ -19,6 +19,7 @@ import {
 import { getCharacter } from "../content/characters";
 import {
     EXTRA_REVIVE_PRICE,
+    MAX_ENEMIES,
     OLD_MAN_REVIVE_CHANCE,
     PLAYER_GONE,
     PartyScale,
@@ -30,6 +31,8 @@ import {
     REVIVE_SPOTANIM,
     bossCopies,
     getPartyScale,
+    maxEnemies,
+    partyCount,
 } from "../content/coop";
 import { DamageKind } from "../content/damageKinds";
 import {
@@ -703,7 +706,6 @@ const MAX_PILES: Partial<Record<PickupKind, number>> = { bones: 400, coins: 100 
 // it, and coins do the same
 const PILE_INTERVAL = 25;
 const PILE_RADIUS = 2;
-const MAX_ENEMIES = 400;
 const MAX_EFFECTS = 160;
 // A meteor's dark (BossAttackDef.meteor): it comes down over this share of the windup, and the
 // light comes back over this many seconds once it's landed or broken
@@ -5041,10 +5043,10 @@ export class Sim {
         const soloCrowd = roundCrowd(this.round) * (this.hardCrowd ? HARD_CROWD : 1);
         const crowd = soloCrowd * this.partyScale.crowd;
         const alive = this.countAlive();
-        const maxAlive = Math.min(Math.round(wave.maxAlive * crowd), MAX_ENEMIES);
+        const maxAlive = Math.min(Math.round(wave.maxAlive * crowd), this.enemyCap);
         if (this.heroes.length > 1) {
             const alone = Math.min(wave.maxAlive * soloCrowd, MAX_ENEMIES);
-            const bigger = Math.min(wave.maxAlive * crowd, MAX_ENEMIES) / alone;
+            const bigger = Math.min(wave.maxAlive * crowd, this.enemyCap) / alone;
             this.partyXp = (this.partyScale.crowd * this.partyScale.xp) / bigger;
         }
         const minAlive = Math.min(Math.round(wave.minAlive * crowd), maxAlive);
@@ -5104,6 +5106,17 @@ export class Sim {
             this.emit({ type: "playerShout", text: lines[this.rng.int(lines.length)] });
             this.nextPlayerChatSeconds = this.seconds + this.rng.range(...fun.playerChat.every);
         }
+    }
+
+    // How many players a raid's or puzzle's crowd and goals are sized for: the party, counting
+    // each past FULL_PARTY as half (partyCount), to a whole number
+    private get crowdHeroes(): number {
+        return Math.round(partyCount(this.heroes.length));
+    }
+
+    // The most enemies alive at once: more for a party past FULL_PARTY (content/coop.ts)
+    private get enemyCap(): number {
+        return maxEnemies(this.heroes.length);
     }
 
     private countAlive(): number {
@@ -6735,7 +6748,7 @@ export class Sim {
             }
         }
         const count = Math.min(spawns.count, (spawns.max ?? SPAWNS_MAX) - own);
-        if (count <= 0 || this.countAlive() >= MAX_ENEMIES) {
+        if (count <= 0 || this.countAlive() >= this.enemyCap) {
             return;
         }
         const weights = spawns.enemies.map((e) => e.weight);
@@ -10490,7 +10503,7 @@ export class Sim {
         boss.x = boss.prevX = at.x;
         boss.y = boss.prevY = at.y;
         boss.vx = boss.vy = 0;
-        const party = 1 + 0.5 * Math.max(0, this.heroes.length - 1);
+        const party = 1 + 0.5 * Math.max(0, partyCount(this.heroes.length) - 1);
         if (
             fight.stand.hpAt - boss.hp >= boss.maxHp * stand.moveAfter * party ||
             this.tick - fight.stand.since >= secondsToTicks(stand.moveSeconds)
@@ -12972,7 +12985,7 @@ export class Sim {
         const palm = this.spawnEnemy(getEnemy(CRONDIS_PALMS[0].id), "normal", def.palm);
         const goal =
             CRONDIS.goal +
-            CRONDIS.perHero * (this.heroes.length - 1) +
+            CRONDIS.perHero * (this.crowdHeroes - 1) +
             Math.round(CRONDIS.perLevel * this.tombsPathWeight);
         if (palm) {
             palm.noDrops = true;
@@ -15225,7 +15238,7 @@ export class Sim {
         const tick = this.tick;
         const fiends = this.enemies.filter((e) => !e.dead && e.def.id === def.enemyId);
         // Two at a time on hard, and twice as many up
-        const most = (def.most + this.heroes.length - 1) * (this.hard ? 2 : 1);
+        const most = (def.most + this.crowdHeroes - 1) * (this.hard ? 2 : 1);
         if (tick >= puzzle.nextFiendTick && anyLit) {
             puzzle.nextFiendTick = tick + secondsToTicks(def.every);
             for (let i = 0; i < (this.hard ? 2 : 1) && fiends.length + i < most; i++) {
@@ -15281,7 +15294,7 @@ export class Sim {
         puzzle.nextCrowdTick = this.tick + secondsToTicks(crowd.every);
         const ids = crowd.enemies.map((e) => e.id);
         const alive = this.enemies.filter((e) => !e.dead && ids.includes(e.def.id)).length;
-        if (alive >= crowd.most * this.heroes.length) {
+        if (alive >= crowd.most * this.crowdHeroes) {
             return;
         }
         this.useSpawnHero();
@@ -15747,7 +15760,7 @@ export class Sim {
             grubs: this.heroes.map(() => 0),
             feeding: this.heroes.map(() => 0),
             fed: 0,
-            goal: (this.hard ? def.hard.goal : def.goal) + def.perHero * (this.heroes.length - 1),
+            goal: (this.hard ? def.hard.goal : def.goal) + def.perHero * (this.crowdHeroes - 1),
             clouds: [],
             scavengerUid: scavenger?.uid ?? -1,
             fedTick: tick,
@@ -15834,7 +15847,7 @@ export class Sim {
                 puzzle.clouds.push({ ...at, until: this.tick + ticks, nextTick: this.tick });
                 this.addEffect(def.poison.spotAnim, at.x, at.y, 0, ticks, 0, true);
             } else {
-                for (let i = 0; i < def.bats.count * this.heroes.length; i++) {
+                for (let i = 0; i < def.bats.count * this.crowdHeroes; i++) {
                     this.useSpawnHero();
                     const spot = this.walkableSpot(
                         at.x + this.rng.range(-1.5, 1.5),
@@ -31003,7 +31016,7 @@ export class Sim {
         count: number,
         style: CombatStyle,
     ): Enemy[] {
-        const near = this.nearestEnemies(x, y, range, MAX_ENEMIES, style);
+        const near = this.nearestEnemies(x, y, range, this.enemyCap, style);
         // Sorting is stable, so equally tough ones stay nearest first
         return near.sort((a, b) => b.maxHp - a.maxHp).slice(0, count);
     }
@@ -31017,7 +31030,7 @@ export class Sim {
         count: number,
         style: CombatStyle,
     ): Enemy[] {
-        const near = this.nearestEnemies(x, y, range, MAX_ENEMIES, style);
+        const near = this.nearestEnemies(x, y, range, this.enemyCap, style);
         const later = (enemy: Enemy) =>
             enemy.venomEnd >= this.tick || fm.hypot(enemy.x - x, enemy.y - y) > VENOM_SPREAD_RANGE;
         // Sorting is stable, so each half stays nearest first

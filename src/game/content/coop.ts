@@ -1,4 +1,4 @@
-// Co-op: two to four players in one run. Everyone's weapons are on the same
+// Co-op: two to eight players in one run. Everyone's weapons are on the same
 // crowd, so it comes bigger and tougher with each player past the first, and
 // bosses keep up with the party's damage. The crowd's attention is split
 // between the players, so its hits are harder too. The run's level is shared
@@ -8,7 +8,32 @@
 // goes down or leaves, counting each of them as half a player (PLAYER_GONE),
 // so the rest have it easier but not as easy as a party that size.
 
-export const MAX_PARTY = 4;
+export const MAX_PARTY = 8;
+
+// Up to FULL_PARTY players, each counts in full for how big and tough the run is; each past it counts
+// for PAST_FULL_PARTY of one, so eight play about as four do rather than wiping in minutes
+// (docs/plans/eight-player-coop.md has the sims)
+export const FULL_PARTY = 4;
+const PAST_FULL_PARTY = 0.5;
+
+// How many players a party counts as for its scale and its crowds: itself, up to FULL_PARTY
+export function partyCount(players: number): number {
+    const capped = Math.min(players, MAX_PARTY);
+    return capped <= FULL_PARTY ? capped : FULL_PARTY + (capped - FULL_PARTY) * PAST_FULL_PARTY;
+}
+
+// The most enemies alive at once (Sim's crowd and every spawn stop there): a party bigger than
+// FULL_PARTY can have MORE_ENEMIES_PER_PLAYER more for each player past it
+export const MAX_ENEMIES = 400;
+const MORE_ENEMIES_PER_PLAYER = 150;
+export const MAX_ENEMIES_EVER = MAX_ENEMIES + MORE_ENEMIES_PER_PLAYER * (MAX_PARTY - FULL_PARTY);
+
+export function maxEnemies(players: number): number {
+    return (
+        MAX_ENEMIES +
+        MORE_ENEMIES_PER_PLAYER * Math.max(0, Math.min(players, MAX_PARTY) - FULL_PARTY)
+    );
+}
 
 // How much of a player one who's down or gone still counts for in the
 // party's scale
@@ -57,7 +82,7 @@ export function bossCopies(players: number, hard: boolean): number {
 }
 
 export function getPartyScale(players: number): PartyScale {
-    const extra = Math.max(0, Math.min(players, MAX_PARTY) - 1);
+    const extra = Math.max(0, partyCount(players) - 1);
     return {
         crowd: 1 + CROWD_PER_PLAYER * extra,
         hp: 1 + HP_PER_PLAYER * extra,

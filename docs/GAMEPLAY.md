@@ -1334,7 +1334,7 @@ version and how to run it.
       them and gets what they bring. The Mysterious Old Man's and the Quiz Master's offers are
       theirs to choose from while the run waits, paid for from the shared coins. Ignore the
       Sandwich lady and everyone still standing gets the baguette.
-    - A **boss** comes as a pair, or on hard mode one for each player, each turning up by a
+    - A **boss** comes as a pair, or on hard mode one for each player (up to eight), each turning up by a
       different player. Between them the copies have one boss's hitpoints and experience, and its
       loot drops with the last to fall, so a party fights more bosses rather than bigger ones.
       Every copy of a final boss must fall to win, or to move an endless run on. Slash Bash and
@@ -1360,7 +1360,10 @@ version and how to run it.
       10% harder hits. Bones are worth 12% less for each, so with the bigger crowd the party
       levels about as fast as a player on their own (worth more when the crowd is at its cap and
       can grow no bigger). It eases off as players go down or leave, each still counting as half
-      a player, so the last one of four standing faces a crowd made for two and a half.
+      a player, so the last one of four standing faces a crowd made for two and a half. Past four
+      players, each one more counts as half a player, so a party of eight faces a crowd made for
+      six, with room for more of them at once (up to 1000 rather than 400). Raid rooms' crowds and
+      goals that grow with each player count the same way.
     - Enemies go for whoever's **nearest**, and pickups fly to whoever's nearest.
     - A player who falls with no ring of life left (it saves you as it does on your own) is
       **down**, lying where they fell and watching a teammate who's still up. The run goes
