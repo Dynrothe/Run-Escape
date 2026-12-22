@@ -1657,25 +1657,35 @@ export function getFinishedQuests(save: SaveData, run?: RunSummary): QuestDef[] 
     });
 }
 
-// Whether an endless run got further than any before it on its map (hard mode
-// keeps its own records): a later round, or as far but longer
+// Whether an endless run got further than any before it on its map (hard mode, fast mode and
+// each set of remixes keep their own records): a later round, or as far but longer
 export function isEndlessRecord(save: SaveData, run: RunSummary): boolean {
-    // A fast run with relics on sets none (recordFast)
-    if (isDevMap(run.mapId) || (run.fast && !isRelicFree(run))) {
+    // A fast run or a remixed one with relics on sets none (recordFast, recordRemix)
+    if (isDevMap(run.mapId) || ((run.fast || isRemixed(run)) && !isRelicFree(run))) {
         return false;
     }
-    const fast = save.fastRecords?.[run.mapId];
-    const best = run.fast
-        ? run.hard
-            ? fast?.hardEndless
-            : fast?.endless
-        : (isHardRecord(run) ? save.hardEndlessBest : save.endlessBest)[run.mapId];
+    const best = getEndlessBest(save, run);
     const round = run.round ?? 1;
     return !best || round > best.round || (round === best.round && run.seconds > best.seconds);
 }
 
+// The record an endless run is up against: the one recordRun would put it in
+function getEndlessBest(
+    save: SaveData,
+    run: RunSummary,
+): { round: number; seconds: number } | undefined {
+    if (run.fast) {
+        const fast = save.fastRecords?.[run.mapId];
+        return run.hard ? fast?.hardEndless : fast?.endless;
+    }
+    if (isRemixed(run)) {
+        return save.remixVictories?.[remixKey(run.mapId, cleanRemixes(run.remixes))]?.endless;
+    }
+    return (isHardRecord(run) ? save.hardEndlessBest : save.endlessBest)[run.mapId];
+}
+
 // A run with remixes on (content/remixes.ts)
-export function isRemixed(run: RunSummary): boolean {
+export function isRemixed(run: Pick<RunSummary, "remixes">): boolean {
     return (run.remixes?.length ?? 0) > 0;
 }
 
@@ -1748,13 +1758,16 @@ export function getRemixBest(save: SaveData, mapId: string): number {
 }
 
 // No relics on (content/relics.ts): hard mode's records are relic-free
-export function isRelicFree(run: RunSummary): boolean {
+export function isRelicFree(run: Pick<RunSummary, "relics">): boolean {
     return !run.relics || run.relics.length === 0;
 }
 
-// A hard run that sets hard mode's records: one with no relics on
-export function isHardRecord(run: RunSummary): boolean {
-    return run.hard === true && isRelicFree(run) && !run.fast;
+// A hard run that sets hard mode's records: one with no relics on, and neither fast nor remixed
+// (those keep their own)
+export function isHardRecord(
+    run: Pick<RunSummary, "hard" | "relics" | "fast" | "remixes">,
+): boolean {
+    return run.hard === true && isRelicFree(run) && !run.fast && !isRemixed(run);
 }
 
 // What a record keeps of the run that set it

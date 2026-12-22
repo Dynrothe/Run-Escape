@@ -50,6 +50,8 @@ the version in the corner).
     - The Maiden's blood pools sting for less and for less long.
 - Monsters that shoot can't bury you in shots: only a few fly at you at once, a moment apart, and
   in raids they hit for half. The Nylocas hall is back to its full crowd. Fixed by DanielTate.
+- The results of a remixed run no longer say it's your furthest endless run on the map, or your
+  first win on hard, when neither was kept. They name the remixed map's own endless record instead.
 - Monsters no longer turn up behind walls with a long way round to you: in mazes like Sotetseg's
   room they took over a minute to arrive. They now come from somewhere a short walk away. Fixed
   by DanielTate.

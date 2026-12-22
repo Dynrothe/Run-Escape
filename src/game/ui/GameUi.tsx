@@ -215,6 +215,7 @@ import { GAME_VERSION } from "./changelog";
 import { formatCompact, formatShare } from "./formatCompact";
 import { releaseFocus, useMenuKeys } from "./menuKeys";
 import { Notice, loadNotice, markNoticeSeen, shouldShowNotice } from "./notice";
+import { remixedMapName } from "./remixedMapName";
 import { ClassicResults } from "./results/ClassicResults";
 import { useDialog } from "./useDialog";
 import { useHoverIntent } from "./useHoverIntent";
@@ -2930,18 +2931,6 @@ function InvocationDetails({ save, map }: { save: SaveData; map: MapDef }): JSX.
             <InvocationBadges best={best?.points ?? 0} />
         </div>
     );
-}
-
-// A map with remixes in its name: theirs before it ("Frozen Lumbridge", "Fallen Inferno")
-export function remixedMapName(map: MapDef, remixes: readonly RemixId[]): string {
-    const name = mapName(map);
-    if (remixes.length === 0) {
-        return name;
-    }
-    return t("ui.remix.map_name", {
-        remixes: remixPrefix(remixes),
-        map: getLang() === "en" ? name.replace(/^The /, "") : name,
-    });
 }
 
 // Remixes on the map's card (content/remixes.ts): a switch for each the map takes, lit once it's
