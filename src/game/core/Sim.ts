@@ -626,6 +626,12 @@ const SPAWN_MAX_DISTANCE = 24;
 // Bosses turn up a little closer, so the fight starts soon
 const BOSS_SPAWN_MIN_DISTANCE = 12;
 const BOSS_SPAWN_MAX_DISTANCE = 16;
+// The longest walk to the player a spawn spot may take, as a share of its furthest straight-line
+// distance: in a maze (the Theatre's Sotetseg room) a spot that's close as the crow flies can be a
+// walk of hundreds of tiles round the walls, and its enemies took over a minute to arrive
+const SPAWN_MAX_WALK = 1.5;
+// FlowField's cost for one straight step
+const FLOW_STEP_COST = 10;
 // One that turns up inside the boss square (RunEventDef inArena): this near the player
 const ARENA_SPAWN_MIN_DISTANCE = 4;
 // Seconds an event's own line stays on screen (RunEventDef.message): long enough to read a line
@@ -5139,6 +5145,8 @@ export class Sim {
         inside?: (x: number, y: number) => boolean,
     ) {
         const player = this.player;
+        // A spot that's all right but for its walk, for when none is near enough on foot
+        let farWalk: { x: number; y: number } | undefined;
         for (let attempt = 0; attempt < 16; attempt++) {
             const a =
                 angle !== undefined && attempt < 4
@@ -5153,10 +5161,23 @@ export class Sim {
                 !this.besideATeammate(x, y, minDistance) &&
                 !avoid?.some((taken) => fm.hypot(taken.x - x, taken.y - y) < BOSS_COPY_GAP)
             ) {
-                return { x, y };
+                if (this.walkWithin(def, x, y, maxDistance * SPAWN_MAX_WALK)) {
+                    return { x, y };
+                }
+                farWalk ??= { x, y };
             }
         }
-        return undefined;
+        return farWalk;
+    }
+
+    // Whether an enemy here can walk to the player in this many tiles, by the flow field. Ghosts
+    // and fliers go over walls, so for them it's the straight line that counts.
+    private walkWithin(def: EnemyDef, x: number, y: number, tiles: number): boolean {
+        // Before the field's first worked out (a test's sim, nothing stepped yet) there's no walk
+        if (def.ghost || def.flies || this.flowField.targetX < 0) {
+            return true;
+        }
+        return this.flowField.getCost(Math.floor(x), Math.floor(y)) <= tiles * FLOW_STEP_COST;
     }
 
     // A Tombs room's way in for its next enemy: any not right by someone still in the fight (a

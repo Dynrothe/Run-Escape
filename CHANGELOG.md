@@ -15,6 +15,8 @@ the version in the corner).
 
 - Verzik's lightning strikes on the ground in the Theatre are called that now, so you can tell
   them from her lightning bolts.
+- With monsters reaching you sooner, they hit a little softer in the Theatre of Blood, Karamja,
+  Fremennik and the Stranglewood, so those stay as hard as they were.
 
 ### Fixed
 
@@ -44,6 +46,9 @@ the version in the corner).
     - The Maiden's blood pools sting for less and for less long.
 - Monsters that shoot can't bury you in shots: only a few fly at you at once, a moment apart, and
   in raids they hit for half. The Nylocas hall is back to its full crowd. Fixed by DanielTate.
+- Monsters no longer turn up behind walls with a long way round to you: in mazes like Sotetseg's
+  room they took over a minute to arrive. They now come from somewhere a short walk away. Fixed
+  by DanielTate.
 
 ## 0.43.0 - 2026-12-15
 
