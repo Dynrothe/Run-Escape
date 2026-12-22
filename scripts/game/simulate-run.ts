@@ -11,6 +11,7 @@
 //   ARMOURY=max bun run tsx scripts/game/simulate-run.ts     # all gear upgraded in the Armoury (none by default)
 //   ENDLESS=1 bun run tsx scripts/game/simulate-run.ts       # an endless run (up to 90 minutes)
 //   HARD=1 bun run tsx scripts/game/simulate-run.ts          # on hard mode
+//   FAST=1 bun run tsx scripts/game/simulate-run.ts          # fast mode (content/fast.ts)
 //   PET=butch bun run tsx scripts/game/simulate-run.ts       # with a fighting pet along
 //   TROPHIES=dark_relic MAP=theatre_of_blood ...             # with raid chest finds had
 //   EXPERT=1 MAP=theatre_of_blood ...  # a raid's expert mode (hard, and the Nylocas's colours)
@@ -145,6 +146,7 @@ let map = getMap(
 );
 const endless = process.env.ENDLESS === "1";
 const hard = process.env.HARD === "1";
+const fast = process.env.FAST === "1";
 const expert = process.env.EXPERT === "1";
 // The weapons, passives and items brought in by map tasks: all of them, or none
 const unlockedItems = process.env.UNLOCKS === "none" ? new Set<string>() : undefined;
@@ -337,6 +339,7 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
         unlockedItems,
         endless,
         hard,
+        fast,
         actStep,
         expert,
         armoury,
@@ -1020,6 +1023,7 @@ function runParty(characterId: string, seed: number) {
         spawnY: START.y,
         endless,
         hard,
+        fast,
         actStep,
         expert,
         invocations,

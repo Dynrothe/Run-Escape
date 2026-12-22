@@ -158,6 +158,7 @@ import {
     isEndlessRecord,
     isEndlessUnlocked,
     isExpertUnlocked,
+    isFastUnlocked,
     isGauntletHardOpen,
     isGauntletOpen,
     isHardRecord,
@@ -1797,7 +1798,10 @@ export class GameClient implements GameFrameHandler {
             }
             // Another map: the room's next run isn't the Vault's any more (and Cards only can be
             // the room's again)
-            this.store.set({ vaultRoom: undefined });
+            this.store.set({
+                vaultRoom: undefined,
+                fast: this.store.getSnapshot().fast && isFastUnlocked(this.save, mapId),
+            });
             this.refreshCoopLoadout();
             this.coop.setMap(
                 mapId,
@@ -1811,6 +1815,7 @@ export class GameClient implements GameFrameHandler {
             mapId,
             endless: snapshot.endless && isEndlessUnlocked(this.save, mapId),
             hard: snapshot.hard && isHardUnlocked(this.save, mapId),
+            fast: snapshot.fast && isFastUnlocked(this.save, mapId),
             expert: snapshot.expert && isExpertUnlocked(this.save, mapId),
             remixes: this.openRemixes(mapId, snapshot.remixes),
             awaken: snapshot.awaken && canAwaken(this.save, mapId),
@@ -1868,6 +1873,17 @@ export class GameClient implements GameFrameHandler {
         if (hard || isHardUnlocked(this.save, mapId)) {
             // Expert is hard mode too: off with it
             this.store.set(hard ? { hard: false, expert: false } : { hard: true });
+        }
+    }
+
+    // Fast mode (content/fast.ts), for a map that's been beaten. Hosting a room it's the host's
+    // own, as remixes are: it goes on the run in GameStart, not through the relay.
+    toggleFast(): void {
+        const { mapId, fast } = this.store.getSnapshot();
+        const room = this.hostedRoom();
+        const id = room?.mapId ?? mapId;
+        if (fast || isFastUnlocked(this.save, id)) {
+            this.store.set({ fast: !fast });
         }
     }
 
@@ -2123,6 +2139,9 @@ export class GameClient implements GameFrameHandler {
                 map.fun !== undefined ||
                 (room.endless && (anyMap || isEndlessUnlocked(this.save, map.id))),
             hard: room.hard === true && (anyMap || isHardUnlocked(this.save, map.id)),
+            // The host's own, as their remixes are
+            ...(this.store.getSnapshot().fast &&
+                isFastUnlocked(this.save, map.id) && { fast: true }),
             // An act's map is at the host's step (content/acts.ts)
             ...(map.act && { actStep: getActStep(map, this.save.mapVictories) }),
             stage: getFightStage(this.save, map.id),
@@ -2647,6 +2666,9 @@ export class GameClient implements GameFrameHandler {
         if (!isHardUnlocked(save, this.store.getSnapshot().mapId)) {
             this.store.set({ hard: false });
         }
+        if (!isFastUnlocked(save, this.store.getSnapshot().mapId)) {
+            this.store.set({ fast: false });
+        }
         // Its own body and outfit, if it's another
         if (JSON.stringify(save.look) !== lookWas) {
             this.previewedLook = undefined;
@@ -2782,6 +2804,7 @@ export class GameClient implements GameFrameHandler {
             ? gauntlet.hard
             : plain && snapshot.hard && isHardUnlocked(this.save, mapId);
         const expert = plain && snapshot.expert && isExpertUnlocked(this.save, mapId);
+        const fast = plain && snapshot.fast && isFastUnlocked(this.save, mapId);
         const characterId = vault?.characterId ?? getMapCharacter(map) ?? snapshot.characterId;
         // Card collection only, when it's on and the collection can play it (never the Vault's,
         // which is the same run for everyone)
@@ -2834,6 +2857,7 @@ export class GameClient implements GameFrameHandler {
             pet,
             endless,
             hard,
+            fast,
             expert,
             raidTeleports: RAID_TELEPORTS,
             raidPortals: getRaidPortals(this.save, mapId),
@@ -2962,6 +2986,7 @@ export class GameClient implements GameFrameHandler {
             spawnY: map.spawn.y,
             endless: game.endless,
             hard: game.hard,
+            fast: game.fast === true,
             actStep: game.actStep,
             stage: game.stage,
             invocations: game.invocations,
@@ -3928,7 +3953,7 @@ export class GameClient implements GameFrameHandler {
         const unlockedItems = lockedItems.filter((i) => this.save.unlockedItems.includes(i.id));
         if (unlockedMap) {
             // Ready for the next run
-            this.store.set({ mapId: unlockedMap.id, endless: false, hard: false });
+            this.store.set({ mapId: unlockedMap.id, endless: false, hard: false, fast: false });
         }
         // Teammates' pages too, unless one of them has a number that isn't
         const players = getPlayerResultViews(sim);

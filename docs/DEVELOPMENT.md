@@ -4008,6 +4008,21 @@ of its own.
 
 The tests fake `navigator.getGamepads`. In a browser, an init script that replaces it does the same.
 
+### Fast mode
+
+Fast mode (`content/fast.ts`) is a switch on the setup bar after Hard, open once a map's been beaten
+(`isFastUnlocked`), on any map with waves (`takesFast`: not a map that's one boss fight, nor one to
+walk round). `Sim.fast` multiplies the waves' crowd (`FAST_CROWD`, with hard mode's and the
+party's: spawn rate, and how many are about at once, `MAX_ENEMIES` still the cap) and spawns wave
+monsters, and relocates far ones, at `FAST_SPAWN_MIN_DISTANCE` to `FAST_SPAWN_MAX_DISTANCE` tiles
+instead of 19 to 24. Bosses, events, elites and the run's length aren't touched, nor experience or
+coins. A run's `RunResult.fast` keeps its records apart: `recordRun` puts a fast run's wins and
+endless rounds in `SaveData.fastRecords` (optional, relic-free) and none of the map's others
+(hard, act, invocation, remix), while `mapVictories`, quests and unlocks count it as any win.
+`isHardRecord` is false for one, so it's never a first hard win. In co-op it's the host's, as
+their remixes are: `GameStart.fast`, with no relay change, so guests don't see the switch in the
+room. `FAST=1` runs it in `simulate-run.ts` and `simulate-tombs.ts`.
+
 ### Saves
 
 The save is in localStorage under `rune-survivors-save` (`LocalSaveStore` in `core/save.ts`). A

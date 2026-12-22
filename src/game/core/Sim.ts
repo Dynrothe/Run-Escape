@@ -47,6 +47,12 @@ import {
 } from "../content/endless";
 import { ENEMY_BY_ID, getEnemy } from "../content/enemies";
 import {
+    FAST_CROWD,
+    FAST_SPAWN_MAX_DISTANCE,
+    FAST_SPAWN_MIN_DISTANCE,
+    takesFast,
+} from "../content/fast";
+import {
     ANCIENT_FOCUS,
     BlessingId,
     BLESSINGS as GAUNTLET_BLESSINGS,
@@ -1045,6 +1051,8 @@ export type SimOptions = {
     endless?: boolean;
     // Everything on the map tougher, for more coins (see hard.ts)
     hard?: boolean;
+    // The waves twice as fast, and closer (see fast.ts). Ignored on a map without waves.
+    fast?: boolean;
     // A raid's expert mode: hard mode, and the Nylocas only hurt by their own style
     // (EnemyDef.onlyStyle, BossDef.colours). Ignored off a raid.
     expert?: boolean;
@@ -1130,6 +1138,8 @@ export type RunResult = {
     mapId: string;
     endless: boolean;
     hard: boolean;
+    // Fast mode (content/fast.ts)
+    fast?: boolean;
     // A raid's expert mode (hard as well)
     expert: boolean;
     // A fight in parts: which this run was (MapDef.stages)
@@ -2154,6 +2164,8 @@ export class Sim {
     readonly difficulty: { hp: number; damage: number };
     readonly endless: boolean;
     readonly hard: boolean;
+    // Fast mode (content/fast.ts): the waves twice as fast, and closer
+    readonly fast: boolean;
     readonly expert: boolean;
     // The invocations on (content/invocations.ts): the Tombs of Amascut's, and the raid level they
     // come to; or a run's (RUN_SET, maps.ts takesInvocations), hard mode's preset among them
@@ -2917,6 +2929,7 @@ export class Sim {
         // Fun maps are endless from the start
         this.endless = (options.endless ?? false) || this.map.fun !== undefined;
         this.expert = (options.expert ?? false) && this.map.raid !== undefined;
+        this.fast = (options.fast ?? false) && takesFast(this.map);
         // The Tombs go by their invocations instead. A map with the runs' board has hard mode as a
         // preset of them, so its hard runs play as they always have.
         const board = this.map.tombs ? TOMBS_SET : takesInvocations(this.map) ? RUN_SET : undefined;
@@ -3506,6 +3519,7 @@ export class Sim {
             mapId: this.map.id,
             endless: this.endless,
             hard: this.hard,
+            ...(this.fast && { fast: true }),
             expert: this.expert,
             ...(this.map.stages && { stage: this.stage }),
             ...(this.hero.raidChest && { raidChest: this.hero.raidChest }),
@@ -5054,7 +5068,10 @@ export class Sim {
         const wave = this.currentWave();
         // Endless runs' later rounds bring bigger crowds, and so do hard mode
         // and co-op's players
-        const soloCrowd = roundCrowd(this.round) * (this.hardCrowd ? HARD_CROWD : 1);
+        const soloCrowd =
+            roundCrowd(this.round) *
+            (this.hardCrowd ? HARD_CROWD : 1) *
+            (this.fast ? FAST_CROWD : 1);
         const crowd = soloCrowd * this.partyScale.crowd;
         const alive = this.countAlive();
         const maxAlive = Math.min(Math.round(wave.maxAlive * crowd), MAX_ENEMIES);
@@ -5404,8 +5421,8 @@ export class Sim {
                 ? this.findSpawnPoint(def, BOSS_SPAWN_MIN_DISTANCE, BOSS_SPAWN_MAX_DISTANCE)
                 : this.findSpawnPoint(
                       def,
-                      SPAWN_MIN_DISTANCE,
-                      SPAWN_MAX_DISTANCE,
+                      this.fast ? FAST_SPAWN_MIN_DISTANCE : SPAWN_MIN_DISTANCE,
+                      this.fast ? FAST_SPAWN_MAX_DISTANCE : SPAWN_MAX_DISTANCE,
                       def.faction !== undefined ? this.factionAngle(def.faction) : undefined,
                   );
         }
@@ -6376,7 +6393,14 @@ export class Sim {
         const angle = player.moving
             ? fm.atan2(player.facingY * side, player.facingX * side)
             : undefined;
-        const pos = this.findSpawnPoint(enemy.def, SPAWN_MIN_DISTANCE, SPAWN_MAX_DISTANCE, angle);
+        const pos = this.fast
+            ? this.findSpawnPoint(
+                  enemy.def,
+                  FAST_SPAWN_MIN_DISTANCE,
+                  FAST_SPAWN_MAX_DISTANCE,
+                  angle,
+              )
+            : this.findSpawnPoint(enemy.def, SPAWN_MIN_DISTANCE, SPAWN_MAX_DISTANCE, angle);
         if (pos) {
             enemy.x = enemy.prevX = pos.x;
             enemy.y = enemy.prevY = pos.y;

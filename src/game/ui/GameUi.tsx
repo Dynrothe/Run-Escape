@@ -60,6 +60,7 @@ import {
     isActOut,
 } from "../content/acts";
 import { characterDescription, characterName, getCharacter } from "../content/characters";
+import { takesFast } from "../content/fast";
 import { formatTime } from "../content/format";
 import { AWAKENERS_ORB_OBJ } from "../content/gauntlet";
 import { invaderName } from "../content/invasions";
@@ -149,6 +150,7 @@ import {
     importSave,
     isEndlessUnlocked,
     isExpertUnlocked,
+    isFastUnlocked,
     isGauntletOpen,
     isHardUnlocked,
     isInvocationsUnlocked,
@@ -1464,8 +1466,11 @@ function CharacterScreen({ ui, client }: ScreenProps): JSX.Element {
                   },
     );
     const modes = map.tombs ? (
-        // The Tombs go by their invocations instead of endless and hard mode
-        <InvocationsButton ui={ui} onOpen={() => setBoard(true)} />
+        // The Tombs go by their invocations instead of endless and hard mode, but can be fast
+        <>
+            <InvocationsButton ui={ui} onOpen={() => setBoard(true)} />
+            <FastSwitch ui={ui} client={client} />
+        </>
     ) : (
         <>
             {/* The invocations first, as in a co-op room's bar */}
@@ -1480,6 +1485,7 @@ function CharacterScreen({ ui, client }: ScreenProps): JSX.Element {
             {!map.raid && <EndlessSwitch ui={ui} client={client} />}
             <HardSwitch ui={ui} client={client} />
             {expertShown && <ExpertSwitch ui={ui} client={client} />}
+            {takesFast(map) && <FastSwitch ui={ui} client={client} />}
         </>
     );
     const back = (
@@ -1767,6 +1773,27 @@ function HardSwitch({ ui, client }: ScreenProps): JSX.Element {
                     : t("ui.hard.tooltip.locked", { map: shownMapName })
             }
             onToggle={() => client.toggleHard()}
+        />
+    );
+}
+
+// Fast mode for the map picked (content/fast.ts), once it's been beaten (open from the start on
+// fun maps). A co-op room's host has one too, their own.
+export function FastSwitch({ ui, client }: ScreenProps): JSX.Element {
+    const mapId = ui.coop.room?.mapId ?? ui.mapId;
+    const open = isFastUnlocked(ui.save, mapId);
+    const shownMapName = mapName(getMap(mapId));
+    return (
+        <ModeSwitch
+            name={t("ui.fast.name")}
+            on={ui.fast && open}
+            locked={open ? undefined : t("ui.endless.beat_map")}
+            tooltip={
+                open
+                    ? t("ui.fast.tooltip.open")
+                    : t("ui.fast.tooltip.locked", { map: shownMapName })
+            }
+            onToggle={() => client.toggleFast()}
         />
     );
 }
@@ -3149,6 +3176,7 @@ function MapDetails({
     const endless = save.endlessBest[map.id];
     const hardWins = save.hardVictories[map.id] ?? 0;
     const hardEndless = save.hardEndlessBest[map.id];
+    const fast = save.fastRecords?.[map.id];
     const shownMapName = mapName(map);
     return (
         <div
@@ -3218,6 +3246,34 @@ function MapDetails({
                             <RecordSetupText record={hardEndless} />
                         </div>
                     )}
+                    {fast && fast.wins > 0 && (
+                        <div className="ui-card-style">
+                            {fast.seconds !== undefined
+                                ? t("ui.map.fast_wins", {
+                                      times: tp("ui.map.beaten_times", fast.wins),
+                                      time: formatTime(fast.seconds),
+                                  })
+                                : t("ui.map.fast_wins_untimed", {
+                                      times: tp("ui.map.beaten_times", fast.wins),
+                                  })}
+                        </div>
+                    )}
+                    {fast?.endless && (
+                        <div className="ui-card-style">
+                            {t("ui.map.fast_endless_best", {
+                                round: fast.endless.round,
+                                time: formatTime(fast.endless.seconds),
+                            })}
+                        </div>
+                    )}
+                    {fast?.hardEndless && (
+                        <div className="ui-card-style">
+                            {t("ui.map.fast_hard_endless_best", {
+                                round: fast.hardEndless.round,
+                                time: formatTime(fast.hardEndless.seconds),
+                            })}
+                        </div>
+                    )}
                 </div>
             </div>
             <div className="ui-card-text ui-card-description">
@@ -3275,6 +3331,15 @@ function MapModes({
             name: t("ui.invocations.title"),
             text: t("ui.invocations.tooltip.locked", { map: name }),
             open: false,
+        });
+    }
+    if (takesFast(map)) {
+        const fastOpen = isFastUnlocked(save, map.id);
+        modes.push({
+            key: "fast",
+            name: t("ui.fast.name"),
+            text: fastOpen ? t("ui.fast.tooltip.open") : t("ui.fast.tooltip.locked", { map: name }),
+            open: fastOpen,
         });
     }
     if (map.raid?.expert && expertShown) {

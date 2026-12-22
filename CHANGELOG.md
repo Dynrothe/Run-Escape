@@ -10,6 +10,9 @@ the version in the corner).
 - Teammates' item cards, by DanielTate: in co-op, pointing at a weapon, passive or piece of gear in
   a teammate's loadout (click their frame on the left) shows its name, level and stats, as your own
   HUD does.
+- Fast mode: a switch beside Hard, once a map's beaten. The waves come twice as fast and turn up
+  just off the screen, while bosses and events keep their times. It works on every map with
+  waves, raids too, goes with Hard and Endless, and keeps its own records. Made by DanielTate.
 
 ### Changed
 
