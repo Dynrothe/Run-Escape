@@ -5,6 +5,11 @@ the version in the corner).
 
 ## Unreleased
 
+### Added
+
+- Co-op: pointing at a weapon, passive or piece of gear in a teammate's loadout (click their frame
+  on the left) shows its name, level and stats, as your own HUD does. Made by DanielTate.
+
 ### Fixed
 
 - In co-op, the message after a teammate revives you gives the time you're safe in seconds, not

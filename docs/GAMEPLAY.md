@@ -1385,7 +1385,8 @@ version and how to run it.
     - Teammates show with their names in green, an arrow at the edge of the screen when they're out
       of view, green dots on the minimap and their hitpoints down the left of the screen. Click
       one there to see their level, weapons, passives and gear beside them (again to close it);
-      the run goes on. On a touch screen the frames stay under the stick, so it's the Party tab.
+      the run goes on. Point at one of those to see its card, as on your own HUD: a weapon's
+      level, stats and evolution, a piece of gear's stats and set. On a touch screen the frames stay under the stick, so it's the Party tab.
     - **Movement prediction** (on by default, in Settings and the pause menu): a player who
       joined a game sees their own character move as soon as they press, then correct to the host.
       It only changes what they see: hits and pickups still follow the host.

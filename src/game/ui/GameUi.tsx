@@ -3831,31 +3831,11 @@ const Slots = memo(function Slots({
                         style={slot ? { borderColor: slot.rarityColor } : undefined}
                         description={
                             slot && (
-                                <>
-                                    <div style={{ color: slot.rarityColor }}>{tl(slot.name)}</div>
-                                    <div className="ui-slot-tip-level">
-                                        {slot.blessing
-                                            ? describeBlessed(slot)
-                                            : slot.level >= slot.maxLevel
-                                              ? t("ui.hud.max_level")
-                                              : t("ui.hud.level_of", {
-                                                    level: slot.level,
-                                                    max: slot.maxLevel,
-                                                })}
-                                    </div>
-                                    {slot.stats?.map((line) => (
-                                        <StatLine
-                                            key={line.text}
-                                            text={line.text}
-                                            english={line.english}
-                                        />
-                                    ))}
-                                    {slot.detail && <div>{slot.detail.text}</div>}
+                                <SlotDescription slot={slot}>
                                     {client && (
                                         <SpecialCountLine client={client} weaponId={slot.id} />
                                     )}
-                                    {slot.evolution && <EvolutionLine {...slot.evolution} />}
-                                </>
+                                </SlotDescription>
                             )
                         }
                     >
@@ -3872,6 +3852,35 @@ const Slots = memo(function Slots({
         </div>
     );
 });
+
+// A weapon's, passive's or blessing's card: its name, level, stats and evolution. The HUD's, and a
+// teammate's loadout beside their frame (TeammatePeek). children add lines before the evolution.
+export function SlotDescription({
+    slot,
+    children,
+}: {
+    slot: SlotView;
+    children?: ReactNode;
+}): JSX.Element {
+    return (
+        <>
+            <div style={{ color: slot.rarityColor }}>{tl(slot.name)}</div>
+            <div className="ui-slot-tip-level">
+                {slot.blessing
+                    ? describeBlessed(slot)
+                    : slot.level >= slot.maxLevel
+                      ? t("ui.hud.max_level")
+                      : t("ui.hud.level_of", { level: slot.level, max: slot.maxLevel })}
+            </div>
+            {slot.stats?.map((line) => (
+                <StatLine key={line.text} text={line.text} english={line.english} />
+            ))}
+            {slot.detail && <div>{slot.detail.text}</div>}
+            {children}
+            {slot.evolution && <EvolutionLine {...slot.evolution} />}
+        </>
+    );
+}
 
 // How far a weapon has got towards its evolution, each half ticked off
 function EvolutionLine({

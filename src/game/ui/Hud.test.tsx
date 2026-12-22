@@ -258,12 +258,14 @@ test("a teammate clicked on the HUD shows their loadout beside them, and the run
             })),
         }),
     );
-    const card = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}`) });
+    // Their frame, not their crossbow's slot in the loadout
+    const card = (name: string) =>
+        screen.getByRole("button", { name: new RegExp(`^${name}(?!')`) });
     expect(screen.queryByRole("group", { name: "Charlie" })).toBeNull();
     fireEvent.click(card("Charlie"));
     const peek = screen.getByRole("group", { name: "Charlie" });
     expect(peek).toHaveTextContent("Charlie · Level 12");
-    expect(within(peek).getByTitle("Charlie's crossbow")).toHaveTextContent("4");
+    expect(within(peek).getByRole("button", { name: "Charlie's crossbow" })).toHaveTextContent("4");
     // Only the slots, not the Party tab's details
     expect(getPartyLoadout).toHaveBeenLastCalledWith(2, false);
     expect(card("Charlie")).toHaveAttribute("aria-expanded", "true");
