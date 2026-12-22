@@ -312,7 +312,8 @@ export const GHORROCK_ENEMIES: EnemyDef[] = [
     },
     // 15:00. He wakes in the prison's mouth, 7 tiles across and never moving, as in OSRS. Every
     // brazier goes out as he wakes. Icicles, a slam up close, his spit from range, gas at the vent
-    // nearest you, and about every fifth attack his freezing gaze: behind an Ice Column, or frozen.
+    // nearest you, and about every fifth attack his freezing gaze: behind an Ice Column, at his feet
+    // or far off, or frozen.
     {
         id: "duke_sucellus",
         name: "Duke Sucellus",

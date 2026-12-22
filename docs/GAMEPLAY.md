@@ -450,10 +450,10 @@ version and how to run it.
 - **Fast mode**: the switch after Hard, open once you've beaten the map (from the start on fun
   maps), on every map with waves, raids and the Tombs of Amascut included. The waves come twice as
   fast: twice as many monsters about at once, turning up 17 to 21 tiles away, just off the screen,
-  rather than 19 to 24. Bosses, events and how long the run lasts keep their normal times. The
+  rather than 19 to 24 (in the Tombs' rooms, where they always have). Bosses, events and how long the run lasts keep their normal times. The
   bigger crowd brings more experience, but coins are worth 30% less, so a fast run pays about what a
-  normal one does (a raid's points pay the same). It goes with hard mode and endless, and keeps its own records (wins, the
-  quickest, endless rounds), relic-free; a fast win still counts as a win on the map for what it
+  normal one does (a raid's points pay the same). It goes with hard mode and endless, and keeps its
+  own records (wins, the quickest, endless rounds), relic-free; a fast win still counts as a win on the map for what it
   opens and for quests, but not for Combat Achievements. In co-op it's the host's switch.
 - **Invocations**: on campaign and Act II maps, once the map's been beaten (in co-op, by everyone in
   the room), the Invocations button in the setup bar opens a board of opt-in handicaps, as the Tombs
@@ -897,7 +897,7 @@ version and how to run it.
       to smother them, those left healing him; and Verzik gets up twice, and as the great spider
       throws her yellows, which only miss you in the glowing pool that comes with each. The
       raid's Nylocas are a little slower than Morytania's, and its green and blue ones shoot from
-      range, so fewer come in their hall than the raid's pace would bring.
+      range: only a few monsters' shots fly at you at once, and in a raid they hit for half.
     - **Teleporters**: once you've killed a room's boss, in any run, its hall has a portal that
       skips straight to it. Three a raid, solo only for now, so a run gets you back to the boss you
       died to quicker.

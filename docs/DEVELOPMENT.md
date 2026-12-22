@@ -2333,10 +2333,10 @@ gap between its `RaidRoomDef.at` and the last room's later, or at once when the 
 quick kill or a portal never lengthens the next room, and a slow boss never shortens it. Enemies'
 hitpoints and damage, and caskets, go by `paceSeconds`: where the room would be in the run with no
 boss time before it, so a long fight doesn't make later rooms tougher either. A room's waves
-(`roomWaves`) keep Lumbridge's pace for where it is in the raid; the Nylocas hall's are scaled by
-`NYLOCAS_HALL_CROWD` (spawn rate, the numbers alive and its ring), as most of its Nylocas shoot and
-at the full pace it cost a player far more than the halls either side. The hall gives fewer kills
-for it, and so less experience before Sotetseg's. Raid bosses' hits are
+(`roomWaves`) keep Lumbridge's pace for where it is in the raid. `NYLOCAS_HALL_CROWD` scales the
+Nylocas hall's (spawn rate, the numbers alive and its ring), as most of its Nylocas shoot: it was
+half until monsters' shots were held to a few at a hero (`CROWD_SHOTS_AT_ONCE`) and halved in a raid
+(`RAID_CROWD_SHOT_DAMAGE`), and is 1, the pace's own, since. Raid bosses' hits are
 lightened to match a faster `attackInterval` (`oftener` in `theatre.ts`), and their bullets can hit
 again after `BULLET_GRACE` rather than a second. The Maiden, the first boss, is the exception: her
 hits are scaled down by `MAIDEN_HIT_SCALE`, and her `bulletGrace` is a full second. Every one has an
@@ -4015,7 +4015,9 @@ Fast mode (`content/fast.ts`) is a switch on the setup bar after Hard, open once
 walk round). `Sim.fast` multiplies the waves' crowd (`FAST_CROWD`, with hard mode's and the
 party's: spawn rate, and how many are about at once, `MAX_ENEMIES` still the cap) and spawns wave
 monsters, and relocates far ones, at `FAST_SPAWN_MIN_DISTANCE` to `FAST_SPAWN_MAX_DISTANCE` tiles
-instead of 19 to 24. Bosses, events, elites and the run's length aren't touched, nor experience.
+instead of 19 to 24 (elites too, though they come no oftener). A Tombs room keeps its own ways in
+and distances, so only its crowd doubles. Bosses, events and the run's length aren't touched, nor
+experience.
 Coins are worth `FAST_COINS` (in `Sim.coinScale`, so the run's prices follow), as twice the crowd
 drops more of them. Combat Achievements don't follow a fast run (`CombatTracker.forRun`), and its
 run report has a mode of its own (`normal_fast`, `hard_fast`, `expert_fast`), which the collector

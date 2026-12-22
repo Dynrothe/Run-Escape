@@ -18860,8 +18860,7 @@ export class Sim {
             }
             this.bulletSources[source] = { attack, enemy };
         }
-        // Straight down the arena (BulletPatternDef.heading), or at the player
-        const aim = pattern.heading === "south" ? -Math.PI / 2 : fm.atan2(windup.dirY, windup.dirX);
+        const aim = this.patternAim(pattern, windup);
         // A spread's or a wall's aimed; a ring's gap is centred on the side asked
         // for, or the ring lands at whatever angle it falls
         let angle = aim;
@@ -19396,6 +19395,12 @@ export class Sim {
     private rowStatues(rows: readonly number[]): ArenaStatue[] {
         const bolts = this.map.features?.bolts;
         return bolts ? rows.flatMap((index) => bolts[index]?.statues ?? []) : [];
+    }
+
+    // Which way a pattern's aimed: straight down the arena (BulletPatternDef.heading), or at the
+    // player. A wall's warning (BossFightView.drawWallAim) goes by it as well.
+    patternAim(pattern: BulletPatternDef, windup: BossWindup): number {
+        return pattern.heading === "south" ? -Math.PI / 2 : fm.atan2(windup.dirY, windup.dirX);
     }
 
     // A gapped volley's bullets, its gap's and how much closer together they are on hard
@@ -22070,7 +22075,7 @@ export class Sim {
             windup.wallGap = this.pickGap(
                 enemy,
                 pattern,
-                fm.atan2(windup.dirY, windup.dirX),
+                this.patternAim(pattern, windup),
                 count,
                 gap,
                 scale,

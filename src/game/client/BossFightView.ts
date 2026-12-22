@@ -2458,8 +2458,9 @@ export class BossFightView {
         const ctx = overlay.ctx;
         const { count, gap, scale: closer } = sim.gapLayout(pattern);
         const spacing = (pattern.spacing ?? pattern.radius * 2.5) / closer;
-        const dirX = windup.dirX;
-        const dirY = windup.dirY;
+        const aim = sim.patternAim(pattern, windup);
+        const dirX = Math.cos(aim);
+        const dirY = Math.sin(aim);
         const from = pattern.from ?? 0;
         const reach = Math.min(pattern.range, 12);
         ctx.strokeStyle = "#ffb060";

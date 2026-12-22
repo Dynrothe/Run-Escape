@@ -39,9 +39,9 @@ the version in the corner).
 - The Corrupted Hunllef's tornadoes are slower than you run, so you can outrun them. Fixed by
   DanielTate.
 - Walls of bullets in the Theatre of Blood (Sotetseg's mazes, the Bloat's flies, Nylocas Vasilias's
-  spit, the Maiden's blood flood) always leave a way through you can reach, near the last one and
-  never against a wall, with an orange line along each bullet's path before it fires. Fixed by
-  DanielTate.
+  spit) leave a way through you can reach, over open ground and near the last one, and orange lines
+  show where the first will go. The Maiden's blood flood opens over clear ground too, and walls in
+  the other raids show their lines. Fixed by DanielTate.
 - Sotetseg's shadow realm gives you a moment between attacks and keeps his faster maze for when he's
   enraged, and his ball of death takes about a third of your hitpoints, not over half. Fixed by
   DanielTate.
