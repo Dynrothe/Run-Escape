@@ -15,10 +15,12 @@ import { TROPHY_BY_ID, trophyName } from "../../content/trophies";
 import type { MapDef } from "../../content/types";
 import { parseWeekKey } from "../../content/vault";
 import type { RaidChest, TombsSummary } from "../../core/Sim";
+import { isHardRecord } from "../../core/save";
 import { fmtNum, list, t, tl, tp } from "../../i18n";
 import { Coins } from "../Coins";
 import { ItemIcon } from "../ItemIcon";
 import { formatCompact } from "../formatCompact";
+import { remixedMapName } from "../remixedMapName";
 
 export type ScreenProps = { ui: UiSnapshot; client: GameClient };
 
@@ -300,9 +302,24 @@ export function resultUnlocks(result: UiSnapshot["result"]): JSX.Element[] {
         );
     const map = mapName(getMap(result.mapId));
     if (result.endlessRecord) {
+        // Named for the record it set: a set of remixes' own, whether it was on hard or not
+        // (a fast run's goes by the map alone), and hard mode's only when it's one of those
         line(
             "endless",
-            t(result.hard ? "ui.result.endless_record_hard" : "ui.result.endless_record", { map }),
+            t(
+                result.fast
+                    ? result.hard
+                        ? "ui.result.endless_record_fast_hard"
+                        : "ui.result.endless_record_fast"
+                    : isHardRecord(result)
+                      ? "ui.result.endless_record_hard"
+                      : "ui.result.endless_record",
+                {
+                    map: result.fast
+                        ? map
+                        : remixedMapName(getMap(result.mapId), result.remixes ?? []),
+                },
+            ),
         );
     }
     if (result.firstHardWin) {

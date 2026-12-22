@@ -1,7 +1,8 @@
 import { CollisionFlag } from "../../../rs/pathfinder/flag/CollisionFlag";
 import { ArenaGrid } from "./ArenaGrid";
 
-const STRAIGHT_COST = 10;
+// What getCost counts for one straight step
+export const STRAIGHT_COST = 10;
 const DIAGONAL_COST = 14;
 const UNREACHED = 0x7fffffff;
 // Jumping a ditch costs as much as walking this far, so enemies near a way

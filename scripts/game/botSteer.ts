@@ -18,6 +18,7 @@ import type { ArenaGrid } from "../../src/game/core/world/ArenaGrid";
 import { findFreeSpot } from "../../src/game/core/world/Collision";
 import { canWalkStraight } from "../../src/game/core/world/FlowField";
 import {
+    alongGap,
     anchorFightMove,
     buttonMove,
     cageGap,
@@ -32,6 +33,7 @@ import {
     laneStep,
     lungeStep,
     offMarks,
+    offSpiralLines,
     offTether,
     openWay,
     otherBlasts,
@@ -39,7 +41,9 @@ import {
     realmMove,
     shelter,
     sidestepBullets,
+    spiralGap,
     stripStep,
+    unlessWalled,
     wallGap,
 } from "./bossReads";
 
@@ -841,26 +845,32 @@ export function fightMove(sim: Sim): { x: number; y: number } | undefined {
     }
     // Out of the marks that hurt of a boss that isn't phased (the Maiden's blood, a slam about to
     // land), as a person steps out of them: a phased boss's are read below, lanes and all
+    // (to a spot clear of them all, not straight out of one into the next)
     if (dodges && !phase) {
-        for (const hazard of sim.hazards) {
-            const ground = hazard.attack.ground;
-            if (!ground || ground.safe || ground.smother) {
-                continue;
-            }
-            const lingering = hazard.lingerEnd > sim.tick;
-            const landing = hazard.landTick >= sim.tick;
-            const dx = player.x - hazard.x;
-            const dy = player.y - hazard.y;
-            const away = Math.hypot(dx, dy);
-            if ((lingering || landing) && away < hazard.radius + player.radius + 0.3) {
-                return away > 0.001 ? { x: dx / away, y: dy / away } : { x: 1, y: 0 };
-            }
+        // Not out onto a spiral's lines (Xarpus's acid under you while his spray's still flying)
+        const room = inSquare(sim);
+        const lines = offSpiralLines(sim);
+        // and not into a wall: a spot through one has the hero pressing on it, out of nothing
+        const open = (x: number, y: number) =>
+            room(x, y) && canWalkStraight(sim.grid, player.x, player.y, x, y);
+        const off = offMarks(sim, (x, y) => open(x, y) && lines(x, y)) ?? alongGap(sim, open);
+        if (off) {
+            return off;
         }
     }
     if (dodges && boss && !boss.dead && !phase) {
-        // A closing ring's way out first, as for a phased boss (the Theatre's rings): sidestepping
-        // its bullets alone steps into the rest of it
-        const way = cageGap(sim) ?? sidestepBullets(sim);
+        // A wall's way through and a closing ring's way out first, as for a phased boss (the
+        // Theatre's mazes, flies and rings): sidestepping their bullets alone steps into the rest.
+        // Then off where a blast's to land, across a boss's shots (homing ones from further off, as
+        // the Theatre's turn slowly), and last the bullets close by.
+        const way =
+            wallGap(sim) ??
+            cageGap(sim) ??
+            unlessWalled(sim, offBlast(sim, boss)) ??
+            spiralGap(sim) ??
+            unlessWalled(sim, dodgeOrbs(sim, 6, true)) ??
+            unlessWalled(sim, dodgeShots(sim, true)) ??
+            sidestepBullets(sim);
         if (way) {
             return way;
         }
@@ -1100,8 +1110,16 @@ export function fightMove(sim: Sim): { x: number; y: number } | undefined {
         // Out of the boss's sight behind a pillar, as it gazes (BossAttackDef.cover): the nearest
         // spot within reach that's hidden from it
         // (and debris, which hides as a pillar does: Sim.coverPillars)
-        const pillars = sim.coverPillars(boss);
-        if (state.windup?.attack.cover && pillars && pillars.length > 0) {
+        const pillars = sim.coverPillars(boss) ?? [];
+        const gaze = state.windup?.attack;
+        if (gaze?.cover) {
+            // Or out of its sight: at its feet (BossAttackDef.outside), or past its reach
+            const feet = (gaze.outside ?? 0) - 0.6;
+            const reach = (gaze.radius ?? Infinity) + player.radius + 0.6;
+            const unseen = (x: number, y: number) => {
+                const away = Math.hypot(x - boss.x, y - boss.y);
+                return away < feet || away > reach || behindPillar(pillars, boss.x, boss.y, x, y);
+            };
             let best: { x: number; y: number } | undefined;
             let bestDistance = Infinity;
             for (let dy = -10; dy <= 10; dy++) {
@@ -1119,7 +1137,7 @@ export function fightMove(sim: Sim): { x: number; y: number } | undefined {
                                 y > p.y - 0.5 &&
                                 y < p.y + p.size + 0.5,
                         ) &&
-                        behindPillar(pillars, boss.x, boss.y, x, y)
+                        unseen(x, y)
                     ) {
                         best = { x, y };
                         bestDistance = distance;
@@ -1987,3 +2005,23 @@ export function uncursed(sim: Sim, move: { x: number; y: number }): { x: number;
 // Buys the dearest power-up it can until there's none it can, and knows the
 // answer to every question
 // How long a run can go: two minutes past the final boss's time
+
+// Off where a boss's blast is to land as it winds up, for a boss that isn't phased (Verzik's
+// pillars and webs): out of the nearest target it's in, round to open ground
+function offBlast(sim: Sim, boss: Enemy): { x: number; y: number } | undefined {
+    const windup = boss.bossState?.windup;
+    if (windup?.attack.kind !== "blast") {
+        return undefined;
+    }
+    const player = sim.player;
+    const reach = (windup.attack.radius ?? 1) + player.radius + 0.5;
+    for (const spot of windup.targets) {
+        const dx = player.x - spot.x;
+        const dy = player.y - spot.y;
+        const away = Math.hypot(dx, dy);
+        if (away < reach) {
+            return away > 0.001 ? openWay(sim, dx / away, dy / away) : openWay(sim, 1, 0);
+        }
+    }
+    return undefined;
+}

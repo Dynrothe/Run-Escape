@@ -707,6 +707,9 @@ export type UiSnapshot = {
     mapId: string;
     endless: boolean;
     hard: boolean;
+    // Fast mode (content/fast.ts), once the map's been beaten. In a room, the host's goes on the
+    // run (GameStart.fast), as their remixes do.
+    fast: boolean;
     // The remixes switched on for it (content/remixes.ts), those open on it
     remixes: RemixId[];
     // An Awakener's orb to be spent on its final boss (act-2-fallen-empire.md 8.6), once one's held
@@ -725,6 +728,9 @@ export type UiSnapshot = {
     coop: CoopView;
     // Co-op chat's box is open to type in, mid-run (Enter opens it; GameClient.openChat)
     chatOpen: boolean;
+    // and its box has the focus, being typed in: a level up, casket or random event waits behind it
+    // till it's sent or shut, rather than shutting it (GameUi's RunScreen)
+    chatTyping: boolean;
     party: TeammateView[];
     waitingOn: string[];
     // Co-op: a revive you're part of, as the one down or the one reviving
@@ -826,12 +832,14 @@ export class GameStore {
             mapId: "lumbridge",
             endless: false,
             hard: false,
+            fast: false,
             remixes: [],
             awaken: false,
             expert: false,
             overlay: "none",
             coop: OFFLINE,
             chatOpen: false,
+            chatTyping: false,
             party: [],
             waitingOn: [],
             choices: [],

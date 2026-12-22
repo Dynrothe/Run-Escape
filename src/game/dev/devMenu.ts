@@ -192,6 +192,26 @@ export class DevMenu {
                 disabled: coop ? COOP : rooms ? undefined : "Raids only",
             },
             {
+                section: "Run",
+                kind: "button",
+                label: "Room's boss",
+                hint: "Skips the rest of its waves, as a hall's teleporter does",
+                action: "Now",
+                // The boss timer's up: it comes next tick
+                run: () => {
+                    if (sim) {
+                        sim.raidBossDueTick = sim.tick;
+                    }
+                },
+                disabled: coop
+                    ? COOP
+                    : !rooms
+                      ? "Raids only"
+                      : sim?.raidStage !== "waves"
+                        ? "Its boss is already up"
+                        : undefined,
+            },
+            {
                 section: "Save",
                 kind: "toggle",
                 label: "Unlock everything",

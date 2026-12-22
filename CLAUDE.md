@@ -15,6 +15,21 @@ what's true, and update them in the same pull request.** That covers new systems
 changed commands and anything an agent would otherwise get wrong. Leave out counts and numbers that
 go stale. Add anything that cost you time to work out.
 
+## Rules for new content
+
+These hold for every contributor and their agents. If what you're asked to build breaks one, say so
+before building it. Where a rule allows an approval, get it first, and name who gave it in the pull
+request.
+
+- **Nothing is co-op only.** The game is primarily single player, so everything in it has to be
+  completable solo: every map, boss, raid room, puzzle, unlock and reward.
+- **A new weapon is unlocked through new content**, such as a new map or a standalone boss fight,
+  unless the maintainer has approved otherwise. Don't have it there from the start, or put its
+  unlock on content that's already in the game.
+- **Don't add co-op to a boss fight or map that was made without it**, unless whoever made that
+  fight or map approves. `fight.solo` on its `MapDef` marks one. `CHANGELOG.md` credits
+  contributors for what they made, and `git log` has the rest.
+
 ## Where things are
 
 | Looking for                                            | Go to                                                                  |
@@ -41,6 +56,7 @@ go stale. Add anything that cost you time to work out.
 | Level up choices, and when a weapon can evolve         | `src/game/core/Upgrades.ts`                                            |
 | Evolution recipes, for the UI                          | `src/game/content/evolutions.ts`                                       |
 | Hard mode's numbers (each map's are on its `MapDef`)   | `src/game/content/hard.ts`                                             |
+| Fast mode: its numbers, maps, records and switch       | `content/fast.ts`, `save.ts` (`fastRecords`), `GameStart.fast`         |
 | A run's invocations, hard mode's preset, coin bonuses  | `content/invocations.ts` (`RUN_SET`), `maps.ts` (`takesInvocations`)   |
 | Relics: tiers, picks, each one's rule on its hero      | `content/relics.ts`, `Sim.ts` (Relics), `ui/Relics.tsx`                |
 | Co-op's numbers: the party's scaling, boss copies      | `src/game/content/coop.ts`                                             |
@@ -106,6 +122,8 @@ go stale. Add anything that cost you time to work out.
 | The dev menu (F9, dev server only) and its tools       | `src/game/dev/` (`DevMode.ts`), `docs/DEVELOPMENT.md` (The dev menu)   |
 | Enemies stuck on scenery: the tool, findings, options  | `scripts/dev/stuck-monsters.ts`, `docs/plans/stuck-monsters.md`        |
 | Everything the sims did, in one table (and hotspots)   | `scripts/dev/sim-report.ts`, `STUCK=1` in `stuckReport.ts`             |
+| Boss attacks: readable, dodgeable? (by raid room)      | `BOSS_DODGE=1`, `RAID_ROOM=n` (`bossDodgeReport.ts`)                   |
+| Monsters' shots at a hero: how many, raid damage       | `CROWD_SHOTS_AT_ONCE`, `RAID_CROWD_SHOT_DAMAGE` (`Sim.ts`)             |
 | Why enemies got stuck; whether one can reach the hero  | `scripts/dev/hotspot-causes.ts`, `scripts/dev/flow-reach.ts`           |
 | Enemies brought back to the hero: far off, or no way   | `Sim.relocate`, `relocatesWhenUnreachable`, `RELOCATE_DISTANCE`        |
 | Comparing two versions of the bot, same seeds          | `scripts/dev/compare-bots.ts`, `DEVELOPMENT.md` (Changing the bot)     |
@@ -154,7 +172,7 @@ go stale. Add anything that cost you time to work out.
 | Results screens (the classic one)                      | `src/game/ui/results/`, `docs/DEVELOPMENT.md`                          |
 | Damage by type and kills by monster (Combat tabs)      | `content/damageKinds.ts`, `ui/CombatBreakdown.tsx`                     |
 | Monsters' portraits: how each is framed                | `content/portraits.json`, `ui/EnemyHead.tsx`, `NpcHeadLoader`          |
-| Hover and hold descriptions: HUD, bag, Armoury         | `src/game/ui/DescriptionButton.tsx`                                    |
+| Hover and hold descriptions: HUD, bag, Armoury, party  | `src/game/ui/DescriptionButton.tsx`                                    |
 | Details that wait for the pointer to rest (pickers)    | `src/game/ui/useHoverIntent.ts`, `GameUi.tsx` (`AdventurerPanel`)      |
 | The Armoury's Weapons and Passives tabs                | `src/game/ui/LoadoutCatalogue.tsx`                                     |
 | Menus' Esc and Enter, windows' focus, confirmations    | `ui/menuKeys.ts`, `ui/useDialog.ts`, `ui/ConfirmDialog.tsx`            |
@@ -203,9 +221,9 @@ go stale. Add anything that cost you time to work out.
 `src/game/core/` has no DOM or rendering. The UI reads from `GameClient` and `GameStore`, and never
 changes the sim directly.
 
-Combat Achievements are for solo runs only. `CombatTracker` watches the `Sim` and each tick's events
-from outside it, and must never write to either: the run's hash has to come out the same with it
-(`CombatTracker.test.ts` checks). `GameClient.handleEvents` hands it every batch of events, empty
+Combat Achievements are for solo runs only, and never fast ones. `CombatTracker` watches the `Sim`
+and each tick's events from outside it, and must never write to either: the run's hash has to come
+out the same with it (`CombatTracker.test.ts` checks). `GameClient.handleEvents` hands it every batch of events, empty
 ones too, so every `sim.takeEvents()` has to go straight into it. Actions between ticks emit
 events as well: a Smite can kill Zachariah, or move him on a phase, there and then. Every task has
 to be doable on every run, by playing well: see Combat task in `.claude/rules/adding-content.md`
@@ -432,9 +450,9 @@ desktop build.
   its window never shows (nothing in a run's tick asks for it).
 - `?autostart=wizard` starts a run right away, `?stress=300` adds goblins, and F3 shows collision.
 - F9 opens the dev menu (stuck monsters view, speed, god mode, auto play, auto picker, raid
-  room, sim hotspots, unlock everything). It's never in a build: add tools to it, never behind a
-  URL flag, and run `scripts/dev/check-dev-leaks.ts` after `bun run build`. See The dev menu in
-  `docs/DEVELOPMENT.md`.
+  room and its boss, sim hotspots, unlock everything). It's never in a build: add tools to it,
+  never behind a URL flag, and run `scripts/dev/check-dev-leaks.ts` after `bun run build`. See The
+  dev menu in `docs/DEVELOPMENT.md`.
 - `?devtools` shows the Tombs of Amascut's testing buttons (god mode, skip to boss, straight to
   any boss or the Wardens), a boss fight's Next phase (`Sim.devNextPhase`: Ocellus a phase at a
   time), a map of places' Next place (`Sim.moveToPlace`), a floor piece's drop, a prop's poses,

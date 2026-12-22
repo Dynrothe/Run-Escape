@@ -417,7 +417,9 @@ version and how to run it.
   between 6:00 and 12:00, with 1.5 times the map's toughest mid-run boss's hitpoints. It brings a
   pocket 24 tiles across round where it comes and keeps to it while it lives: Vardorvis's roots
   creeping in from its edge (3-tile cells, no hearts), the Whisperer's realm through a puddle that
-  opens in it every 20 s (she can only be hurt in the realm), Duke Sucellus's cold rising in it
+  opens in it every 20 s (she can only be hurt in the realm; a purple ring on the minimap and a
+  yellow arrow mark the way in and out, with the arrow pulsing beside you when the portal is too
+  far away to mark directly), Duke Sucellus's cold rising in it
   (1.5 times Ghorrock's, a ring of ice round its edge, thawing out of it), or the Leviathan's dark
   (the Scar's, only in it; weapons aim only at what's lit in it). A rule a remix has on already
   doesn't come; with all four on, nothing does. Each invader's kit leaves out its summons and what
@@ -445,6 +447,14 @@ version and how to run it.
   lower, as the bigger crowd drops more, and coins are worth 25% more. It can be endless too, with
   records of its own. A win counts as a win on the map, and turns its tick gold. On campaign
   and Act II maps, hard mode is a preset of four invocations (below) worth 180 points.
+- **Fast mode**: the switch after Hard, open once you've beaten the map (from the start on fun
+  maps), on every map with waves, raids and the Tombs of Amascut included. The waves come twice as
+  fast: twice as many monsters about at once, turning up 17 to 21 tiles away, just off the screen,
+  rather than 19 to 24 (in the Tombs' rooms, where they always have). Bosses, events and how long the run lasts keep their normal times. The
+  bigger crowd brings more experience, but coins are worth 30% less, so a fast run pays about what a
+  normal one does (a raid's points pay the same). It goes with hard mode and endless, and keeps its
+  own records (wins, the quickest, endless rounds), relic-free; a fast win still counts as a win on the map for what it
+  opens and for quests, but not for Combat Achievements. In co-op it's the host's switch.
 - **Invocations**: on campaign and Act II maps, once the map's been beaten (in co-op, by everyone in
   the room), the Invocations button in the setup bar opens a board of opt-in handicaps, as the Tombs
   of Amascut's: Walk the Path (enemies 15% faster, 10 points), Upset Stomach (no food drops, no
@@ -887,7 +897,7 @@ version and how to run it.
       to smother them, those left healing him; and Verzik gets up twice, and as the great spider
       throws her yellows, which only miss you in the glowing pool that comes with each. The
       raid's Nylocas are a little slower than Morytania's, and its green and blue ones shoot from
-      range, so fewer come in their hall than the raid's pace would bring.
+      range: only a few monsters' shots fly at you at once, and in a raid they hit for half.
     - **Teleporters**: once you've killed a room's boss, in any run, its hall has a portal that
       skips straight to it. Three a raid, solo only for now, so a run gets you back to the boss you
       died to quicker.
@@ -999,7 +1009,7 @@ version and how to run it.
       **Nex** in her smoke, shadow, blood and ice forms, each with its own bodyguard.
     - **Prifddinas**: **Zulrah**, who stays where it surfaces and changes form twice,
       **Zalcano**, who brings the roof down, and the **Crystalline Hunllef**; at 15:00 the
-      **Corrupted Hunllef**, with tornadoes that chase you.
+      **Corrupted Hunllef**, with tornadoes that chase you, slower than you run.
     - **The Inferno**: **JalTok-Jad** with his healers, a **Jal-Zek champion** and a
       **TzHaar-Ket champion**; at 15:00 **three JalTok-Jads at once**, each with healers of its
       own, and the run's won when the last of them falls.
@@ -1025,7 +1035,8 @@ version and how to run it.
       **Duke Sucellus** wakes in the prison's mouth, never moving, and every brazier goes out. His
       slam up close, icicles falling round you, his spit from range, gas spat at you that sets the
       vent nearest it puffing, and his **freezing gaze**: the yard lights up and the statues in
-      front of him cast shadows; anyone not in one when it lands is hit hard and frozen. He drops
+      front of him cast shadows; anyone not in one, at his feet or out past where he sees when it
+      lands is hit hard and frozen. He drops
       the Eye of the Duke the first time.
     - **The Scar**: the **Scarred black demon** at 5:00, clawing and breathing fire, whose roar
       snuffs the light of everyone near it down to 2 tiles for 6 seconds; **Persten the
@@ -1385,7 +1396,9 @@ version and how to run it.
     - Teammates show with their names in green, an arrow at the edge of the screen when they're out
       of view, green dots on the minimap and their hitpoints down the left of the screen. Click
       one there to see their level, weapons, passives and gear beside them (again to close it);
-      the run goes on. On a touch screen the frames stay under the stick, so it's the Party tab.
+      the run goes on. Point at one of those to see its card, as on your own HUD: a weapon's
+      level, stats and evolution, a piece of gear's stats and set. On a touch screen the frames
+      stay under the stick, so it's the Party tab.
     - **Movement prediction** (on by default, in Settings and the pause menu): a player who
       joined a game sees their own character move as soon as they press, then correct to the host.
       It only changes what they see: hits and pickups still follow the host.
@@ -1408,9 +1421,10 @@ version and how to run it.
   Easy to Grandmaster: kill a boss without it hitting you, avoid one of its attacks, beat a map
   under a restriction, or kill it fast. What no one can dodge (a parasite bursting, the
   sleepwalkers' blast) never counts against one. Each pays its tier's coins once (100 to 3,000)
-  when the run it's done in ends, with a toast as it's done, and its points earn each tier's reward,
+  as it's done, with a toast, and is saved there and then (closing the tab mid-run keeps it), and
+  its points earn each tier's reward,
   Ghommal's hilt 1 to 6, for the Collection log. Kill counts add up over solo runs. Co-op runs,
-  the Forgotten Four's gauntlet, the fun maps and dev maps don't count. Saves from before them get the kill counts, wins and
+  fast runs, the Forgotten Four's gauntlet, the fun maps and dev maps don't count. Saves from before them get the kill counts, wins and
   endless rounds they'd already done, without the coins. The screen has an overview of the tiers
   and every task, with filters by tier, type and map. Some take more than one run: wins with a
   melee, a ranged and a magic adventurer, every Act II map beaten, one of each Awakened invader

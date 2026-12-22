@@ -22,6 +22,9 @@ bun run tsx scripts/cache/sprites.ts png out 1400-1430       # interface sprites
 
 Attack sounds aren't in the cache: the ids come from the OSRS Wiki's list of in-game sound IDs.
 
+Before you plan anything new, read Rules for new content in `CLAUDE.md`: nothing co-op only, new
+weapons unlocked through new content, and no co-op added to a fight or map made without it.
+
 Whatever you add, follow the checklist in `CLAUDE.md`: tests, simulations, changelog and docs, and
 say in the pull request if it uses anything new from the cache. `docs/GAMEPLAY.md` lists most
 content, so add new entries to its tables and lists.
@@ -39,7 +42,8 @@ levels or secondary attacks as well. Keep the originating weapon's damage source
   `statFields` in `weaponStats.ts` lists the stats each kind shows.
 - `style` makes it a class weapon, only offered to adventurers who fight that way. Set
   `damageStyle` only for exceptions (see its comment).
-- `unlock` brings it in through a task on a map. Without one it's there from the start.
+- `unlock` brings it in through a task on a map. A new weapon needs one, on content that's new with
+  it (Rules for new content in `CLAUDE.md`): without one it's there from the start.
 - `evolution` needs a passive, and the weapon it becomes needs `evolved: true`, `evolvedLevels` for
   its 3 levels, and `style`/`family` kept from what it evolves from. Set `damage` to a three-value
   array for a tuned curve, or a number for the default progression. Recipes in `evolutions.ts`
@@ -363,7 +367,8 @@ Add it to `MAPS` in `maps.ts` (fun maps go in `fun/maps.ts`), with its waves in 
   long the kit takes, not how a player fares. A fight can open after another fight (Justiciar
   Zachariah after Phosani's), as long as the chain ends at a map that isn't one. It's listed
   under Boss fights on the map screen's Bosses tab, and can't be endless. `fight.solo` keeps it to
-  one player (the quest's fights): co-op's lobby leaves it out (`isCoopMap`). Sim it with
+  one player (the quest's fights): co-op's lobby leaves it out (`isCoopMap`). Don't take it off a
+  fight unless whoever made the fight approves (Rules for new content in `CLAUDE.md`). Sim it with
   `FLAT=1 MAP=phosani DODGE=1`, which needs no cache, and go by how long the bot lasts and what
   hits it (its `boss attacks that hit` line says which of the boss's attacks did it): it can't
   dodge as a person does.
@@ -381,11 +386,14 @@ Add it to `MAPS` in `maps.ts` (fun maps go in `fun/maps.ts`), with its waves in 
   at once, one over another, so the list keeps the tallest's height and the details below never
   move. A tab taller than Act I's makes the list taller on every tab, and past about half
   the panel it scrolls.
+- `difficulty` is for everything on the map, its bosses too. When only the crowd is too much (more
+  of it reaches you, say), lower `crowdDamage` instead: it leaves the bosses' hits alone.
 - An act's map (`act`, `content/acts.ts`) is outside the campaign's chain: it opens once
   `act.requires` is beaten, its act's maps in any order, and it's on the act's own tab of the map
   screen (`ActPage`, Act II's beside Act I), not Act I's list. Its toughness is the act's step (`ActDef.steps`, set
   by how many of the act's other maps were beaten, the host's in co-op): its `difficulty` is the
-  first step's, and the step scales its bosses' event hitpoints too. Sim it with `STEP=0` to `3`.
+  first step's, and the step scales its bosses' event hitpoints too.
+  Sim it with `STEP=0` to `3`.
   Its slot on the act (`ActSlotDef`) names its Awakened fight (`fightId`): the act's ending
   (`ActDef.ending`) is told once every slot's fight is beaten (`isActEnded`, `takeActEnding`).
   An act stays hidden and its maps locked until `ActDef.released` (`isActOut`), with what they

@@ -156,6 +156,12 @@ export function ClassicResults({ ui, client }: ScreenProps): JSX.Element {
                                                         </td>
                                                     </tr>
                                                 )}
+                                                {result.fast && (
+                                                    <tr>
+                                                        <td>{t("ui.fast.name")}</td>
+                                                        <td>{t("ui.common.on")}</td>
+                                                    </tr>
+                                                )}
                                                 {result.points !== undefined && (
                                                     <tr>
                                                         <td>{t("ui.result.stat.invocations")}</td>

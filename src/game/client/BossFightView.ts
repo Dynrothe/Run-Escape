@@ -312,6 +312,17 @@ function smooth(t: number): number {
     return c * c * (3 - 2 * c);
 }
 
+// A circle on the ground as an outline, for a gaze's shelter and reach
+function circleOutline(x: number, y: number, radius: number): { x: number; y: number }[] {
+    const sides = 32;
+    const corners: { x: number; y: number }[] = [];
+    for (let i = 0; i < sides; i++) {
+        const angle = (i / sides) * Math.PI * 2;
+        corners.push({ x: x + Math.cos(angle) * radius, y: y + Math.sin(angle) * radius });
+    }
+    return corners;
+}
+
 // A convex outline cut to a box (Sutherland-Hodgman), so a shadow stops at the arena's edge
 // rather than running on behind the camera
 function clipToBox(
@@ -359,6 +370,9 @@ export class BossFightView {
         // How many pieces of cover its outlines were made from
         cover: number;
         outlines: { x: number; y: number }[][];
+        // How far it sees, when that's short of the whole arena (its swing's radius): the light
+        // stops there, as being out of its sight is safe too
+        reach?: { x: number; y: number; radius: number };
         strength: number;
         at: number;
     };
@@ -2020,19 +2034,34 @@ export class BossFightView {
             const from = windup.at ?? { x: enemy.x, y: enemy.y };
             const arena = sim.bossArena;
             const far = Math.hypot(arena.maxX - arena.minX, arena.maxY - arena.minY);
+            const outlines = cover.map((pillar) =>
+                clipToBox(shadowOutline(pillar, from.x, from.y, far), arena),
+            );
+            // Out of its sight at its feet (BossAttackDef.outside): a shadow round them
+            const feet = windup.attack.outside;
+            if (feet !== undefined) {
+                outlines.push(circleOutline(from.x, from.y, feet));
+            }
+            const radius = windup.attack.radius ?? far;
             this.gaze = {
                 windup,
                 cover: cover.length,
-                outlines: cover.map((pillar) =>
-                    clipToBox(shadowOutline(pillar, from.x, from.y, far), arena),
-                ),
+                outlines,
+                reach: radius < far ? { x: from.x, y: from.y, radius } : undefined,
                 strength,
                 at: now,
             };
         }
         this.gaze.strength = strength;
         this.gaze.at = now;
-        this.paintGaze(overlay, sim, this.gaze.outlines, strength, windup.attack.coverWash);
+        this.paintGaze(
+            overlay,
+            sim,
+            this.gaze.outlines,
+            strength,
+            windup.attack.coverWash,
+            this.gaze.reach,
+        );
     }
 
     // After it lands, its light and shadows fade out rather than go at once
@@ -2052,6 +2081,7 @@ export class BossFightView {
             gaze.outlines,
             gaze.strength * fade,
             gaze.windup.attack.coverWash,
+            gaze.reach,
         );
     }
 
@@ -2065,8 +2095,16 @@ export class BossFightView {
         outlines: { x: number; y: number }[][],
         strength: number,
         wash?: { rgb: string; alpha: number },
+        reach?: { x: number; y: number; radius: number },
     ): void {
         const ctx = overlay.ctx;
+        // Only as far as it sees: past that's as safe as a shadow
+        ctx.save();
+        if (reach) {
+            ctx.beginPath();
+            this.addGroundPath(overlay, sim, circleOutline(reach.x, reach.y, reach.radius));
+            ctx.clip();
+        }
         ctx.fillStyle = `rgba(${wash?.rgb ?? GAZE_WASH}, ${(wash?.alpha ?? GAZE_WASH_ALPHA) * strength})`;
         ctx.fillRect(0, 0, overlay.width, overlay.height);
         const player = sim.player;
@@ -2086,6 +2124,7 @@ export class BossFightView {
         ctx.shadowColor = `rgba(4, 6, 18, ${(SHADOW_DARK + SHADOW_DEEPEN * strength) * strength})`;
         ctx.fillStyle = "#000";
         ctx.fill();
+        ctx.restore();
         ctx.restore();
     }
 
@@ -2343,6 +2382,10 @@ export class BossFightView {
         scale: number,
     ): void {
         const pattern = windup.attack.pattern!;
+        if (pattern.shape === "wall" && windup.wallGap !== undefined) {
+            this.drawWallAim(overlay, sim, enemy, windup, windup.wallGap, t, scale);
+            return;
+        }
         if (pattern.shape !== "spread") {
             return;
         }
@@ -2395,6 +2438,49 @@ export class BossFightView {
             ctx.moveTo(from.x, from.y);
             const to = overlay.project(x, this.ground(sim, x, y), y, this.b);
             ctx.lineTo(to.x, to.y);
+            ctx.stroke();
+        }
+        ctx.globalAlpha = WARNING_ALPHA;
+    }
+
+    // A wall's first volley, as it winds up: a line where each of its bullets will go, and none
+    // down its way through (BossWindup.wallGap), so the gap reads before it comes
+    private drawWallAim(
+        overlay: Overlay,
+        sim: Sim,
+        enemy: Enemy,
+        windup: BossWindup,
+        wallGap: number,
+        t: number,
+        scale: number,
+    ): void {
+        const pattern = windup.attack.pattern!;
+        const ctx = overlay.ctx;
+        const { count, gap, scale: closer } = sim.gapLayout(pattern);
+        const spacing = (pattern.spacing ?? pattern.radius * 2.5) / closer;
+        const aim = sim.patternAim(pattern, windup);
+        const dirX = Math.cos(aim);
+        const dirY = Math.sin(aim);
+        const from = pattern.from ?? 0;
+        const reach = Math.min(pattern.range, 12);
+        ctx.strokeStyle = "#ffb060";
+        // Brighter than a fill's warning: thin lines on a dark floor vanish at that
+        ctx.globalAlpha = 0.35 + 0.45 * t;
+        ctx.lineWidth = Math.max(2, 3 * scale);
+        for (let i = 0; i < count; i++) {
+            if ((i - wallGap + count) % count < gap) {
+                continue;
+            }
+            const offset = (i - (count - 1) / 2) * spacing;
+            const x0 = enemy.x + dirX * from - dirY * offset;
+            const y0 = enemy.y + dirY * from + dirX * offset;
+            const x1 = x0 + dirX * reach;
+            const y1 = y0 + dirY * reach;
+            const a = overlay.project(x0, this.ground(sim, x0, y0), y0, this.a);
+            const b = overlay.project(x1, this.ground(sim, x1, y1), y1, this.b);
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
             ctx.stroke();
         }
         ctx.globalAlpha = WARNING_ALPHA;

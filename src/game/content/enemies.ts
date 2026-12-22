@@ -5342,6 +5342,8 @@ export const ENEMIES: EnemyDef[] = [
                     count: 3,
                     spread: 0.35,
                     homing: 0.4,
+                    // One hit a volley: up close one of the three always caught you
+                    hitsOnce: true,
                     spotAnim: 1580,
                     sound: 1659,
                     enraged: true,
@@ -6287,7 +6289,9 @@ export const ENEMIES: EnemyDef[] = [
                     cooldown: 6,
                     range: 16,
                     weight: 3,
-                    speed: 3.6,
+                    // Slower than anyone runs, so they can be outrun as he says: they turn
+                    // inside a tile and a half, so nothing else beats them
+                    speed: 2.8,
                     count: 3,
                     spread: 1.2,
                     homing: 2.5,
@@ -6317,7 +6321,7 @@ export const ENEMIES: EnemyDef[] = [
                     cooldown: 6,
                     range: 16,
                     weight: 4,
-                    speed: 3.8,
+                    speed: 3,
                     count: 5,
                     spread: 1.2,
                     homing: 2.5,

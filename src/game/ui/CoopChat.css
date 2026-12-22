@@ -201,3 +201,8 @@
     background: var(--ui-yellow);
     border: 1px solid #000;
 }
+
+/* A level up, casket or random event waiting behind the box while it's typed in (CHAT_HOLDS) */
+.ui-coopchat-held {
+    color: var(--ui-yellow);
+}

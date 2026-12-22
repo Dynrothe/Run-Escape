@@ -6,6 +6,7 @@ import { VISITOR_COLOR } from "../content/randomEvents";
 import { MapDef } from "../content/types";
 import { Sim } from "../core/Sim";
 import { PlayerPose, getPlayerPose } from "./PlayerPose";
+import { getInvasionPortal } from "./invasionPortal";
 
 const MAP_SQUARE_SIZE = 64;
 // The client's minimap images have this many pixels a tile
@@ -30,6 +31,7 @@ const BOSS_COLOR = "#ff3030";
 const PLAYER_COLOR = "#ffffff";
 // Co-op teammates, green like friends on the client's minimap
 const TEAMMATE_COLOR = "#00ff80";
+const PORTAL_COLOR = "#d8a4ff";
 const OUTLINE_COLOR = "#000000";
 // Redrawn this often at most: its dots move a pixel or so a frame, and a big
 // wave is hundreds of them
@@ -43,8 +45,8 @@ function lerp(a: number, b: number, t: number): number {
 
 // The OSRS minimap, north up: the map from above (the client's own minimap
 // images, which the map viewer renders off the main thread and caches), the
-// player in the middle and dots for what's around. Bosses, caskets and
-// power-ups further away than it shows sit on its rim, pointing the way.
+// player in the middle and dots for what's around. Bosses, caskets,
+// power-ups and invasion portals further away than it shows sit on its rim, pointing the way.
 export class Minimap {
     private map?: MapDef;
     // The whole arena at tilePixels, filled in as map squares come in
@@ -310,6 +312,19 @@ export class Minimap {
             drawDot(ctx, x, y, marker, outline, BOSS_COLOR);
         }
         bosses.length = 0;
+        const portal = getInvasionPortal(sim);
+        if (portal) {
+            const radius = dot * 1.2;
+            const [x, y] = onRim(half, toX(portal.x), toY(portal.y), radius + outline * 3);
+            ctx.beginPath();
+            ctx.arc(x, y, radius, 0, 2 * Math.PI);
+            ctx.lineWidth = outline * 4;
+            ctx.strokeStyle = OUTLINE_COLOR;
+            ctx.stroke();
+            ctx.lineWidth = outline * 2;
+            ctx.strokeStyle = PORTAL_COLOR;
+            ctx.stroke();
+        }
         for (const hero of sim.heroes) {
             if (hero.index === viewHero || hero.left) {
                 continue;

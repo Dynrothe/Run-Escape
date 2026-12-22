@@ -123,6 +123,19 @@ describe("which runs it follows", () => {
         );
     });
 
+    test("nor a fast run, hard or not", () => {
+        expect(CombatTracker.forRun(createSim("lumbridge", { fast: true }), createSave())).toBe(
+            undefined,
+        );
+        expect(
+            CombatTracker.forRun(createSim("lumbridge", { fast: true, hard: true }), createSave()),
+        ).toBe(undefined);
+        // A map without waves is never fast, so its run counts as ever
+        expect(
+            CombatTracker.forRun(createSim("zachariah", { fast: true }), createSave()),
+        ).toBeDefined();
+    });
+
     test("nor the raid test, or a fun map", () => {
         const testing = createSim("theatre_of_blood", { testing: { raidRoomSeconds: 120 } });
         expect(CombatTracker.forRun(testing, createSave())).toBe(undefined);

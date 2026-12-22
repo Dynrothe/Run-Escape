@@ -326,7 +326,6 @@
   "toast.revive_saves_you": "{item} salvou você!",
   "toast.you_down_revivable": "Você caiu! Alguém da equipe pode reviver você ficando por perto por alguns segundos.",
   "toast.you_down": "Você caiu! Assista ao restante do seu grupo lutar.",
-  "toast.revived_you": "{name} reviveu você! Você está invulnerável por {minutes} minutos.",
   "toast.extra_revive_you": "Alguém da equipe pode reviver você mais uma vez ({revives}).",
   "toast.alched": "Alquimia alta em {name}: {coins} moedas",
   "toast.equipped": "Você equipou {name}",

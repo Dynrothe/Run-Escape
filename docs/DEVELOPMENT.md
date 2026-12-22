@@ -1365,7 +1365,9 @@ A boss's fight is in its `BossDef` and `BossAttackDef`, with no boss named in `S
       start of its windup, `Sim.trackLine`, and the view draws it from `BossWindup.dirX` each
       frame, so it follows), `cover` (spares whoever's in a pillar's
       shadow from where it's cast, `inShadow`; the view lights the arena and draws the shadows'
-      soft outlines, `shadowOutline`, the same shapes). Blasts: `square`. Projectiles: `wave` (through everyone, once
+      soft outlines, `shadowOutline`, the same shapes; with `outside` its feet are safe too, and a
+      `radius` short of the arena is as far as it sees, the view's wash stopping there: Duke
+      Sucellus's gaze, whose columns are all in front of him). Blasts: `square`. Projectiles: `wave` (through everyone, once
       each), `boomerang` (out and back, once each way), `from: "knights"`, `onHit` (drag, bind with
       `player.frozen`, and the boss's next attack; `Hero.drag`), `lookId` (drawn as an NPC).
       Patterns: shape `rows`, `delay`, and `pillars`, which cuts a straight bullet's life where it
@@ -2331,10 +2333,10 @@ gap between its `RaidRoomDef.at` and the last room's later, or at once when the 
 quick kill or a portal never lengthens the next room, and a slow boss never shortens it. Enemies'
 hitpoints and damage, and caskets, go by `paceSeconds`: where the room would be in the run with no
 boss time before it, so a long fight doesn't make later rooms tougher either. A room's waves
-(`roomWaves`) keep Lumbridge's pace for where it is in the raid; the Nylocas hall's are scaled by
-`NYLOCAS_HALL_CROWD` (spawn rate, the numbers alive and its ring), as most of its Nylocas shoot and
-at the full pace it cost a player far more than the halls either side. The hall gives fewer kills
-for it, and so less experience before Sotetseg's. Raid bosses' hits are
+(`roomWaves`) keep Lumbridge's pace for where it is in the raid. `NYLOCAS_HALL_CROWD` scales the
+Nylocas hall's (spawn rate, the numbers alive and its ring), as most of its Nylocas shoot: it was
+half until monsters' shots were held to a few at a hero (`CROWD_SHOTS_AT_ONCE`) and halved in a raid
+(`RAID_CROWD_SHOT_DAMAGE`), and is 1, the pace's own, since. Raid bosses' hits are
 lightened to match a faster `attackInterval` (`oftener` in `theatre.ts`), and their bullets can hit
 again after `BULLET_GRACE` rather than a second. The Maiden, the first boss, is the exception: her
 hits are scaled down by `MAIDEN_HIT_SCALE`, and her `bulletGrace` is a full second. Every one has an
@@ -3254,6 +3256,15 @@ where both commits have it. Both share `scripts/dev/simRuns.ts` (playing in para
 run lines, the numbers and their noise). The report also writes each map's hotspots to
 `caches/sim-report/hotspots.json` for the dev menu's Sim hotspots, to go and look at in the game.
 
+`BOSS_DODGE=1` on `simulate-run.ts` says how readable and dodgeable each boss attack was
+(`scripts/game/bossDodgeReport.ts`): by boss and attack, its uses, its warning in seconds, hits a
+use, damage, its biggest hit as a share of the hero's hitpoints, and how often it landed within a
+second of another attack. With it the hero's hitpoints are filled every tick, so a run sees the
+whole fight however it's going. `BOSS_DODGE_JSON=file` writes it as JSON. `RAID_ROOM=n` starts a
+raid at room n (from 0, as the dev menu's Raid room does). Run it with `DODGE=1`, and `REACT=0`
+against `REACT=0.25`: an attack a perfect dodger still gets hit by had no way out, one only a late
+one gets hit by is just hard. Monsters' shots show as `Shot`. It only reads the sim.
+
 ### The dev menu
 
 F9 on the dev server opens the dev menu, a panel down the left with the dev tools to switch on and
@@ -3305,7 +3316,10 @@ touch the menu. Keep it that way: no dev tool behind a URL flag alone, and nothi
   button that puts the hero there (beside it if it's in a wall), to turn on the Stuck monsters view
   and watch. The dev server serves them from `caches/sim-report/hotspots.json`, which a build
   never has.
-- **God mode**, **Auto play**, **Auto picker**, **Raid room** and Sim hotspots' Go change the run, so the menu leaves them off in
+- **Raid room** jumps to a room's waves (the item picker can stay open over it: the jump waits
+  under it), and **Room's boss** brings that room's boss now, skipping the rest of its waves as a
+  hall's teleporter does (`Sim.raidBossDueTick`).
+- **God mode**, **Auto play**, **Auto picker**, **Raid room**, **Room's boss** and Sim hotspots' Go change the run, so the menu leaves them off in
   co-op. God mode is also a `?devtools` button on the HUD, for a phone on the tunnel, which has
   no F9.
 
@@ -3766,8 +3780,13 @@ starts or ends (`setCoopRun`), since its HUD goes with the run. `takesKey` takes
 keypress doesn't reach the box it opens, and the box opening lets go of held keys
 (`GameInput.release`): its own keys never reach `GameInput`, so their releases wouldn't either. On a
 touch screen it's high in the middle instead, clear of the stick, with a Chat button by pause.
-Anything coming up over the run (a level up, a casket, the menu) shuts the box, so what's being
-typed can't press its keys. A controller has no way into the run's chat yet.
+The menu, or a level up, casket or random event while the box isn't being typed in, shuts it, so
+what's being typed can't press their keys. While it has the focus (`chatTyping`, set by its
+`onFocus`/`onBlur`), those three choices (`CHAT_HOLDS`) wait behind it instead: `RunScreen` doesn't
+draw their windows, the box says one's waiting, and it opens once the message is sent or the box
+shut. The auto-choice still counts down meanwhile. What's typed and not sent is kept in
+`GameClient.chatDraft` while the box is shut, for when it opens again, and dropped as the run
+ends. A controller has no way into the run's chat yet.
 
 **Flags.** A relay that knows where a player is sends it as `country` (ISO 3166's two letters): in
 `welcome` for their own and on each room member. The Cloudflare relay's Worker gets it from
@@ -3989,6 +4008,26 @@ of its own.
 
 The tests fake `navigator.getGamepads`. In a browser, an init script that replaces it does the same.
 
+### Fast mode
+
+Fast mode (`content/fast.ts`) is a switch on the setup bar after Hard, open once a map's been beaten
+(`isFastUnlocked`), on any map with waves (`takesFast`: not a map that's one boss fight, nor one to
+walk round). `Sim.fast` multiplies the waves' crowd (`FAST_CROWD`, with hard mode's and the
+party's: spawn rate, and how many are about at once, `MAX_ENEMIES` still the cap) and spawns wave
+monsters, and relocates far ones, at `FAST_SPAWN_MIN_DISTANCE` to `FAST_SPAWN_MAX_DISTANCE` tiles
+instead of 19 to 24 (elites too, though they come no oftener). A Tombs room keeps its own ways in
+and distances, so only its crowd doubles. Bosses, events and the run's length aren't touched, nor
+experience.
+Coins are worth `FAST_COINS` (in `Sim.coinScale`, so the run's prices follow), as twice the crowd
+drops more of them. Combat Achievements don't follow a fast run (`CombatTracker.forRun`), and its
+run report has a mode of its own (`normal_fast`, `hard_fast`, `expert_fast`), which the collector
+takes as it is. A run's `RunResult.fast` keeps its records apart: `recordRun` puts a fast run's wins and
+endless rounds in `SaveData.fastRecords` (optional, relic-free) and none of the map's others
+(hard, act, invocation, remix), while `mapVictories`, quests and unlocks count it as any win.
+`isHardRecord` is false for one, so it's never a first hard win. In co-op it's the host's, as
+their remixes are: `GameStart.fast`, with no relay change, so guests don't see the switch in the
+room. `FAST=1` runs it in `simulate-run.ts` and `simulate-tombs.ts`.
+
 ### Saves
 
 The save is in localStorage under `rune-survivors-save` (`LocalSaveStore` in `core/save.ts`). A
@@ -4152,8 +4191,12 @@ Save format 12 adds Combat Achievements: `combatTasks` (the ids done and paid) a
 `task:enemy` to 1 for each enemy a one-of-each kill count has had killed). A
 save from before it gets the kill counts, wins and endless rounds its records show, once, without
 coins; later saves never look at those records for them, since co-op runs add to them and co-op
-doesn't count. A solo run's tasks are banked in `recordRun` from `RunSummary.combatTasks`, which
-only a run `CombatTracker` followed has. The tiers' rewards (Ghommal's hilts) go in `trophies`.
+doesn't count. A solo run's tasks are saved as they're done (`GameClient.observeCombat` calls
+`bankCombatTasksDone` and persists, so a closed tab or a crash keeps them, coins and tier rewards
+too), and banked again in `recordRun` from `RunSummary.combatTasks`, which only a run
+`CombatTracker` followed has: there it skips the ones saved, and adds what only the run's end can
+tell (kill counts and the like over more runs). The results list both. The tiers' rewards
+(Ghommal's hilts) go in `trophies`.
 Progress the summary can't show comes in `RunSummary.combatProgress`, the keys the tracker saw the
 run earn: `task:style` for each combat style a beat-with-each task has been won with. The
 optional `combatPinned` holds the tasks pinned on their screen, still to do, in the order they

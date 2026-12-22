@@ -3694,6 +3694,42 @@ describe("Zebak", () => {
         at(sim, SOUTH);
     }
 
+    it("sends his swell the way its warning shows, wherever the player is", () => {
+        const sim = atZebak();
+        // A full wall, as at a higher raid level: at none it's thinner, with no lane left out
+        Object.assign(sim, { bulletScale: 1 });
+        const boss = zebak(sim);
+        const attack = getEnemy("zebak").boss!.attacks.find((a) => a.name === "Twin swell")!;
+        const pattern = attack.pattern!;
+        // Well off to one side of him
+        const side = { x: ZEBAK_ISLAND.x0 + 1.5, y: 1040.5 };
+        sim.player.invulnerable = 1e9;
+        sim.player.x = sim.player.prevX = side.x;
+        sim.player.y = sim.player.prevY = side.y;
+        sim["startBossAttack"](boss, attack);
+        const windup = boss.bossState!.windup!;
+        // The lines its warning draws (BossFightView.drawWallAim): none down the way through
+        const aim = sim.patternAim(pattern, windup);
+        const { count, gap, scale } = sim.gapLayout(pattern);
+        expect(gap).toBeGreaterThan(0);
+        const lines: string[] = [];
+        for (let i = 0; i < count; i++) {
+            if ((i - windup.wallGap! + count) % count >= gap) {
+                const offset = ((i - (count - 1) / 2) * pattern.spacing!) / scale;
+                lines.push((boss.x - Math.sin(aim) * offset).toFixed(1));
+            }
+        }
+        for (let i = 0; i < 4 * TICKS_PER_SECOND && sim.bullets.count === 0; i++) {
+            at(sim, side);
+        }
+        const { bullets } = sim;
+        const slots = Array.from({ length: bullets.count }, (_, k) => bullets.order[k]);
+        for (const slot of slots) {
+            expect(Math.atan2(bullets.vy[slot], bullets.vx[slot])).toBeCloseTo(aim, 3);
+        }
+        expect(slots.map((slot) => bullets.x[slot].toFixed(1)).sort()).toEqual(lines.sort());
+    });
+
     it("shoves the player only as far as the whole of them fits", () => {
         const sim = atZebak();
         // Beside the field's west wall (its first column), shoved into it

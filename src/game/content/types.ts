@@ -606,6 +606,10 @@ export type BulletPatternDef = {
     // the last volley's, so the next way through can always be reached (Ba-Ba's boulders: five
     // and a gap, as in OSRS). The lanes stay as they are on hard.
     gapStep?: number;
+    // Walls without lanes: the way through moves at most this many bullets from the last volley's
+    // (more on hard, as its bullets are closer together), so the next can be reached in time (the
+    // Theatre's mazes and walls). Unset, it can be anywhere along the wall.
+    gapMove?: number;
     // Walls with gapStep: the way through is this enemy instead, rolling with the rest (Ba-Ba's
     // cracked boulder), to be broken to get through. It hurts and knocks back as they do.
     cracked?: string;
@@ -1011,9 +1015,8 @@ export type AkkhaDef = {
 };
 
 // A while a boss can't be hurt and does only some of its attacks (BossDef.shadowRealm, exhumes,
-// yellows). It picks among them at random, whatever their range, cooldown or enraged, so an
-// attack named here is used as it is (Sotetseg's faster maze, before he's enraged). It lasts
-// seconds at the most.
+// yellows). It picks among them at random, whatever their range, cooldown or enraged (unless
+// keepsEnrage), so an attack named here is used as it is. It lasts seconds at the most.
 export type BossOrdealDef = {
     at: number[];
     seconds: number;
@@ -1022,6 +1025,8 @@ export type BossOrdealDef = {
     // Used once as it begins, before any of attacks: an exhumes' marks laid all at once (the
     // Champion of Scabaras's nests), rather than coming among them
     opener?: string;
+    // Its enraged attacks (BossAttackDef.enraged) only once the boss is enraged, as outside it
+    keepsEnrage?: boolean;
     message: string;
     endMessage: string;
     // A hit stops at its next share till that one's begun, so no build skips it (the Chambers')
@@ -1035,7 +1040,7 @@ export type QuartersDef = {
     interval: number;
     // While the flowers stand the boss stays put and uses only these of its
     // attacks (by name, cooldowns or not), one every interval seconds
-    during?: { attacks: string[]; interval: number };
+    during?: { attacks: string[]; interval: number; keepsEnrage?: boolean };
     // How much of its shield the boss gets back for each hit
     heal: number;
     // Tiles from the player the lines cross at most, and how far apart the
@@ -1148,6 +1153,9 @@ export type BossAttackDef = {
     speed?: number;
     count?: number;
     spread?: number;
+    // Projectiles: its count's shots land once between them, on whoever's hit first; the rest
+    // fade (Verzik's Power volley, three homing shots that up close couldn't all be outrun)
+    hitsOnce?: boolean;
     homing?: number;
     // Shown on the boss as it's used (where it leaves, for a teleport), in
     // flight, and where it hits (where it arrives)
@@ -3410,6 +3418,9 @@ export type MapDef = {
     ditch?: { y: number };
     // Enemies' hitpoints and damage (bosses' attacks too) on top of their own
     difficulty: { hp: number; damage: number };
+    // What everything but its bosses hits for, times this (1 when unset), on top of difficulty and
+    // an act's step: for a map whose crowd is too much while its bosses are right
+    crowdDamage?: number;
     // Every hit on the player here, whatever it's from (attacks, the floor's): multiplied by scale,
     // and through armour as if there were none (Beneath Cursed Sands, which armour bought for the
     // campaign would otherwise make harmless). Poison's ticks stay as they are.

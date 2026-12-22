@@ -74,7 +74,7 @@ import {
     Visitor,
 } from "../core/entities";
 import { RAMP_NONE } from "../core/floorLayout";
-import type { RealmHole } from "../core/rules/RealmRule";
+import type { RealmHole, RealmRule } from "../core/rules/RealmRule";
 import { t, tl } from "../i18n";
 import { formatCompact } from "../ui/formatCompact";
 import { BossFightView, locYaw } from "./BossFightView";
@@ -84,6 +84,7 @@ import { FloorView } from "./FloorView";
 import {
     GameAssets,
     HIGH_ALCH_SPOTANIM,
+    HINT_ARROW_SPRITE,
     HITSPLAT_SPRITES,
     PLAYER_SEQS,
     getCannonModelKey,
@@ -103,6 +104,7 @@ import { Overlay, ScreenPoint } from "./Overlay";
 import { PetFollower, PetFollowers } from "./PetFollowers";
 import { PlayerPose, getPlayerPose } from "./PlayerPose";
 import { RootsView } from "./RootsView";
+import { getInvasionPortal } from "./invasionPortal";
 
 const FROZEN_TINT = 0xa8d8ff;
 // How high an iron brazier's bowl is (ColdRuleDef.look), in tiles at its own size
@@ -317,6 +319,9 @@ const TREE_FADE_TICKS = 20;
 const TREE_TICKS = TREE_FALL_TICKS + TREE_LIE_TICKS + TREE_FADE_TICKS;
 // A map of two worlds' Anima Portal, drawn this much bigger than it is (RealmRuleDef.look)
 const PORTAL_SCALE = 1.5;
+// How far from the hero on screen an invasion portal's arrow gets, in pixels at a scale of 1:
+// nearer than this it's over the portal itself
+const PORTAL_HINT_REACH = 64;
 const ROCK_FALL_HEIGHT = 14;
 // The Wardens' charged shots, drawn this much bigger than their spot animations
 // The Wardens' marks that strike (WardensFight marks)
@@ -1395,27 +1400,62 @@ export class GameView {
             if (!hole) {
                 continue;
             }
-            const model = this.assets.get(getRealmLocKey(locId));
-            if (!model) {
-                continue;
-            }
             const left = (hole.closeTick - tick) / TICKS_PER_SECOND;
             const pulled = locId === look.puddleLocId && realm.pullTick >= 0;
             if (!pulled && left < realm.def.puddles.blink && Math.floor(tick / 5) % 2 === 0) {
                 continue;
             }
-            const anim = model.anims[0];
-            const clientTicks = Math.floor(((tick - hole.openTick) / TICKS_PER_SECOND) * 50);
-            const frame = anim ? anim.getFrame(clientTicks) : 0;
-            // Opening out of nothing over its first half second
-            const grow = Math.min(1, (tick - hole.openTick) / (TICKS_PER_SECOND * 0.5));
-            // The portal's a small flame of a thing: shown bigger, so it's seen in the crowd
-            const size = locId === look.portalLocId ? PORTAL_SCALE : pulled ? 1.2 : 1;
-            actors.draw(model, anim, frame, hole.x, this.ground(sim, hole.x, hole.y), hole.y, 0, {
-                scale: grow * size,
-                unlit: 1,
-            });
+            const pose = this.realmHolePose(sim, realm, hole, locId);
+            if (pose) {
+                const { model, anim, frame, scale, ground, lift } = pose;
+                actors.draw(model, anim, frame, hole.x, ground - lift, hole.y, 0, {
+                    scale,
+                    unlit: 1,
+                });
+            }
         }
+    }
+
+    private realmHolePose(sim: Sim, realm: RealmRule, hole: RealmHole, locId: number) {
+        const model = this.assets.get(getRealmLocKey(locId));
+        if (!model) {
+            return undefined;
+        }
+        const anim = model.anims[0];
+        const age = (sim.tick - hole.openTick) / TICKS_PER_SECOND;
+        const frame = anim ? anim.getFrame(Math.floor(age * 50)) : 0;
+        // Grow over the first half second; the exit is a small flame, shown bigger in the crowd.
+        const size =
+            locId === realm.def.look.portalLocId ? PORTAL_SCALE : realm.pullTick >= 0 ? 1.2 : 1;
+        const scale = Math.min(1, age / 0.5) * size;
+        let ground = this.ground(sim, hole.x, hole.y);
+        let lift = 0;
+        if (sim.pocket?.rule === realm) {
+            const bounds = anim?.bounds;
+            const radius = ((bounds?.[frame * 3] ?? model.radius) * scale) / 128;
+            ground = this.realmHoleGround(sim, hole, radius);
+            lift = (Math.max(0, -(bounds?.[frame * 3 + 1] ?? 0)) * scale) / 128;
+        }
+        return { model, anim, frame, scale, ground, lift };
+    }
+
+    private realmHoleGround(sim: Sim, hole: RealmHole, radius: number): number {
+        let highest = this.ground(sim, hole.x, hole.y);
+        // Tile corners bound the terrain between them, even if a ridge crosses the footprint.
+        // Sample just inside each tile so a bridge's corners use its deck, not the tile next to it.
+        const inset = 0.0001;
+        for (let x = Math.floor(hole.x - radius); x <= Math.floor(hole.x + radius); x++) {
+            for (let y = Math.floor(hole.y - radius); y <= Math.floor(hole.y + radius); y++) {
+                highest = Math.min(
+                    highest,
+                    this.ground(sim, x + inset, y + inset),
+                    this.ground(sim, x + 1 - inset, y + inset),
+                    this.ground(sim, x + inset, y + 1 - inset),
+                    this.ground(sim, x + 1 - inset, y + 1 - inset),
+                );
+            }
+        }
+        return highest - 1 / 128;
     }
 
     // Timber! A tree stood at the strip's near end, tipping over along it faster and faster, then
@@ -3604,6 +3644,7 @@ export class GameView {
             ? getPlayerPose(sim, this.viewHero, alpha, this.localPlayerPose)
             : undefined;
         this.fight.drawScreen(overlay, sim, alpha, now, scale, viewPose);
+        this.drawInvasionPortalHint(overlay, sim, alpha, now, scale);
         this.drawFlash(overlay, now);
         if (this.cinematic) {
             this.cinematicView.drawScreen(overlay, this.cinematic, (x, y) =>
@@ -4661,7 +4702,15 @@ export class GameView {
         const ground = this.ground(sim, target.x, target.y);
         const base = overlay.project(target.x, ground, target.y, this.screen);
         if (!base.visible) {
-            const distance = this.drawEdgeArrow(overlay, sim, target, alpha, color, pulse, scale);
+            const distance = this.drawDirectionArrow(
+                overlay,
+                sim,
+                target,
+                alpha,
+                color,
+                pulse,
+                scale,
+            );
             this.drawArrowLabel(overlay, `${Math.round(distance)}`, color, scale);
             return;
         }
@@ -4702,15 +4751,72 @@ export class GameView {
         ctx.stroke();
     }
 
-    // An arrow at the edge of the screen pointing at something out of view,
-    // from the hero the camera's on. Returns how far away it is, and leaves
-    // where to put a label for drawArrowLabel.
-    private drawEdgeArrow(
+    private drawInvasionPortalHint(
+        overlay: Overlay,
+        sim: Sim,
+        alpha: number,
+        now: number,
+        scale: number,
+    ): void {
+        const realm = sim.realm;
+        const hole = getInvasionPortal(sim);
+        if (!realm || !hole) {
+            return;
+        }
+        const sprite = this.assets.getSprite(HINT_ARROW_SPRITE);
+        if (!sprite) {
+            return;
+        }
+        const locId = realm.layer === 0 ? realm.def.look.puddleLocId : realm.def.look.portalLocId;
+        const pose = this.realmHolePose(sim, realm, hole, locId);
+        const ground = pose?.ground ?? this.ground(sim, hole.x, hole.y);
+        const p = overlay.project(hole.x, ground, hole.y, this.screen);
+        const w = sprite.width * 1.2 * scale;
+        const h = sprite.height * 1.2 * scale;
+        const gap = (8 + Math.abs(Math.sin(now / 200)) * 10) * scale;
+        const player = getPlayerPose(sim, this.viewHero, alpha, this.localPlayerPose);
+        const origin = overlay.project(
+            player.x,
+            this.ground(sim, player.x, player.y),
+            player.y,
+            this.screen2,
+        );
+        const y = p.y - gap - h / 2;
+        if (
+            p.behind ||
+            p.x < w / 2 ||
+            p.x > overlay.width - w / 2 ||
+            p.y < h + gap ||
+            p.y > overlay.height ||
+            Math.hypot(p.x - origin.x, y - origin.y) > PORTAL_HINT_REACH * scale
+        ) {
+            const pulse = (1 + Math.cos((now / 1400) * 2 * Math.PI)) / 2;
+            this.drawDirectionArrow(
+                overlay,
+                sim,
+                hole,
+                alpha,
+                { sprite, point: p, origin },
+                pulse,
+                scale,
+            );
+            return;
+        }
+        const ctx = overlay.ctx;
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(sprite, Math.round(p.x - w / 2), Math.round(p.y - gap - h), w, h);
+        ctx.restore();
+    }
+
+    // Points from the viewed hero toward a distant target. Portal hints stay near the hero;
+    // caskets and teammates use the edge. Returns the distance and positions any label.
+    private drawDirectionArrow(
         overlay: Overlay,
         sim: Sim,
         target: { x: number; y: number },
         alpha: number,
-        color: string,
+        look: string | { sprite: HTMLCanvasElement; point: ScreenPoint; origin: ScreenPoint },
         pulse: number,
         scale: number,
     ): number {
@@ -4725,12 +4831,22 @@ export class GameView {
         }
         // Which way it is on screen: from the player towards it, a couple of
         // tiles along (both ends stay on screen, unlike the casket itself)
-        const from = overlay.project(px, this.ground(sim, px, py), py, this.screen);
+        const ground = this.ground(sim, px, py);
+        const from =
+            typeof look === "string" ? overlay.project(px, ground, py, this.screen2) : look.origin;
         const fromX = from.x;
         const fromY = from.y;
         const ax = px + (dx / distance) * 2;
         const ay = py + (dy / distance) * 2;
-        const to = overlay.project(ax, this.ground(sim, ax, ay), ay, this.screen2);
+        const to =
+            typeof look !== "string" && !look.point.behind
+                ? look.point
+                : overlay.project(
+                      ax,
+                      typeof look === "string" ? this.ground(sim, ax, ay) : ground,
+                      ay,
+                      this.screen,
+                  );
         let dirX = to.x - fromX;
         let dirY = to.y - fromY;
         const len = Math.hypot(dirX, dirY);
@@ -4743,14 +4859,32 @@ export class GameView {
         const margin = 34 * scale;
         const edgeX = dirX > 0 ? overlay.width - margin : margin;
         const edgeY = dirY > 0 ? overlay.height - margin : margin;
-        const t = Math.min(
+        const edgeReach = Math.min(
             Math.abs(dirX) > 0.001 ? (edgeX - fromX) / dirX : Infinity,
             Math.abs(dirY) > 0.001 ? (edgeY - fromY) / dirY : Infinity,
         );
-        const x = fromX + dirX * t;
-        const y = fromY + dirY * t;
+        const reach =
+            typeof look === "string"
+                ? edgeReach
+                : Math.max(0, Math.min(edgeReach, PORTAL_HINT_REACH * scale));
+        const x = fromX + dirX * reach;
+        const y = fromY + dirY * reach;
         const size = 16 * scale * (0.9 + 0.1 * pulse);
-        drawArrow(ctx, x, y, Math.atan2(dirY, dirX), size, color, 14 * scale * pulse);
+        const angle = Math.atan2(dirY, dirX);
+        if (typeof look !== "string") {
+            const { sprite } = look;
+            const w = sprite.width * 1.2 * scale;
+            const h = sprite.height * 1.2 * scale;
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(angle - Math.PI / 2);
+            ctx.imageSmoothingEnabled = false;
+            ctx.globalAlpha *= 0.65 + 0.35 * pulse;
+            ctx.drawImage(sprite, -w / 2, -h / 2, w, h);
+            ctx.restore();
+        } else {
+            drawArrow(ctx, x, y, angle, size, look, 14 * scale * pulse);
+        }
         this.arrowLabel = { x: x - dirX * size * 1.9, y: y - dirY * size * 1.9 };
         return distance;
     }
@@ -4919,7 +5053,7 @@ export class GameView {
             ) {
                 continue;
             }
-            this.drawEdgeArrow(overlay, sim, { x, y }, alpha, TEAMMATE_COLOR, pulse, scale);
+            this.drawDirectionArrow(overlay, sim, { x, y }, alpha, TEAMMATE_COLOR, pulse, scale);
             this.drawArrowLabel(overlay, hero.name, TEAMMATE_COLOR, scale);
         }
     }

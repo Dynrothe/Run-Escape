@@ -3,6 +3,61 @@
 What's changed in Run Escape, newest first. The game shows this on its title screen too (click
 the version in the corner).
 
+## 0.44.0 - 2026-12-22
+
+### Added
+
+- Teammates' item cards, by DanielTate: in co-op, pointing at a weapon, passive or piece of gear in
+  a teammate's loadout (click their frame on the left) shows its name, level and stats, as your own
+  HUD does.
+- Fast mode: a switch beside Hard, once a map's beaten. The waves come twice as fast and turn up
+  just off the screen, while bosses and events keep their times. It works on every map with
+  waves, raids too, goes with Hard and Endless, and keeps its own records. Coins are worth less in
+  it, and it doesn't count for Combat Achievements. Made by DanielTate.
+
+### Changed
+
+- Verzik's lightning strikes on the ground in the Theatre are called that now, so you can tell
+  them from her lightning bolts.
+- With monsters reaching you sooner, all but the bosses hit a little softer in the Theatre of
+  Blood, Karamja, Fremennik and the Stranglewood, so those stay as hard as they were. Changed by
+  DanielTate.
+
+### Fixed
+
+- In co-op, the message after a teammate revives you gives the time you're safe in seconds, not
+  as "0.0833333333333333 minutes". Fixed by DanielTate.
+- Combat Achievements are saved the moment they're done, not when the run ends, so closing the
+  game or a crash mid-run no longer loses them. Fixed by DanielTate.
+- Co-op chat: a level up, casket or random event no longer shuts the chat box while you're typing.
+  It waits until you send or close the chat, and an unsent message is kept when the chat closes.
+  Fixed by DanielTate.
+- The invading Whisperer's Shadow Realm portals stay above slopes, show on the minimap, and have a
+  yellow arrow that stays near you at any zoom. Fixed by Deivid Smarzaro.
+- Duke Sucellus's freezing gaze in Ghorrock can be escaped from anywhere in his yard: behind a
+  column, close in at his feet, or far enough off, and its shadow shows how far it reaches. Fixed
+  by DanielTate.
+- The Corrupted Hunllef's tornadoes are slower than you run, so you can outrun them. Fixed by
+  DanielTate.
+- Walls of bullets in the Theatre of Blood (Sotetseg's mazes, the Bloat's flies, Nylocas Vasilias's
+  spit) leave a way through you can reach, over open ground and near the last one, and orange lines
+  show where the first will go. The Maiden's blood flood opens over clear ground too, and walls in
+  the other raids show their lines. Fixed by DanielTate.
+- Sotetseg's shadow realm gives you a moment between attacks and keeps his faster maze for when he's
+  enraged, and his ball of death takes about a third of your hitpoints, not over half. Fixed by
+  DanielTate.
+- Xarpus's poison spray comes round onto the same lines, with gaps between them to stand in. Fixed
+  by DanielTate.
+- Verzik's power volley in the Theatre hits you once at most, not three times, and the Maiden's
+  blood pools sting for less and for less long. Fixed by DanielTate.
+- Monsters that shoot can't bury you in shots: only a few fly at you at once, a moment apart, and
+  in raids they hit for half. The Nylocas hall is back to its full crowd. Fixed by DanielTate.
+- The results of a remixed run no longer say it's your furthest endless run on the map, or your
+  first win on hard, when neither was kept. They name the remixed map's own endless record instead.
+- Monsters no longer turn up behind walls with a long way round to you: in mazes like Sotetseg's
+  room they took over a minute to arrive. They now come from somewhere a short walk away. Fixed
+  by DanielTate.
+
 ## 0.43.0 - 2026-12-15
 
 ### Added

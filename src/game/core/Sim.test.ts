@@ -21,10 +21,12 @@ import {
     roundScale,
 } from "../content/endless";
 import { ENEMIES, getEnemy } from "../content/enemies";
+import { getHardScale } from "../content/hard";
 import { CASKET_GEAR, CASKET_TIERS, getGear, getItem } from "../content/items";
 import { getMapEnemies } from "../content/mapEnemies";
 import { CAMPAIGN_MAPS, FUN_MAPS, MAPS, getArenaRegion, getMap } from "../content/maps";
 import { POWER_UPS, POWER_UP_LIFETIME, THRALLS, getPowerUp } from "../content/powerups";
+import { RAID_MAPS } from "../content/raids";
 import {
     OLD_MAN_OFFERS,
     RANDOM_EVENTS,
@@ -1195,6 +1197,9 @@ describe("power-ups", () => {
         ] as const)("changes %s damage by %sx", (weaponId, multiplier) => {
             const hit = (boosted: boolean): number => {
                 const sim = armed(weaponId);
+                // Every roll at its middle: the two runs are compared hit for hit, and anything
+                // else that rolls (where enemies turn up) mustn't leave them apart
+                sim.rng.range = (min, max) => (min + max) / 2;
                 const enemy = dummy(sim, 1, 0);
                 if (boosted) {
                     sim.usePowerUp(getPowerUp("imbued_heart"));
@@ -4339,6 +4344,28 @@ describe("maps", () => {
         }
     });
 
+    test("a map's softer crowd leaves its bosses hitting as hard", () => {
+        const soft = [...MAPS, ...RAID_MAPS].filter((map) => map.crowdDamage !== undefined);
+        expect(soft.map((map) => map.id).sort()).toEqual([
+            "fremennik",
+            "karamja",
+            "stranglewood",
+            "theatre_of_blood",
+        ]);
+        for (const map of soft) {
+            for (const hard of [false, true]) {
+                const sim = createSim("warrior", 1, map.id, emptyStats(), false, hard);
+                const scale = map.difficulty.damage * (hard ? getHardScale(map).damage : 1);
+                const spawn = (type: "normal" | "elite" | "boss" | "finalBoss") =>
+                    sim.spawnEnemy(getEnemy("goblin"), type, { x: 1040.5, y: 1036.5 })!.damageScale;
+                expect(spawn("normal")).toBeCloseTo(scale * map.crowdDamage!);
+                expect(spawn("elite")).toBeCloseTo(scale * map.crowdDamage! * 1.25);
+                expect(spawn("boss")).toBeCloseTo(scale);
+                expect(spawn("finalBoss")).toBeCloseTo(scale);
+            }
+        }
+    });
+
     test("each map's monsters come from its part of the world", () => {
         const enemiesOn = (mapId: string) => {
             const map = getMap(mapId);
@@ -4861,6 +4888,8 @@ describe("class weapons", () => {
     test("Tumeken's shadow triples the damage bonus", () => {
         const stats = { ...emptyStats(), might: 0.5 };
         const sim = armed("tumekens_shadow", "wizard", stats);
+        // Every roll at its middle, so the hit is the bonus's alone
+        sim.rng.range = (min, max) => (min + max) / 2;
         const goblin = dummy(sim, 4, 0);
         attack(sim);
         const hits: number[] = [];
@@ -4938,11 +4967,17 @@ describe("class weapons", () => {
                 dummy(sim, 5, 0);
                 attack(sim);
                 expect(sim.projectiles.length).toBeGreaterThan(0);
+                // A special (the blowpipe's Toxic Siphon, a chance a shot) has a projectile of its own
+                const siphon = getWeapon(weaponId).siphon;
                 for (const projectile of sim.projectiles) {
-                    expect(projectile).toMatchObject({
-                        spotAnim: level.projectileSpotAnim ?? -1,
-                        objId: level.projectileObjId ?? -1,
-                    });
+                    expect(projectile).toMatchObject(
+                        projectile.siphon
+                            ? { spotAnim: siphon!.projectileSpotAnim }
+                            : {
+                                  spotAnim: level.projectileSpotAnim ?? -1,
+                                  objId: level.projectileObjId ?? -1,
+                              },
+                    );
                 }
                 expect(sim.getHeldObjId()).toBe(getWeapon(weaponId).iconObjId);
                 return level.projectileObjId ?? level.projectileSpotAnim;

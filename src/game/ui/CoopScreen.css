@@ -357,9 +357,15 @@
     gap: 2px;
 }
 
+/* A DescriptionButton: its card shows while it's pointed at */
 .ui-party-peek-slot {
     position: relative;
     display: inline-flex;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
 }
 
 .ui-party-peek-level {

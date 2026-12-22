@@ -258,6 +258,34 @@ test("a run's unlocks are on their own tab, counted, and a run without any has n
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Summary", "Combat"]);
 });
 
+test.each([
+    ["the map's", {}, "Your furthest endless run in Lumbridge!"],
+    ["hard mode's", { hard: true }, "Your furthest hard endless run in Lumbridge!"],
+    // A relic on hard sets the map's ordinary record
+    [
+        "hard's with a relic",
+        { hard: true, relics: ["x"] },
+        "Your furthest endless run in Lumbridge!",
+    ],
+    ["a remix's", { remixes: ["dark"] }, "Your furthest endless run in Dark Lumbridge!"],
+    [
+        "a remix's on hard",
+        { remixes: ["dark"], hard: true },
+        "Your furthest endless run in Dark Lumbridge!",
+    ],
+    [
+        "fast mode's, remixed or not",
+        { remixes: ["dark"], fast: true },
+        "Your furthest fast endless run in Lumbridge!",
+    ],
+])("an endless record is named for what kept it: %s", (_, changes, words) => {
+    const ui = createUi(true);
+    Object.assign(ui.result!, { endless: true, endlessRecord: true, ...changes });
+    render(<ResultModal ui={ui} client={client} />);
+    fireEvent.click(screen.getByRole("tab", { name: /^Unlocks/ }));
+    expect(screen.getByText(words)).toBeTruthy();
+});
+
 test("hard mode shows with the run's totals", () => {
     render(<ResultModal ui={createUi(true, true)} client={client} />);
     expect(stat("Run totals", "Difficulty")).toBe("Hard");

@@ -312,7 +312,8 @@ export const GHORROCK_ENEMIES: EnemyDef[] = [
     },
     // 15:00. He wakes in the prison's mouth, 7 tiles across and never moving, as in OSRS. Every
     // brazier goes out as he wakes. Icicles, a slam up close, his spit from range, gas at the vent
-    // nearest you, and about every fifth attack his freezing gaze: behind an Ice Column, or frozen.
+    // nearest you, and about every fifth attack his freezing gaze: behind an Ice Column, at his feet
+    // or far off, or frozen.
     {
         id: "duke_sucellus",
         name: "Duke Sucellus",
@@ -417,7 +418,9 @@ export const GHORROCK_ENEMIES: EnemyDef[] = [
                     impactSpotAnim: DUKE_GAS,
                     rule: { vent: true },
                 },
-                // His freezing gaze: hide behind an Ice Column (MapDef.features pillars)
+                // His freezing gaze: hide behind an Ice Column (MapDef.features pillars), at his
+                // feet, or out past where he sees. The columns are only in front of him, so over
+                // the rest of the yard they were too far to reach in its windup
                 {
                     name: "Freezing gaze",
                     kind: "swing",
@@ -425,14 +428,16 @@ export const GHORROCK_ENEMIES: EnemyDef[] = [
                     windup: 2.4,
                     cooldown: 9,
                     range: 999,
-                    radius: 40,
+                    radius: 16,
+                    outside: 4,
                     weight: 12,
                     seq: 10180,
                     sound: 4000,
                     impactSpotAnim: SHARDS,
                     cover: true,
                     effect: { kind: "freeze", seconds: 2 },
-                    message: "Hide from his freezing gaze!",
+                    message:
+                        "Hide from his freezing gaze: behind a column, at his feet, or far off!",
                     impact: { spots: [{ spotAnim: SNOW_DUST, fit: 4 }], shake: 0.5 },
                 },
             ],

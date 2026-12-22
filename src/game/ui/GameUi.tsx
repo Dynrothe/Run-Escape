@@ -60,6 +60,7 @@ import {
     isActOut,
 } from "../content/acts";
 import { characterDescription, characterName, getCharacter } from "../content/characters";
+import { takesFast } from "../content/fast";
 import { formatTime } from "../content/format";
 import { AWAKENERS_ORB_OBJ } from "../content/gauntlet";
 import { invaderName } from "../content/invasions";
@@ -149,6 +150,7 @@ import {
     importSave,
     isEndlessUnlocked,
     isExpertUnlocked,
+    isFastUnlocked,
     isGauntletOpen,
     isHardUnlocked,
     isInvocationsUnlocked,
@@ -170,7 +172,7 @@ import { CollectionLogScreen, LogPlace } from "./CollectionLogScreen";
 import { CombatAchievementsScreen } from "./CombatAchievementsScreen";
 import { CombatBreakdown, CombatReport } from "./CombatBreakdown";
 import { messageOptions, useConfirm } from "./ConfirmDialog";
-import { CoopChatRun } from "./CoopChat";
+import { CHAT_HOLDS, CoopChatRun } from "./CoopChat";
 import { CoopScreen, PartyFrames, ReviveNote, WaitingNote } from "./CoopScreen";
 import { DescriptionButton, ItemDescription, ItemLines } from "./DescriptionButton";
 import { DirectorPanel } from "./DirectorPanel";
@@ -213,6 +215,7 @@ import { GAME_VERSION } from "./changelog";
 import { formatCompact, formatShare } from "./formatCompact";
 import { releaseFocus, useMenuKeys } from "./menuKeys";
 import { Notice, loadNotice, markNoticeSeen, shouldShowNotice } from "./notice";
+import { remixedMapName } from "./remixedMapName";
 import { ClassicResults } from "./results/ClassicResults";
 import { useDialog } from "./useDialog";
 import { useHoverIntent } from "./useHoverIntent";
@@ -1464,8 +1467,11 @@ function CharacterScreen({ ui, client }: ScreenProps): JSX.Element {
                   },
     );
     const modes = map.tombs ? (
-        // The Tombs go by their invocations instead of endless and hard mode
-        <InvocationsButton ui={ui} onOpen={() => setBoard(true)} />
+        // The Tombs go by their invocations instead of endless and hard mode, but can be fast
+        <>
+            <InvocationsButton ui={ui} onOpen={() => setBoard(true)} />
+            <FastSwitch ui={ui} client={client} />
+        </>
     ) : (
         <>
             {/* The invocations first, as in a co-op room's bar */}
@@ -1480,6 +1486,7 @@ function CharacterScreen({ ui, client }: ScreenProps): JSX.Element {
             {!map.raid && <EndlessSwitch ui={ui} client={client} />}
             <HardSwitch ui={ui} client={client} />
             {expertShown && <ExpertSwitch ui={ui} client={client} />}
+            {takesFast(map) && <FastSwitch ui={ui} client={client} />}
         </>
     );
     const back = (
@@ -1767,6 +1774,27 @@ function HardSwitch({ ui, client }: ScreenProps): JSX.Element {
                     : t("ui.hard.tooltip.locked", { map: shownMapName })
             }
             onToggle={() => client.toggleHard()}
+        />
+    );
+}
+
+// Fast mode for the map picked (content/fast.ts), once it's been beaten (open from the start on
+// fun maps). A co-op room's host has one too, their own.
+export function FastSwitch({ ui, client }: ScreenProps): JSX.Element {
+    const mapId = ui.coop.room?.mapId ?? ui.mapId;
+    const open = isFastUnlocked(ui.save, mapId);
+    const shownMapName = mapName(getMap(mapId));
+    return (
+        <ModeSwitch
+            name={t("ui.fast.name")}
+            on={ui.fast && open}
+            locked={open ? undefined : t("ui.endless.beat_map")}
+            tooltip={
+                open
+                    ? t("ui.fast.tooltip.open")
+                    : t("ui.fast.tooltip.locked", { map: shownMapName })
+            }
+            onToggle={() => client.toggleFast()}
         />
     );
 }
@@ -2905,18 +2933,6 @@ function InvocationDetails({ save, map }: { save: SaveData; map: MapDef }): JSX.
     );
 }
 
-// A map with remixes in its name: theirs before it ("Frozen Lumbridge", "Fallen Inferno")
-export function remixedMapName(map: MapDef, remixes: readonly RemixId[]): string {
-    const name = mapName(map);
-    if (remixes.length === 0) {
-        return name;
-    }
-    return t("ui.remix.map_name", {
-        remixes: remixPrefix(remixes),
-        map: getLang() === "en" ? name.replace(/^The /, "") : name,
-    });
-}
-
 // Remixes on the map's card (content/remixes.ts): a switch for each the map takes, lit once it's
 // open; the records of the set that's on, and a badge for the most beaten at once there
 function RemixRow({
@@ -3149,6 +3165,7 @@ function MapDetails({
     const endless = save.endlessBest[map.id];
     const hardWins = save.hardVictories[map.id] ?? 0;
     const hardEndless = save.hardEndlessBest[map.id];
+    const fast = save.fastRecords?.[map.id];
     const shownMapName = mapName(map);
     return (
         <div
@@ -3218,6 +3235,34 @@ function MapDetails({
                             <RecordSetupText record={hardEndless} />
                         </div>
                     )}
+                    {fast && fast.wins > 0 && (
+                        <div className="ui-card-style">
+                            {fast.seconds !== undefined
+                                ? t("ui.map.fast_wins", {
+                                      times: tp("ui.map.beaten_times", fast.wins),
+                                      time: formatTime(fast.seconds),
+                                  })
+                                : t("ui.map.fast_wins_untimed", {
+                                      times: tp("ui.map.beaten_times", fast.wins),
+                                  })}
+                        </div>
+                    )}
+                    {fast?.endless && (
+                        <div className="ui-card-style">
+                            {t("ui.map.fast_endless_best", {
+                                round: fast.endless.round,
+                                time: formatTime(fast.endless.seconds),
+                            })}
+                        </div>
+                    )}
+                    {fast?.hardEndless && (
+                        <div className="ui-card-style">
+                            {t("ui.map.fast_hard_endless_best", {
+                                round: fast.hardEndless.round,
+                                time: formatTime(fast.hardEndless.seconds),
+                            })}
+                        </div>
+                    )}
                 </div>
             </div>
             <div className="ui-card-text ui-card-description">
@@ -3275,6 +3320,15 @@ function MapModes({
             name: t("ui.invocations.title"),
             text: t("ui.invocations.tooltip.locked", { map: name }),
             open: false,
+        });
+    }
+    if (takesFast(map)) {
+        const fastOpen = isFastUnlocked(save, map.id);
+        modes.push({
+            key: "fast",
+            name: t("ui.fast.name"),
+            text: fastOpen ? t("ui.fast.tooltip.open") : t("ui.fast.tooltip.locked", { map: name }),
+            open: fastOpen,
         });
     }
     if (map.raid?.expert && expertShown) {
@@ -3530,6 +3584,9 @@ function ShopScreen({ ui, client }: ScreenProps): JSX.Element {
 
 function RunScreen({ ui, client }: ScreenProps): JSX.Element {
     const hud = ui.hud;
+    // A choice that came up while the chat's box is typed in waits behind it till it's sent or
+    // shut (CHAT_HOLDS), rather than cutting the message off
+    const held = ui.chatOpen && ui.chatTyping && CHAT_HOLDS.has(ui.overlay);
     // Where the pause menu's Collection log was left, so it opens there again: a co-op run's level
     // up or casket takes the menu away a moment, the log with it
     const logPlace = useRef<LogPlace | undefined>(undefined);
@@ -3599,8 +3656,8 @@ function RunScreen({ ui, client }: ScreenProps): JSX.Element {
                     </div>
                 ))}
             </div>
-            {ui.overlay === "levelUp" && <LevelUpModal ui={ui} client={client} />}
-            {ui.overlay === "chest" && ui.chest && (
+            {ui.overlay === "levelUp" && !held && <LevelUpModal ui={ui} client={client} />}
+            {ui.overlay === "chest" && ui.chest && !held && (
                 <ChestModal
                     key={ui.chest.uid}
                     chest={ui.chest}
@@ -3609,7 +3666,7 @@ function RunScreen({ ui, client }: ScreenProps): JSX.Element {
                     client={client}
                 />
             )}
-            {ui.overlay === "event" && ui.event && (
+            {ui.overlay === "event" && ui.event && !held && (
                 <RunEventModal key={ui.event.uid} event={ui.event} client={client} />
             )}
             {ui.overlay === "paused" && hud && (
@@ -3828,31 +3885,11 @@ const Slots = memo(function Slots({
                         style={slot ? { borderColor: slot.rarityColor } : undefined}
                         description={
                             slot && (
-                                <>
-                                    <div style={{ color: slot.rarityColor }}>{tl(slot.name)}</div>
-                                    <div className="ui-slot-tip-level">
-                                        {slot.blessing
-                                            ? describeBlessed(slot)
-                                            : slot.level >= slot.maxLevel
-                                              ? t("ui.hud.max_level")
-                                              : t("ui.hud.level_of", {
-                                                    level: slot.level,
-                                                    max: slot.maxLevel,
-                                                })}
-                                    </div>
-                                    {slot.stats?.map((line) => (
-                                        <StatLine
-                                            key={line.text}
-                                            text={line.text}
-                                            english={line.english}
-                                        />
-                                    ))}
-                                    {slot.detail && <div>{slot.detail.text}</div>}
+                                <SlotDescription slot={slot}>
                                     {client && (
                                         <SpecialCountLine client={client} weaponId={slot.id} />
                                     )}
-                                    {slot.evolution && <EvolutionLine {...slot.evolution} />}
-                                </>
+                                </SlotDescription>
                             )
                         }
                     >
@@ -3869,6 +3906,35 @@ const Slots = memo(function Slots({
         </div>
     );
 });
+
+// A weapon's, passive's or blessing's card: its name, level, stats and evolution. The HUD's, and a
+// teammate's loadout beside their frame (TeammatePeek). children add lines before the evolution.
+export function SlotDescription({
+    slot,
+    children,
+}: {
+    slot: SlotView;
+    children?: ReactNode;
+}): JSX.Element {
+    return (
+        <>
+            <div style={{ color: slot.rarityColor }}>{tl(slot.name)}</div>
+            <div className="ui-slot-tip-level">
+                {slot.blessing
+                    ? describeBlessed(slot)
+                    : slot.level >= slot.maxLevel
+                      ? t("ui.hud.max_level")
+                      : t("ui.hud.level_of", { level: slot.level, max: slot.maxLevel })}
+            </div>
+            {slot.stats?.map((line) => (
+                <StatLine key={line.text} text={line.text} english={line.english} />
+            ))}
+            {slot.detail && <div>{slot.detail.text}</div>}
+            {children}
+            {slot.evolution && <EvolutionLine {...slot.evolution} />}
+        </>
+    );
+}
 
 // How far a weapon has got towards its evolution, each half ticked off
 function EvolutionLine({

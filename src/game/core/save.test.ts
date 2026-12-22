@@ -4,6 +4,7 @@ import { FALLEN_EMPIRE } from "../content/acts";
 import { ARMOURY_COSTS } from "../content/armoury";
 import { CHARACTERS, getCharacter } from "../content/characters";
 import {
+    COMBAT_TASKS,
     COMBAT_TASK_BY_ID,
     MAX_COMBAT_PINS,
     getCombatPoints,
@@ -14,7 +15,7 @@ import { CASKET_GEAR } from "../content/items";
 import { CAMPAIGN_MAPS, FUN_MAPS, MAPS, MAP_BY_ID, getMap, isCharacterOut } from "../content/maps";
 import { QUESTS, QUEST_BY_ID, describeQuest } from "../content/quests";
 import { SHOP_UPGRADES } from "../content/shop";
-import { TROPHY_BY_ID } from "../content/trophies";
+import { TROPHIES, TROPHY_BY_ID } from "../content/trophies";
 import { LOCKABLE_ITEMS } from "../content/unlocks";
 import { RUN_LENGTH } from "../content/waves";
 import {
@@ -22,6 +23,7 @@ import {
     NewerSaveError,
     RunSummary,
     SAVE_VERSION,
+    bankCombatTasksDone,
     buyArmouryUpgrade,
     buyUpgrade,
     compareGameVersions,
@@ -41,6 +43,7 @@ import {
     importSave,
     isEndlessRecord,
     isEndlessUnlocked,
+    isFastUnlocked,
     isHardUnlocked,
     isInvocationsUnlocked,
     isMapUnlocked,
@@ -692,6 +695,58 @@ describe("save", () => {
         recordRun(save, run("halloween", { victory: true, seconds: 900, level: 40 }));
         expect(save.mapVictories.halloween).toBe(1);
         expect(isMapUnlocked(save, CAMPAIGN_MAPS[1].id)).toBe(false);
+    });
+
+    test("fast mode opens once a map with waves is beaten, from the start on fun maps", () => {
+        const save = createSave();
+        expect(isFastUnlocked(save, "lumbridge")).toBe(false);
+        recordRun(save, run("lumbridge", { victory: true, seconds: 900, level: 40 }));
+        expect(isFastUnlocked(save, "lumbridge")).toBe(true);
+        expect(isFastUnlocked(save, FUN_MAPS[0].id)).toBe(true);
+        // One boss fight has no waves to be fast
+        save.mapVictories.phosani = 1;
+        expect(isFastUnlocked(save, "phosani")).toBe(false);
+        save.mapVictories.theatre_of_blood = 1;
+        expect(isFastUnlocked(save, "theatre_of_blood")).toBe(true);
+    });
+
+    test("a fast run keeps its own records, and still counts towards the rest", () => {
+        const save = createSave();
+        const fast = { fast: true, victory: true, level: 40 };
+        recordRun(save, run("lumbridge", { ...fast, seconds: 900 }));
+        recordRun(save, run("lumbridge", { ...fast, seconds: 800, hard: true }));
+        // Unlocks and quests go by the wins as ever, but not hard mode's records
+        expect(save.mapVictories.lumbridge).toBe(2);
+        expect(isMapUnlocked(save, CAMPAIGN_MAPS[1].id)).toBe(true);
+        expect(save.hardVictories.lumbridge).toBeUndefined();
+        expect(save.fastRecords?.lumbridge).toEqual({ wins: 2, seconds: 800, hard: 1 });
+        // Endless: a fast run's record is only compared with fast ones, and sets only theirs
+        save.endlessBest.lumbridge = { round: 9, seconds: 9000 };
+        const endless = run("lumbridge", { fast: true, endless: true, round: 2, seconds: 700 });
+        expect(isEndlessRecord(save, endless)).toBe(true);
+        recordRun(save, endless);
+        expect(save.endlessBest.lumbridge.round).toBe(9);
+        expect(save.fastRecords?.lumbridge.endless).toEqual({ round: 2, seconds: 700 });
+        expect(isEndlessRecord(save, endless)).toBe(false);
+        const hardEndless = { ...endless, hard: true };
+        expect(isEndlessRecord(save, hardEndless)).toBe(true);
+        recordRun(save, hardEndless);
+        expect(save.fastRecords?.lumbridge.hardEndless).toEqual({ round: 2, seconds: 700 });
+        expect(save.hardEndlessBest.lumbridge).toBeUndefined();
+        // Relic-free only, as hard mode's are
+        recordRun(save, run("lumbridge", { ...fast, seconds: 100, relics: ["x"] }));
+        expect(save.fastRecords?.lumbridge.seconds).toBe(800);
+        // and an endless one further than any isn't called a record, as none is kept
+        const relics = { ...endless, round: 20, relics: ["x"] };
+        expect(isEndlessRecord(save, relics)).toBe(false);
+        recordRun(save, relics);
+        expect(save.fastRecords?.lumbridge.endless).toEqual({ round: 2, seconds: 700 });
+        // They load back as they were, and nothing made up does
+        const loaded = migrateSave({
+            ...save,
+            fastRecords: { ...save.fastRecords, nowhere: { wins: 3 }, barrows: "x" },
+        });
+        expect(loaded.fastRecords).toEqual(save.fastRecords);
     });
 
     test("a boss fight opens once its map is beaten, and is never endless", () => {
@@ -1491,6 +1546,23 @@ describe("Combat Achievements", () => {
         expect(save.combatTasks).toEqual(["bite_proof", "wise_guy"]);
         expect(save.coins).toBe(200);
         expect(save.totalCoins).toBe(200);
+    });
+
+    test("ones saved as they're done pay once, with their tier rewards, and the run skips them", () => {
+        const save = createSave();
+        expect(bankCombatTasksDone(save, ["bite_proof", "not_a_task"])).toEqual([]);
+        expect(save.combatTasks).toEqual(["bite_proof"]);
+        expect(save.coins).toBe(100);
+        expect(bankCombatTasksDone(save, ["bite_proof"])).toEqual([]);
+        expect(save.coins).toBe(100);
+        // Every task: every tier's reward comes there and then
+        const all = COMBAT_TASKS.map((task) => task.id);
+        const rewards = TROPHIES.filter((t) => t.from.kind === "combatTier").map((t) => t.id);
+        expect(bankCombatTasksDone(save, all).sort()).toEqual(rewards.sort());
+        const coins = save.coins;
+        recordRun(save, run("lumbridge", { combatTasks: all }));
+        expect(save.coins).toBe(coins);
+        expect(new Set(save.combatTasks).size).toBe(save.combatTasks.length);
     });
 
     test("kill counts and beat-them-all add up over solo runs", () => {

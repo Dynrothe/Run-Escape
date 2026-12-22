@@ -18,7 +18,14 @@ import { getWeapon } from "../content/weapons";
 import { Sim, SimOptions, TICKS_PER_SECOND } from "./Sim";
 import { syncHash } from "./lockstep";
 import { RuleSet } from "./rules/RunRule";
-import { createSave, getRemixBest, isTaskDone, recordRun } from "./save";
+import {
+    createSave,
+    getRemixBest,
+    isEndlessRecord,
+    isHardRecord,
+    isTaskDone,
+    recordRun,
+} from "./save";
 import { isCircleFree, moveCircle } from "./world/Collision";
 import { makeGrid } from "./world/testGrid";
 
@@ -284,6 +291,46 @@ describe("remixes", () => {
         expect(save.mapVictories.lumbridge).toBe(3);
         expect(save.remixVictories?.["lumbridge:dark+frozen+overgrown+shadow"]).toBeUndefined();
         expect(getRemixBest(save, "lumbridge")).toBe(2);
+    });
+
+    it("are only up against their own endless record, and never hard mode's", () => {
+        const save = createSave();
+        save.endlessBest.lumbridge = { round: 9, seconds: 9000 };
+        const run = {
+            mapId: "lumbridge",
+            victory: false,
+            seconds: 2000,
+            level: 40,
+            kills: 1000,
+            coins: 100,
+            bossesKilled: [],
+            endless: true,
+            round: 3,
+            remixes: ["dark"],
+        };
+        // Not as far as the map's best, but the first with the remix
+        expect(isEndlessRecord(save, run)).toBe(true);
+        recordRun(save, run);
+        expect(save.remixVictories?.["lumbridge:dark"].endless).toEqual({
+            round: 3,
+            seconds: 2000,
+        });
+        expect(isEndlessRecord(save, run)).toBe(false);
+        // Another set of them has its own
+        expect(isEndlessRecord(save, { ...run, remixes: ["dark", "frozen"] })).toBe(true);
+        // Past the map's best too, and on hard: the remix's record still, and the map's as they were
+        const far = { ...run, round: 12, hard: true };
+        expect(isEndlessRecord(save, far)).toBe(true);
+        expect(isHardRecord(far)).toBe(false);
+        recordRun(save, far);
+        expect(save.remixVictories?.["lumbridge:dark"].endless).toEqual({
+            round: 12,
+            seconds: 2000,
+        });
+        expect(save.endlessBest.lumbridge).toEqual({ round: 9, seconds: 9000 });
+        expect(save.hardEndlessBest.lumbridge).toBeUndefined();
+        // With a relic on none is kept, so none's called a record
+        expect(isEndlessRecord(save, { ...run, round: 20, relics: ["specialist"] })).toBe(false);
     });
 });
 

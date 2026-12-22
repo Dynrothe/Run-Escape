@@ -98,6 +98,8 @@ export type GameStart = {
     mapId: string;
     endless: boolean;
     hard: boolean;
+    // Fast mode (content/fast.ts): the host's, as their remixes are
+    fast?: boolean;
     // An act's map: the host's step (content/acts.ts), which everyone plays at
     actStep?: number;
     // A fight in parts (MapDef.stages): which, the host's next
@@ -125,6 +127,7 @@ export function isGameStart(value: unknown, maxParty: number): value is GameStar
         typeof game.mapId === "string" &&
         typeof game.endless === "boolean" &&
         typeof game.hard === "boolean" &&
+        (game.fast === undefined || typeof game.fast === "boolean") &&
         (game.actStep === undefined || (Number.isSafeInteger(game.actStep) && game.actStep >= 0)) &&
         (game.stage === undefined || Number.isSafeInteger(game.stage)) &&
         (game.invocations === undefined ||

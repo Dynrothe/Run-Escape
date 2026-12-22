@@ -11,6 +11,7 @@
 //   ARMOURY=max bun run tsx scripts/game/simulate-run.ts     # all gear upgraded in the Armoury (none by default)
 //   ENDLESS=1 bun run tsx scripts/game/simulate-run.ts       # an endless run (up to 90 minutes)
 //   HARD=1 bun run tsx scripts/game/simulate-run.ts          # on hard mode
+//   FAST=1 bun run tsx scripts/game/simulate-run.ts          # fast mode (content/fast.ts)
 //   PET=butch bun run tsx scripts/game/simulate-run.ts       # with a fighting pet along
 //   TROPHIES=dark_relic MAP=theatre_of_blood ...             # with raid chest finds had
 //   EXPERT=1 MAP=theatre_of_blood ...  # a raid's expert mode (hard, and the Nylocas's colours)
@@ -98,6 +99,7 @@ import { createSave } from "../../src/game/core/save";
 import { ArenaGrid } from "../../src/game/core/world/ArenaGrid";
 import { makeGrid } from "../../src/game/core/world/testGrid";
 import { chestAction, choiceScore, eventChoice } from "../../src/game/dev/autoPick";
+import { BossDodgeReport } from "./bossDodgeReport";
 import { pressButton } from "./bossReads";
 import { botMove, configureBot, fightMove, kitPlan, setBotMap, uncursed, useKit } from "./botSteer";
 import { loadRegionData } from "./collision-snapshot";
@@ -144,6 +146,7 @@ let map = getMap(
 );
 const endless = process.env.ENDLESS === "1";
 const hard = process.env.HARD === "1";
+const fast = process.env.FAST === "1";
 const expert = process.env.EXPERT === "1";
 // The weapons, passives and items brought in by map tasks: all of them, or none
 const unlockedItems = process.env.UNLOCKS === "none" ? new Set<string>() : undefined;
@@ -316,6 +319,14 @@ function prepareLair(sim: Sim): Lair | undefined {
 const stuckReport =
     process.env.STUCK === "1" || process.env.STUCK_JSON ? new StuckReport() : undefined;
 
+// BOSS_DODGE=1: each boss attack's warning, and how often it hit (bossDodgeReport.ts), with the
+// hero's hitpoints kept full so it sees every fight through, still hittable;
+// BOSS_DODGE_JSON=file also writes it all as JSON
+const bossDodge =
+    process.env.BOSS_DODGE === "1" || process.env.BOSS_DODGE_JSON
+        ? new BossDodgeReport()
+        : undefined;
+
 function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOptions) {
     const sim = new Sim({
         grid,
@@ -328,6 +339,7 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
         unlockedItems,
         endless,
         hard,
+        fast,
         actStep,
         expert,
         armoury,
@@ -342,6 +354,12 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
         ...invasionOptions,
         awakened,
     });
+    // RAID_ROOM=n: straight into a raid's room (0 for the first), as the dev menu's raid room does
+    if (process.env.RAID_ROOM && sim.map.raid) {
+        (sim as unknown as { beginRaidRoom(index: number): void }).beginRaidRoom(
+            parseInt(process.env.RAID_ROOM),
+        );
+    }
     // Another weapon to start with, to compare weapons on one character
     if (process.env.WEAPON) {
         sim.weapons = [];
@@ -361,6 +379,7 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
     let stuckTicks = 0;
     let pinnedTicks = 0;
     const stuckRun = stuckReport?.startRun(sim, characterId, seed);
+    const dodgeRun = bossDodge?.startRun();
     let lastX = sim.player.x;
     let lastY = sim.player.y;
     let move = { x: 0, y: 0 };
@@ -631,6 +650,10 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
         }
         const events = sim.takeEvents();
         combat?.observe(sim, events);
+        if (dodgeRun) {
+            dodgeRun.observe(sim, events);
+            sim.player.hp = sim.player.maxHp;
+        }
         for (const event of events) {
             // An invader's coming and going (INVADE)
             if (event.type === "bossSpawned" && event.enemyId.startsWith("invading_")) {
@@ -1000,6 +1023,7 @@ function runParty(characterId: string, seed: number) {
         spawnY: START.y,
         endless,
         hard,
+        fast,
         actStep,
         expert,
         invocations,
@@ -1218,6 +1242,20 @@ if (stuckReport) {
             from: process.env.FROM,
             meta: process.env.META,
             armoury: process.env.ARMOURY,
+        });
+    }
+}
+if (bossDodge) {
+    bossDodge.print();
+    if (process.env.BOSS_DODGE_JSON) {
+        bossDodge.writeJson(process.env.BOSS_DODGE_JSON, {
+            map: process.env.MAP,
+            raidRoom: process.env.RAID_ROOM,
+            characters: characterArg,
+            seeds: seedsArg,
+            from: process.env.FROM,
+            dodge: process.env.DODGE,
+            react: process.env.REACT,
         });
     }
 }

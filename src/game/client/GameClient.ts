@@ -135,6 +135,7 @@ import {
     RunSummary,
     SaveData,
     SaveStore,
+    bankCombatTasksDone,
     beatsMap,
     buyArmouryUpgrade,
     buyCosmetic,
@@ -157,6 +158,7 @@ import {
     isEndlessRecord,
     isEndlessUnlocked,
     isExpertUnlocked,
+    isFastUnlocked,
     isGauntletHardOpen,
     isGauntletOpen,
     isHardRecord,
@@ -1100,6 +1102,8 @@ export class GameClient implements GameFrameHandler {
     private combat?: CombatTracker;
     // Their views as the HUD last had them (getCombatTrackViews)
     private combatViews?: CombatTrackCache;
+    // Tier rewards this run's Combat Achievements brought as they were done, for its results
+    private combatTrophies?: string[];
     private attractTick = 0;
     private attractYaw = 0;
     private display = loadDisplaySettings();
@@ -1189,7 +1193,7 @@ export class GameClient implements GameFrameHandler {
             }
             this.toCoopRun((run) => run.resumed());
         };
-        this.coop.onMapChanged = () => this.coop.setMe({ loadout: this.getLoadout() });
+        this.coop.onMapChanged = () => this.onRoomMapChanged();
         // A guest's cards go by the host's tab (roomPlaysCardsOnly)
         this.coop.onRoomCardsOnlyChanged = () => {
             // Ready no longer, without the cards a Cards only room now takes
@@ -1794,7 +1798,10 @@ export class GameClient implements GameFrameHandler {
             }
             // Another map: the room's next run isn't the Vault's any more (and Cards only can be
             // the room's again)
-            this.store.set({ vaultRoom: undefined });
+            this.store.set({
+                vaultRoom: undefined,
+                fast: this.store.getSnapshot().fast && isFastUnlocked(this.save, mapId),
+            });
             this.refreshCoopLoadout();
             this.coop.setMap(
                 mapId,
@@ -1808,6 +1815,7 @@ export class GameClient implements GameFrameHandler {
             mapId,
             endless: snapshot.endless && isEndlessUnlocked(this.save, mapId),
             hard: snapshot.hard && isHardUnlocked(this.save, mapId),
+            fast: snapshot.fast && isFastUnlocked(this.save, mapId),
             expert: snapshot.expert && isExpertUnlocked(this.save, mapId),
             remixes: this.openRemixes(mapId, snapshot.remixes),
             awaken: snapshot.awaken && canAwaken(this.save, mapId),
@@ -1865,6 +1873,17 @@ export class GameClient implements GameFrameHandler {
         if (hard || isHardUnlocked(this.save, mapId)) {
             // Expert is hard mode too: off with it
             this.store.set(hard ? { hard: false, expert: false } : { hard: true });
+        }
+    }
+
+    // Fast mode (content/fast.ts), for a map that's been beaten. Hosting a room it's the host's
+    // own, as remixes are: it goes on the run in GameStart, not through the relay.
+    toggleFast(): void {
+        const { mapId, fast } = this.store.getSnapshot();
+        const room = this.hostedRoom();
+        const id = room?.mapId ?? mapId;
+        if (fast || isFastUnlocked(this.save, id)) {
+            this.store.set({ fast: !fast });
         }
     }
 
@@ -2120,6 +2139,9 @@ export class GameClient implements GameFrameHandler {
                 map.fun !== undefined ||
                 (room.endless && (anyMap || isEndlessUnlocked(this.save, map.id))),
             hard: room.hard === true && (anyMap || isHardUnlocked(this.save, map.id)),
+            // The host's own, as their remixes are
+            ...(this.store.getSnapshot().fast &&
+                isFastUnlocked(this.save, map.id) && { fast: true }),
             // An act's map is at the host's step (content/acts.ts)
             ...(map.act && { actStep: getActStep(map, this.save.mapVictories) }),
             stage: getFightStage(this.save, map.id),
@@ -2158,6 +2180,15 @@ export class GameClient implements GameFrameHandler {
         if (this.coopRun && this.sim && !this.sim.runOver) {
             this.endCoopRunEarly(tl(ENDED_EARLY[reason] ?? "You left the party."));
         }
+    }
+
+    // The room's map changed, or this player's in a room now, or out of one
+    private onRoomMapChanged(): void {
+        // Out of it, what was typed there and not sent goes with its chat
+        if (!this.coop.room) {
+            this.chatDraft = "";
+        }
+        this.coop.setMe({ loadout: this.getLoadout() });
     }
 
     private onCoopClosed(): void {
@@ -2433,6 +2464,9 @@ export class GameClient implements GameFrameHandler {
     private setCoopRun(run: CoopRun | undefined): void {
         this.coopRun = run;
         this.closeChat();
+        // The room's box goes as the run starts, the focus in it or not, and says nothing
+        this.setChatTyping(false);
+        this.chatDraft = "";
     }
 
     openChat(): void {
@@ -2444,7 +2478,17 @@ export class GameClient implements GameFrameHandler {
 
     closeChat(): void {
         if (this.store.getSnapshot().chatOpen) {
-            this.store.set({ chatOpen: false });
+            this.store.set({ chatOpen: false, chatTyping: false });
+        }
+    }
+
+    // What's typed in the chat's box and not sent yet: kept when the box shuts, for when it opens
+    chatDraft = "";
+
+    // The chat's box got or lost the focus (CoopChat's ChatInput)
+    setChatTyping(typing: boolean): void {
+        if (this.store.getSnapshot().chatTyping !== typing) {
+            this.store.set({ chatTyping: typing });
         }
     }
 
@@ -2631,6 +2675,9 @@ export class GameClient implements GameFrameHandler {
         if (!isHardUnlocked(save, this.store.getSnapshot().mapId)) {
             this.store.set({ hard: false });
         }
+        if (!isFastUnlocked(save, this.store.getSnapshot().mapId)) {
+            this.store.set({ fast: false });
+        }
         // Its own body and outfit, if it's another
         if (JSON.stringify(save.look) !== lookWas) {
             this.previewedLook = undefined;
@@ -2766,6 +2813,7 @@ export class GameClient implements GameFrameHandler {
             ? gauntlet.hard
             : plain && snapshot.hard && isHardUnlocked(this.save, mapId);
         const expert = plain && snapshot.expert && isExpertUnlocked(this.save, mapId);
+        const fast = plain && snapshot.fast && isFastUnlocked(this.save, mapId);
         const characterId = vault?.characterId ?? getMapCharacter(map) ?? snapshot.characterId;
         // Card collection only, when it's on and the collection can play it (never the Vault's,
         // which is the same run for everyone)
@@ -2818,6 +2866,7 @@ export class GameClient implements GameFrameHandler {
             pet,
             endless,
             hard,
+            fast,
             expert,
             raidTeleports: RAID_TELEPORTS,
             raidPortals: getRaidPortals(this.save, mapId),
@@ -2946,6 +2995,7 @@ export class GameClient implements GameFrameHandler {
             spawnY: map.spawn.y,
             endless: game.endless,
             hard: game.hard,
+            fast: game.fast === true,
             actStep: game.actStep,
             stage: game.stage,
             invocations: game.invocations,
@@ -3033,6 +3083,7 @@ export class GameClient implements GameFrameHandler {
         this.tasksAnnounced.clear();
         // Solo runs only: co-op never counts towards them
         this.combat = this.coopRun ? undefined : CombatTracker.forRun(sim, this.save);
+        this.combatTrophies = undefined;
         this.accumulator = 0;
         this.shownDps = 0;
         this.shownDpsTick = 0;
@@ -3888,11 +3939,18 @@ export class GameClient implements GameFrameHandler {
         this.persist();
         // A run's results: a save point for cloud save
         this.cloud?.savePoint();
-        // Combat Achievements banked, and the tier rewards they brought
-        const combatDone = this.save.combatTasks
-            .slice(combatBefore)
-            .map((id) => COMBAT_TASK_BY_ID.get(id)!);
-        for (const id of this.save.trophies.slice(trophiesBefore)) {
+        // Combat Achievements banked, as they were done and as the run ended, and the tier
+        // rewards they brought
+        const combatDone = [
+            ...new Set([
+                ...(this.combat?.done ?? []).filter((id) => this.save.combatTasks.includes(id)),
+                ...this.save.combatTasks.slice(combatBefore),
+            ]),
+        ].map((id) => COMBAT_TASK_BY_ID.get(id)!);
+        for (const id of [
+            ...(this.combatTrophies ?? []),
+            ...this.save.trophies.slice(trophiesBefore),
+        ]) {
             if (!newTrophies.includes(id)) {
                 newTrophies.push(id);
             }
@@ -3904,7 +3962,7 @@ export class GameClient implements GameFrameHandler {
         const unlockedItems = lockedItems.filter((i) => this.save.unlockedItems.includes(i.id));
         if (unlockedMap) {
             // Ready for the next run
-            this.store.set({ mapId: unlockedMap.id, endless: false, hard: false });
+            this.store.set({ mapId: unlockedMap.id, endless: false, hard: false, fast: false });
         }
         // Teammates' pages too, unless one of them has a number that isn't
         const players = getPlayerResultViews(sim);
@@ -3972,6 +4030,17 @@ export class GameClient implements GameFrameHandler {
         }
         if (done.length === 0) {
             return;
+        }
+        // Saved now, not only as the run ends, so closing the tab or a crash keeps them. Not
+        // while the run's banked already: that took them.
+        if (!this.runRecorded) {
+            (this.combatTrophies ??= []).push(
+                ...bankCombatTasksDone(
+                    this.save,
+                    done.map((task) => task.id),
+                ),
+            );
+            this.persist();
         }
         const tiers = done.map(getTaskTier);
         const points = tiers.reduce((sum, tier) => sum + tier.points, 0);
@@ -5400,7 +5469,7 @@ export class GameClient implements GameFrameHandler {
                     this.store.toast(
                         t("toast.revived_you", {
                             name: sim.heroes[event.by].name,
-                            minutes: REVIVE_IMMUNITY_SECONDS / 60,
+                            seconds: REVIVE_IMMUNITY_SECONDS,
                         }),
                         6000,
                     );

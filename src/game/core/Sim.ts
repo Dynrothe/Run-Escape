@@ -47,6 +47,13 @@ import {
 } from "../content/endless";
 import { ENEMY_BY_ID, getEnemy } from "../content/enemies";
 import {
+    FAST_COINS,
+    FAST_CROWD,
+    FAST_SPAWN_MAX_DISTANCE,
+    FAST_SPAWN_MIN_DISTANCE,
+    takesFast,
+} from "../content/fast";
+import {
     ANCIENT_FOCUS,
     BlessingId,
     BLESSINGS as GAUNTLET_BLESSINGS,
@@ -438,7 +445,7 @@ import { RemixRun, buildRemixRun } from "./rules/remix";
 import { ArenaGrid } from "./world/ArenaGrid";
 import { Vec2, findFreeSpot, isCircleFree, moveCircle } from "./world/Collision";
 import { FlightGrid } from "./world/FlightGrid";
-import { FlowField, canStep, canWalkStraight } from "./world/FlowField";
+import { FlowField, STRAIGHT_COST, canStep, canWalkStraight } from "./world/FlowField";
 import {
     endlessLevelForXp,
     endlessXpForLevel,
@@ -626,6 +633,10 @@ const SPAWN_MAX_DISTANCE = 24;
 // Bosses turn up a little closer, so the fight starts soon
 const BOSS_SPAWN_MIN_DISTANCE = 12;
 const BOSS_SPAWN_MAX_DISTANCE = 16;
+// The longest walk to the player a spawn spot may take, as a share of its furthest straight-line
+// distance: in a maze (the Theatre's Sotetseg room) a spot that's close as the crow flies can be a
+// walk of hundreds of tiles round the walls, and its enemies took over a minute to arrive
+const SPAWN_MAX_WALK = 1.5;
 // One that turns up inside the boss square (RunEventDef inArena): this near the player
 const ARENA_SPAWN_MIN_DISTANCE = 4;
 // Seconds an event's own line stays on screen (RunEventDef.message): long enough to read a line
@@ -846,6 +857,15 @@ const CHILL_PACE = 0.5;
 // Ice Barrage's freeze, on a player frozen by a boss
 export const FREEZE_SPOTANIM = 369;
 const ENEMY_PROJECTILE_RADIUS = 0.35;
+// Monsters' shots (EnemyDef.shot) at one hero: at most this many flying at them at once, and this
+// long between one and the next. A hall of shooters fired as fast as each could, up to 48 at once
+// with no warning, and no one could dodge that; a shooter over it waits a moment and tries again.
+export const CROWD_SHOTS_AT_ONCE = 3;
+const CROWD_SHOT_GAP_TICKS = Math.round(0.25 * TICKS_PER_SECOND);
+const CROWD_SHOT_RETRY_TICKS = Math.round(0.2 * TICKS_PER_SECOND);
+// And in a raid (the Theatre, the Chambers, the Tombs) they hit for half: with no warning, the
+// Theatre's big Nylocas's took up to a third of a hero's hitpoints a shot
+export const RAID_CROWD_SHOT_DAMAGE = 0.5;
 // Rangers and mages (EnemyDef.shot) stop walking up at this fraction of their
 // range
 const SHOOTER_KEEP = 0.75;
@@ -1032,6 +1052,8 @@ export type SimOptions = {
     endless?: boolean;
     // Everything on the map tougher, for more coins (see hard.ts)
     hard?: boolean;
+    // The waves twice as fast, and closer (see fast.ts). Ignored on a map without waves.
+    fast?: boolean;
     // A raid's expert mode: hard mode, and the Nylocas only hurt by their own style
     // (EnemyDef.onlyStyle, BossDef.colours). Ignored off a raid.
     expert?: boolean;
@@ -1117,6 +1139,8 @@ export type RunResult = {
     mapId: string;
     endless: boolean;
     hard: boolean;
+    // Fast mode (content/fast.ts)
+    fast?: boolean;
     // A raid's expert mode (hard as well)
     expert: boolean;
     // A fight in parts: which this run was (MapDef.stages)
@@ -1331,6 +1355,8 @@ export type Hero = {
     // hit lands, before a heal or a revive in the same tick (Combat Achievements' hpAbove). Only
     // written, never read by play.
     lowestHpShare: number;
+    // When a monster's shot last went at them (CROWD_SHOT_GAP_TICKS)
+    lastCrowdShotTick: number;
     // Of that, what each of a boss's attacks did, by name: for tuning a fight
     // (the balance bot prints it, and it's there in the console)
     damageByAttack: Record<string, number>;
@@ -2139,6 +2165,8 @@ export class Sim {
     readonly difficulty: { hp: number; damage: number };
     readonly endless: boolean;
     readonly hard: boolean;
+    // Fast mode (content/fast.ts): the waves twice as fast, and closer
+    readonly fast: boolean;
     readonly expert: boolean;
     // The invocations on (content/invocations.ts): the Tombs of Amascut's, and the raid level they
     // come to; or a run's (RUN_SET, maps.ts takesInvocations), hard mode's preset among them
@@ -2520,7 +2548,8 @@ export class Sim {
     private readonly hardScale: { hp: number; damage: number; bossHp: number };
     // A boss pattern's bullets a volley on hard mode, times its own (MapDef.hard bullets)
     private readonly bulletScale: number;
-    // What hard mode's crowd hits for, against its bosses (MapDef.hard crowd; 1 without one)
+    // What the crowd hits for, against the bosses: the map's own (MapDef.crowdDamage), and hard
+    // mode's (MapDef.hard crowd); 1 without either
     private readonly crowdHitScale: number;
     // What each bone's worth for the party: its scale's experience, made up
     // for when the crowd's cap leaves no room for all of the party's extra
@@ -2902,6 +2931,7 @@ export class Sim {
         // Fun maps are endless from the start
         this.endless = (options.endless ?? false) || this.map.fun !== undefined;
         this.expert = (options.expert ?? false) && this.map.raid !== undefined;
+        this.fast = (options.fast ?? false) && takesFast(this.map);
         // The Tombs go by their invocations instead. A map with the runs' board has hard mode as a
         // preset of them, so its hard runs play as they always have.
         const board = this.map.tombs ? TOMBS_SET : takesInvocations(this.map) ? RUN_SET : undefined;
@@ -2950,7 +2980,8 @@ export class Sim {
                 }
               : { hp: 1, damage: 1, bossHp: 1 };
         const crowd = this.map.tombs || !this.hardFoes ? undefined : this.map.hard?.crowd;
-        this.crowdHitScale = crowd === undefined ? 1 : crowd / this.hardScale.damage;
+        this.crowdHitScale =
+            (this.map.crowdDamage ?? 1) * (crowd === undefined ? 1 : crowd / this.hardScale.damage);
         this.bulletScale =
             (this.map.tombs
                 ? getRaidLevelScale(this.raidLevel).bullets
@@ -3139,6 +3170,7 @@ export class Sim {
             damageTaken: 0,
             damageBlocked: 0,
             lowestHpShare: 1,
+            lastCrowdShotTick: -CROWD_SHOT_GAP_TICKS,
             damageByAttack: {},
             raidPoints: 0,
             raidDamageAtStart: 0,
@@ -3490,6 +3522,7 @@ export class Sim {
             mapId: this.map.id,
             endless: this.endless,
             hard: this.hard,
+            ...(this.fast && { fast: true }),
             expert: this.expert,
             ...(this.map.stages && { stage: this.stage }),
             ...(this.hero.raidChest && { raidChest: this.hero.raidChest }),
@@ -4403,7 +4436,8 @@ export class Sim {
     }
 
     // What coins found in the run are worth: less in endless runs, and less
-    // again in their later rounds (see endless.ts), and more on hard mode
+    // again in their later rounds (see endless.ts), less in fast ones, whose
+    // crowd drops more of them (fast.ts), and more on hard mode
     get coinScale(): number {
         // The bonuses add together, up to the cap (act-2-fallen-empire.md, 8.3): hard mode (in its
         // preset's invocations where the map has the board), the invocations, an act's later steps
@@ -4417,6 +4451,7 @@ export class Sim {
             getRemixCoins(this.remixes.length);
         return (
             (this.endless ? endlessCoinScale(this.round) : 1) *
+            (this.fast ? FAST_COINS : 1) *
             (1 + Math.min(COIN_BONUS_CAP, bonus))
         );
     }
@@ -5038,7 +5073,10 @@ export class Sim {
         const wave = this.currentWave();
         // Endless runs' later rounds bring bigger crowds, and so do hard mode
         // and co-op's players
-        const soloCrowd = roundCrowd(this.round) * (this.hardCrowd ? HARD_CROWD : 1);
+        const soloCrowd =
+            roundCrowd(this.round) *
+            (this.hardCrowd ? HARD_CROWD : 1) *
+            (this.fast ? FAST_CROWD : 1);
         const crowd = soloCrowd * this.partyScale.crowd;
         const alive = this.countAlive();
         const maxAlive = Math.min(Math.round(wave.maxAlive * crowd), MAX_ENEMIES);
@@ -5127,6 +5165,8 @@ export class Sim {
         inside?: (x: number, y: number) => boolean,
     ) {
         const player = this.player;
+        // A spot that's all right but for its walk, for when none is near enough on foot
+        let farWalk: { x: number; y: number } | undefined;
         for (let attempt = 0; attempt < 16; attempt++) {
             const a =
                 angle !== undefined && attempt < 4
@@ -5141,10 +5181,23 @@ export class Sim {
                 !this.besideATeammate(x, y, minDistance) &&
                 !avoid?.some((taken) => fm.hypot(taken.x - x, taken.y - y) < BOSS_COPY_GAP)
             ) {
-                return { x, y };
+                if (this.walkWithin(def, x, y, maxDistance * SPAWN_MAX_WALK)) {
+                    return { x, y };
+                }
+                farWalk ??= { x, y };
             }
         }
-        return undefined;
+        return farWalk;
+    }
+
+    // Whether an enemy here can walk to the player in this many tiles, by the flow field. Ghosts
+    // and fliers go over walls, so for them it's the straight line that counts.
+    private walkWithin(def: EnemyDef, x: number, y: number, tiles: number): boolean {
+        // Before the field's first worked out (a test's sim, nothing stepped yet) there's no walk
+        if (def.ghost || def.flies || this.flowField.targetX < 0) {
+            return true;
+        }
+        return this.flowField.getCost(Math.floor(x), Math.floor(y)) <= tiles * STRAIGHT_COST;
     }
 
     // A Tombs room's way in for its next enemy: any not right by someone still in the fight (a
@@ -5373,8 +5426,8 @@ export class Sim {
                 ? this.findSpawnPoint(def, BOSS_SPAWN_MIN_DISTANCE, BOSS_SPAWN_MAX_DISTANCE)
                 : this.findSpawnPoint(
                       def,
-                      SPAWN_MIN_DISTANCE,
-                      SPAWN_MAX_DISTANCE,
+                      this.fast ? FAST_SPAWN_MIN_DISTANCE : SPAWN_MIN_DISTANCE,
+                      this.fast ? FAST_SPAWN_MAX_DISTANCE : SPAWN_MAX_DISTANCE,
                       def.faction !== undefined ? this.factionAngle(def.faction) : undefined,
                   );
         }
@@ -6094,7 +6147,11 @@ export class Sim {
                         this.floor.blocksSight(enemy.x, enemy.y, player.x, player.y)
                     )
                 ) {
-                    this.enemyShoot(enemy, enemy.def.shot);
+                    if (this.crowdShotsHeld()) {
+                        enemy.attackCooldown = CROWD_SHOT_RETRY_TICKS;
+                    } else {
+                        this.enemyShoot(enemy, enemy.def.shot);
+                    }
                 }
             }
 
@@ -6341,7 +6398,14 @@ export class Sim {
         const angle = player.moving
             ? fm.atan2(player.facingY * side, player.facingX * side)
             : undefined;
-        const pos = this.findSpawnPoint(enemy.def, SPAWN_MIN_DISTANCE, SPAWN_MAX_DISTANCE, angle);
+        const pos = this.fast
+            ? this.findSpawnPoint(
+                  enemy.def,
+                  FAST_SPAWN_MIN_DISTANCE,
+                  FAST_SPAWN_MAX_DISTANCE,
+                  angle,
+              )
+            : this.findSpawnPoint(enemy.def, SPAWN_MIN_DISTANCE, SPAWN_MAX_DISTANCE, angle);
         if (pos) {
             enemy.x = enemy.prevX = pos.x;
             enemy.y = enemy.prevY = pos.y;
@@ -6384,9 +6448,29 @@ export class Sim {
         this.hold = { enemies: [enemy], endTick };
     }
 
+    // Whether the current hero has as many monsters' shots coming as they can be asked to dodge,
+    // or had one a moment ago (CROWD_SHOTS_AT_ONCE)
+    private crowdShotsHeld(): boolean {
+        const hero = this.hero;
+        if (this.tick - hero.lastCrowdShotTick < CROWD_SHOT_GAP_TICKS) {
+            return true;
+        }
+        let flying = 0;
+        for (const projectile of this.enemyProjectiles) {
+            if (projectile.crowd && projectile.at === hero.index && projectile.life > 0) {
+                flying++;
+                if (flying >= CROWD_SHOTS_AT_ONCE) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     // A ranger's or mage's shot: a projectile at where the player is now, for
-    // the enemy's own damage
+    // the enemy's own damage (less in a raid, RAID_CROWD_SHOT_DAMAGE)
     private enemyShoot(enemy: Enemy, shot: EnemyShotDef): void {
+        this.hero.lastCrowdShotTick = this.tick;
         enemy.attackCooldown = Math.round(shot.interval * TICKS_PER_SECOND);
         enemy.anim = "attack";
         enemy.animStart = this.tick;
@@ -6401,7 +6485,9 @@ export class Sim {
             x: enemy.x,
             y: enemy.y,
         });
-        this.launchProjectiles(enemy, shotAttack(shot), enemy.damage, true);
+        const raid = this.map.raid !== undefined || this.map.tombs !== undefined;
+        const damage = enemy.damage * (raid ? RAID_CROWD_SHOT_DAMAGE : 1);
+        this.launchProjectiles(enemy, shotAttack(shot), damage, true);
     }
 
     // A hit on the player; armour takes some off (unless it hits through it), at most its boss's
@@ -18776,8 +18862,7 @@ export class Sim {
             }
             this.bulletSources[source] = { attack, enemy };
         }
-        // Straight down the arena (BulletPatternDef.heading), or at the player
-        const aim = pattern.heading === "south" ? -Math.PI / 2 : fm.atan2(windup.dirY, windup.dirX);
+        const aim = this.patternAim(pattern, windup);
         // A spread's or a wall's aimed; a ring's gap is centred on the side asked
         // for, or the ring lands at whatever angle it falls
         let angle = aim;
@@ -18822,6 +18907,7 @@ export class Sim {
                     ? windup.targets[0]?.y
                     : rift && rift.y + rift.ny * RIFT_BULLET_OUT,
             ...(rows && { rows, startTick: this.tick }),
+            firstGap: windup.wallGap,
         });
         // Rings that hold come one at a time: each volley's is in before the next, and the last's
         // before another such attack (BulletPatternDef.hold). Its interval is what leaves the time
@@ -19313,6 +19399,108 @@ export class Sim {
         return bolts ? rows.flatMap((index) => bolts[index]?.statues ?? []) : [];
     }
 
+    // Which way a pattern's aimed: straight down the arena (BulletPatternDef.heading), or at the
+    // player. A wall's warning (BossFightView.drawWallAim) goes by it as well.
+    patternAim(pattern: BulletPatternDef, windup: BossWindup): number {
+        return pattern.heading === "south" ? -Math.PI / 2 : fm.atan2(windup.dirY, windup.dirX);
+    }
+
+    // A gapped volley's bullets, its gap's and how much closer together they are on hard
+    // (bulletScale): count from volleyShape unless given
+    gapLayout(
+        pattern: BulletPatternDef,
+        count = this.volleyShape(pattern).count,
+    ): { count: number; gap: number; scale: number } {
+        const lanes = pattern.shape === "wall" && pattern.gapStep !== undefined;
+        const scale = lanes ? 1 : this.bulletScale;
+        // The gap's width is its bullets plus one spacing: as many again, so at least as wide
+        const gapWidth = ((pattern.gap ?? 2) + 1) * scale;
+        return { count, gap: Math.min(Math.round(gapWidth - 1), count - 1), scale };
+    }
+
+    // Where a wall's or a closing ring's way through starts (its first bullet left out): anywhere
+    // round a ring, never at a wall's ends (they can be in a room's walls), within gapMove of the
+    // last volley's, and only where it leads out over open ground clear of lingering hazards (the
+    // Bloat's corridor, the Maiden's blood), so it can be taken. One draw of the rng over those
+    // (or over them all, with none open), so it's the same on every player's browser.
+    private pickGap(
+        boss: Enemy,
+        pattern: BulletPatternDef,
+        angle: number,
+        count: number,
+        gap: number,
+        scale: number,
+        last?: number,
+    ): number {
+        const closing = pattern.shape === "closing";
+        const first = closing ? 0 : 1;
+        const end = closing ? count - 1 : Math.max(1, count - gap - 1);
+        const move =
+            !closing && last !== undefined && pattern.gapMove !== undefined
+                ? Math.max(1, Math.round(pattern.gapMove * scale))
+                : Infinity;
+        const near: number[] = [];
+        for (let start = first; start <= end; start++) {
+            if (Math.abs(start - last!) <= move || move === Infinity) {
+                near.push(start);
+            }
+        }
+        const open = near.filter((start) =>
+            this.gapIsOpen(boss, pattern, angle, count, gap, start),
+        );
+        const from = open.length > 0 ? open : near;
+        return from[this.rng.int(from.length)];
+    }
+
+    // Whether a way through leads out over open ground: a ring's from where it closes in on out to
+    // where it forms, a wall's lane where it'll pass the nearest player
+    private gapIsOpen(
+        boss: Enemy,
+        pattern: BulletPatternDef,
+        angle: number,
+        count: number,
+        gap: number,
+        start: number,
+    ): boolean {
+        const target = this.nearestUpHero(boss.x, boss.y).player;
+        const clear = (x: number, y: number) =>
+            this.isWalkableTile(Math.floor(x), Math.floor(y)) &&
+            !this.hazards.some(
+                (hazard) =>
+                    hazard.lingerEnd > this.tick &&
+                    fm.hypot(hazard.x - x, hazard.y - y) < hazard.radius + PLAYER_RADIUS,
+            );
+        if (pattern.shape === "closing") {
+            const middle = angle + ((start + (gap - 1) / 2) / count) * Math.PI * 2;
+            const distance = pattern.distance ?? 8;
+            for (let d = 1; d <= distance; d += 1) {
+                if (!clear(target.x + fm.cos(middle) * d, target.y + fm.sin(middle) * d)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        const spacing =
+            (pattern.spacing ?? pattern.radius * 2.5) / this.gapLayout(pattern, count).scale;
+        const offset = (start + (gap - 1) / 2 - (count - 1) / 2) * spacing;
+        const dirX = fm.cos(angle);
+        const dirY = fm.sin(angle);
+        const along = Math.max(
+            pattern.from ?? 0,
+            (target.x - boss.x) * dirX + (target.y - boss.y) * dirY,
+        );
+        const acrossX = -dirY;
+        const acrossY = dirX;
+        for (const ahead of [-1, 0, 1]) {
+            const x = boss.x + dirX * (along + ahead) + acrossX * offset;
+            const y = boss.y + dirY * (along + ahead) + acrossY * offset;
+            if (!clear(x, y)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     // A wall or a closing ring: bullets side by side but for a gap of pattern.gap of them, which
     // moves each volley. A wall goes from the boss the way it faces, across it; a closing ring
     // forms round whoever's nearest the boss and comes in on where they stood.
@@ -19329,15 +19517,16 @@ export class Sim {
         const pattern = emitter.attack.pattern!;
         // Lanes (BulletPatternDef.gapStep): as they are, whatever the mode
         const lanes = pattern.shape === "wall" && pattern.gapStep !== undefined;
-        const scale = lanes ? 1 : this.bulletScale;
-        // The gap's width is its bullets plus one spacing: as many again, so at least as wide
-        const gapWidth = ((pattern.gap ?? 2) + 1) * scale;
-        const gap = Math.min(Math.round(gapWidth - 1), count - 1);
-        // Anywhere round a ring; never at a wall's ends, which can be in a room's walls
-        let gapStart =
-            pattern.shape === "closing"
-                ? this.rng.int(count)
-                : 1 + this.rng.int(Math.max(1, count - gap - 1));
+        const { gap, scale } = this.gapLayout(pattern, count);
+        // Picked as the windup began, for the first volley (its warning shows it); else where
+        // the way through is open ground, near the last volley's (gapMove)
+        // (lanes pick theirs below, after this draw, as they always have)
+        let gapStart = lanes
+            ? 1 + this.rng.int(Math.max(1, count - gap - 1))
+            : emitter.firstGap !== undefined && emitter.volleysLeft === pattern.volleys
+              ? Math.min(emitter.firstGap, Math.max(0, count - gap))
+              : this.pickGap(boss, pattern, emitter.angle, count, gap, scale, emitter.lastGap);
+        emitter.lastGap = gapStart;
         const state = boss.bossState;
         if (lanes && state) {
             // Any lane, ends too, within gapStep of the last wall's
@@ -21533,7 +21722,10 @@ export class Sim {
         if (during) {
             const choices = during.attacks
                 .map((name) => def.attacks.find((a) => a.name === name))
-                .filter((a): a is BossAttackDef => a !== undefined);
+                .filter(
+                    (a): a is BossAttackDef =>
+                        a !== undefined && (!during.keepsEnrage || !a.enraged || state.enraged),
+                );
             if (choices.length > 0) {
                 const attack = choices[this.rng.int(choices.length)];
                 state.chain = attack.chain ? { attack, left: attack.chain.times } : undefined;
@@ -21678,7 +21870,7 @@ export class Sim {
         state.ordeal = {
             endTick: this.tick + secondsToTicks(of.seconds),
             left: exhumes ? exhumes.count : -1,
-            during: { attacks: of.attacks, interval: of.interval },
+            during: { attacks: of.attacks, interval: of.interval, keepsEnrage: of.keepsEnrage },
             opener: of.opener ? def.attacks.find((a) => a.name === of.opener) : undefined,
         };
         enemy.shieldEnd = Math.max(enemy.shieldEnd, state.ordeal.endTick);
@@ -21877,6 +22069,19 @@ export class Sim {
         if (attack.from === "knights") {
             windup.from = this.pickKnights(attack);
             windup.targets = [{ x: player.x, y: player.y }];
+        }
+        // A wall's first way through, there to be read as it winds up (BossFightView.drawAim)
+        const pattern = attack.pattern;
+        if (pattern?.shape === "wall" && pattern.gapStep === undefined && !pattern.rows) {
+            const { count, gap, scale } = this.gapLayout(pattern);
+            windup.wallGap = this.pickGap(
+                enemy,
+                pattern,
+                this.patternAim(pattern, windup),
+                count,
+                gap,
+                scale,
+            );
         }
         state.windup = windup;
         // Faded out of reach till it lands (BossAttackDef.fades)
@@ -27519,6 +27724,7 @@ export class Sim {
             }
             return;
         }
+        const volley = attack.hitsOnce && count > 1 ? this.nextUid : undefined;
         for (let i = 0; i < count; i++) {
             const angle = base + (i - (count - 1) / 2) * (attack.spread ?? 0);
             const vx = fm.cos(angle) * speed;
@@ -27542,6 +27748,8 @@ export class Sim {
                 yaw: yawFromVector(vx, vy),
                 startTick: this.tick,
                 crowd,
+                at: crowd ? this.hero.index : undefined,
+                volley,
             });
         }
     }
@@ -28178,6 +28386,14 @@ export class Sim {
                 fm.hypot(player.x - projectile.x, player.y - projectile.y) <= reach
             ) {
                 projectile.life = 0;
+                // The rest of a volley that lands once fade with it (BossAttackDef.hitsOnce)
+                if (projectile.volley !== undefined) {
+                    for (const other of this.enemyProjectiles) {
+                        if (other.volley === projectile.volley) {
+                            other.life = 0;
+                        }
+                    }
+                }
                 // A crowd's shot doesn't land on a player just hit (bosses' do)
                 if (projectile.crowd && player.invulnerable > 0) {
                     continue;

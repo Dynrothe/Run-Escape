@@ -48,6 +48,9 @@ export function startRunAnalytics(
             // belong to individual heroes; aggregate those without copying names or loadouts.
             const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
             const damage = sum(sim.heroes.map((h) => sum(Object.values(h.damageBySource))));
+            // Fast runs (content/fast.ts) are modes of their own, so they stay out of the
+            // others' numbers. The collector takes any id, so it needs nothing for them.
+            const difficulty = sim.expert ? "expert" : sim.hard ? "hard" : "normal";
             const report = {
                 schemaVersion: RUN_REPORT_VERSION,
                 runId,
@@ -59,7 +62,7 @@ export function startRunAnalytics(
                 partySize,
                 characters,
                 mapId: sim.map.id,
-                mode: sim.expert ? "expert" : sim.hard ? "hard" : "normal",
+                mode: sim.fast ? `${difficulty}_fast` : difficulty,
                 endless: sim.endless,
                 round: sim.round,
                 level: sim.level,

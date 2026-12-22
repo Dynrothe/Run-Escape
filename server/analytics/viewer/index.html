@@ -827,7 +827,14 @@
                     `SELECT map_id, mode, ${DECIDED} FROM daily_stats ${where(["endless = 0"]).sql} GROUP BY map_id, mode`,
                     where(["endless = 0"]).params,
                 );
-                const modeOrder = ["normal", "hard", "expert"];
+                const modeOrder = [
+                    "normal",
+                    "hard",
+                    "expert",
+                    "normal_fast",
+                    "hard_fast",
+                    "expert_fast",
+                ];
                 const modes = [...new Set(cells.map((c) => c.mode))].sort(
                     (a, b) =>
                         (modeOrder.indexOf(a) + 1 || 99) - (modeOrder.indexOf(b) + 1 || 99) ||
@@ -1193,13 +1200,14 @@ WHERE endless = 0
 GROUP BY a.value ORDER BY runs DESC;`,
                 // The same run's two rows share these, and a run the checks didn't end reaches the
                 // collector from both at about the same time. One the relay ended goes on alone
-                // on the host's game, which reports it later, perhaps on another UTC day.
+                // on the host's game, which reports it later, perhaps on another UTC day. The
+                // relay doesn't know a run's fast, so its row has the mode without that.
                 "Run checks with their likely report": `SELECT c.received_at, c.map_id, c.characters, c.run_seconds,
   c.caught, c.ended, r.run_id, r.outcome, r.duration_seconds, r.players_left,
   ROUND((r.received_at - c.received_at) / 1000.0) AS seconds_apart
 FROM run_checks c
 LEFT JOIN runs r ON r.play_type = 'multiplayer' AND r.relay = c.relay AND r.build = c.build
-  AND r.map_id = c.map_id AND r.mode = c.mode AND r.endless = c.endless
+  AND r.map_id = c.map_id AND REPLACE(r.mode, '_fast', '') = c.mode AND r.endless = c.endless
   AND r.party_size = c.party_size AND r.characters = c.characters
   AND CASE WHEN c.ended = 1
     THEN r.received_at >= c.received_at AND r.received_at < c.received_at + 86400000

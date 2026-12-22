@@ -1,3 +1,4 @@
+import { isId } from "../../../server/analytics/schema.mjs";
 import { runAnalyticsUrl } from "../../util/runAnalyticsUrl";
 import { getEnemy } from "../content/enemies";
 import { emptyStats } from "../content/types";
@@ -171,6 +172,22 @@ it("records a final boss victory, and singleplayer endless and expert stats", as
         mode: "expert",
         mapId: "theatre_of_blood",
     });
+});
+
+it("gives a fast run a mode of its own, which the collector takes", async () => {
+    const send = mockFetch();
+    await startRunAnalytics(makeSim(1, { fast: true }), undefined, endpoint)!("abandoned");
+    await startRunAnalytics(makeSim(1, { fast: true, hard: true }), undefined, endpoint)!(
+        "abandoned",
+    );
+    await startRunAnalytics(
+        makeSim(1, { mapId: "theatre_of_blood", fast: true, expert: true, hard: true }),
+        undefined,
+        endpoint,
+    )!("abandoned");
+    const modes = send.mock.calls.map(([, init]) => JSON.parse(init!.body as string).mode);
+    expect(modes).toEqual(["normal_fast", "hard_fast", "expert_fast"]);
+    expect(modes.every(isId)).toBe(true);
 });
 
 it("sends nothing for a player who has turned it off by the end of the run", async () => {
