@@ -83,8 +83,9 @@ export class CombatTracker {
     private readonly style: CombatStyle;
 
     // The tracker for a run, or none for one Combat Achievements don't follow: co-op, fast mode
-    // (its double crowd makes the kill counts quick work), the fun and dev maps, the raid test (?raidtest), and a fight of the Forgotten Four's gauntlet, which
-    // records the gauntlet rather than the run (and starts on the last fight's hitpoints)
+    // (its double crowd makes the kill counts quick work), the fun and dev maps, the raid test
+    // (?raidtest), and a fight of the Forgotten Four's gauntlet, which records the gauntlet rather
+    // than the run (and starts on the last fight's hitpoints)
     static forRun(sim: Sim, save: Readonly<SaveData>): CombatTracker | undefined {
         if (
             sim.heroes.length !== 1 ||

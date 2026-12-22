@@ -1193,7 +1193,7 @@ export class GameClient implements GameFrameHandler {
             }
             this.toCoopRun((run) => run.resumed());
         };
-        this.coop.onMapChanged = () => this.coop.setMe({ loadout: this.getLoadout() });
+        this.coop.onMapChanged = () => this.onRoomMapChanged();
         // A guest's cards go by the host's tab (roomPlaysCardsOnly)
         this.coop.onRoomCardsOnlyChanged = () => {
             // Ready no longer, without the cards a Cards only room now takes
@@ -2180,6 +2180,15 @@ export class GameClient implements GameFrameHandler {
         if (this.coopRun && this.sim && !this.sim.runOver) {
             this.endCoopRunEarly(tl(ENDED_EARLY[reason] ?? "You left the party."));
         }
+    }
+
+    // The room's map changed, or this player's in a room now, or out of one
+    private onRoomMapChanged(): void {
+        // Out of it, what was typed there and not sent goes with its chat
+        if (!this.coop.room) {
+            this.chatDraft = "";
+        }
+        this.coop.setMe({ loadout: this.getLoadout() });
     }
 
     private onCoopClosed(): void {

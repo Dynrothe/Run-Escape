@@ -863,8 +863,8 @@ const ENEMY_PROJECTILE_RADIUS = 0.35;
 export const CROWD_SHOTS_AT_ONCE = 3;
 const CROWD_SHOT_GAP_TICKS = Math.round(0.25 * TICKS_PER_SECOND);
 const CROWD_SHOT_RETRY_TICKS = Math.round(0.2 * TICKS_PER_SECOND);
-// And in a raid (the Theatre, the Chambers, the Tombs) they hit for half: with no warning, the Theatre's big
-// Nylocas's took up to a third of a hero's hitpoints a shot
+// And in a raid (the Theatre, the Chambers, the Tombs) they hit for half: with no warning, the
+// Theatre's big Nylocas's took up to a third of a hero's hitpoints a shot
 export const RAID_CROWD_SHOT_DAMAGE = 0.5;
 // Rangers and mages (EnemyDef.shot) stop walking up at this fraction of their
 // range

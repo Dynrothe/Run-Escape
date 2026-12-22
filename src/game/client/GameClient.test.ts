@@ -317,6 +317,20 @@ describe("co-op chat's box in a run", () => {
         expect(client.chatDraft).toBe("");
     });
 
+    test("what wasn't sent stays with its room: another map keeps it, leaving drops it", () => {
+        const { client } = inCoopRun();
+        const coop: { room?: object; setMe: () => void } = { room: {}, setMe() {} };
+        Object.assign(client, { coop, getLoadout: () => ({}) });
+        const changed = () =>
+            (client as unknown as { onRoomMapChanged(): void }).onRoomMapChanged();
+        client.chatDraft = "half a mess";
+        changed();
+        expect(client.chatDraft).toBe("half a mess");
+        coop.room = undefined;
+        changed();
+        expect(client.chatDraft).toBe("");
+    });
+
     test("typed in as the room starts a run, it isn't in the run", () => {
         const { client, store } = inCoopRun();
         // The room's box, which isn't the run's (chatOpen), gone with the focus still in it
