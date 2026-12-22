@@ -613,7 +613,7 @@
     "toast.revive_saves_you": "Your {item} saves you!",
     "toast.you_down_revivable": "You're down! A teammate standing over you for a few seconds can revive you.",
     "toast.you_down": "You're down! Watch the rest of your party fight on.",
-    "toast.revived_you": "{name} revives you! Nothing can hurt you for {minutes} minutes.",
+    "toast.revived_you": "{name} revives you! Nothing can hurt you for {seconds} seconds.",
     "toast.artefact_taken": "You take the {name}: {description}",
     "toast.artefact_lost": "He takes the {name} with its island.",
     "toast.artefact_spared": "The {name} spares you, once!",

@@ -543,7 +543,6 @@
     "toast.revive_saves_you": "Zachránil vás předmět {item}!",
     "toast.you_down_revivable": "Padli jste! Když u vás spoluhráč chvíli postojí, může vás oživit.",
     "toast.you_down": "Padli jste! Zbytek družiny bojuje dál.",
-    "toast.revived_you": "{name} vás oživil! Po dobu {minutes} minut jste nezranitelní.",
     "toast.extra_revive_you": "Spoluhráč vás může znovu oživit ({revives}).",
     "toast.alched": "High alch: {name} → {coins} mincí",
     "toast.equipped": "Nasazeno: {name}",

@@ -5400,7 +5400,7 @@ export class GameClient implements GameFrameHandler {
                     this.store.toast(
                         t("toast.revived_you", {
                             name: sim.heroes[event.by].name,
-                            minutes: REVIVE_IMMUNITY_SECONDS / 60,
+                            seconds: REVIVE_IMMUNITY_SECONDS,
                         }),
                         6000,
                     );

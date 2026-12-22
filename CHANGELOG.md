@@ -3,6 +3,13 @@
 What's changed in Run Escape, newest first. The game shows this on its title screen too (click
 the version in the corner).
 
+## Unreleased
+
+### Fixed
+
+- In co-op, the message after a teammate revives you gives the time you're safe in seconds, not
+  as "0.0833333333333333 minutes".
+
 ## 0.43.0 - 2026-12-15
 
 ### Added
