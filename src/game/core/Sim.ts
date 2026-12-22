@@ -438,7 +438,7 @@ import { RemixRun, buildRemixRun } from "./rules/remix";
 import { ArenaGrid } from "./world/ArenaGrid";
 import { Vec2, findFreeSpot, isCircleFree, moveCircle } from "./world/Collision";
 import { FlightGrid } from "./world/FlightGrid";
-import { FlowField, canStep, canWalkStraight } from "./world/FlowField";
+import { FlowField, STRAIGHT_COST, canStep, canWalkStraight } from "./world/FlowField";
 import {
     endlessLevelForXp,
     endlessXpForLevel,
@@ -630,8 +630,6 @@ const BOSS_SPAWN_MAX_DISTANCE = 16;
 // distance: in a maze (the Theatre's Sotetseg room) a spot that's close as the crow flies can be a
 // walk of hundreds of tiles round the walls, and its enemies took over a minute to arrive
 const SPAWN_MAX_WALK = 1.5;
-// FlowField's cost for one straight step
-const FLOW_STEP_COST = 10;
 // One that turns up inside the boss square (RunEventDef inArena): this near the player
 const ARENA_SPAWN_MIN_DISTANCE = 4;
 // Seconds an event's own line stays on screen (RunEventDef.message): long enough to read a line
@@ -5177,7 +5175,7 @@ export class Sim {
         if (def.ghost || def.flies || this.flowField.targetX < 0) {
             return true;
         }
-        return this.flowField.getCost(Math.floor(x), Math.floor(y)) <= tiles * FLOW_STEP_COST;
+        return this.flowField.getCost(Math.floor(x), Math.floor(y)) <= tiles * STRAIGHT_COST;
     }
 
     // A Tombs room's way in for its next enemy: any not right by someone still in the fight (a
