@@ -312,8 +312,6 @@ function smooth(t: number): number {
     return c * c * (3 - 2 * c);
 }
 
-// A convex outline cut to a box (Sutherland-Hodgman), so a shadow stops at the arena's edge
-// rather than running on behind the camera
 // A circle on the ground as an outline, for a gaze's shelter and reach
 function circleOutline(x: number, y: number, radius: number): { x: number; y: number }[] {
     const sides = 32;
@@ -325,6 +323,8 @@ function circleOutline(x: number, y: number, radius: number): { x: number; y: nu
     return corners;
 }
 
+// A convex outline cut to a box (Sutherland-Hodgman), so a shadow stops at the arena's edge
+// rather than running on behind the camera
 function clipToBox(
     outline: { x: number; y: number }[],
     box: { minX: number; minY: number; maxX: number; maxY: number },

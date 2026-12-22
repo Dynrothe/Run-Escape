@@ -2436,6 +2436,8 @@ export class GameClient implements GameFrameHandler {
     private setCoopRun(run: CoopRun | undefined): void {
         this.coopRun = run;
         this.closeChat();
+        // The room's box goes as the run starts, the focus in it or not, and says nothing
+        this.setChatTyping(false);
         this.chatDraft = "";
     }
 

@@ -45,7 +45,7 @@ function lerp(a: number, b: number, t: number): number {
 
 // The OSRS minimap, north up: the map from above (the client's own minimap
 // images, which the map viewer renders off the main thread and caches), the
-// player in the middle and dots for what's around. Bosses, caskets and
+// player in the middle and dots for what's around. Bosses, caskets,
 // power-ups and invasion portals further away than it shows sit on its rim, pointing the way.
 export class Minimap {
     private map?: MapDef;

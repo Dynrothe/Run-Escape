@@ -3785,7 +3785,8 @@ what's being typed can't press their keys. While it has the focus (`chatTyping`,
 `onFocus`/`onBlur`), those three choices (`CHAT_HOLDS`) wait behind it instead: `RunScreen` doesn't
 draw their windows, the box says one's waiting, and it opens once the message is sent or the box
 shut. The auto-choice still counts down meanwhile. What's typed and not sent is kept in
-`GameClient.chatDraft` while the box is shut, for when it opens again, and dropped as the run ends. A controller has no way into the run's chat yet.
+`GameClient.chatDraft` while the box is shut, for when it opens again, and dropped as the run
+ends. A controller has no way into the run's chat yet.
 
 **Flags.** A relay that knows where a player is sends it as `country` (ISO 3166's two letters): in
 `welcome` for their own and on each room member. The Cloudflare relay's Worker gets it from
@@ -4174,7 +4175,8 @@ doesn't count. A solo run's tasks are saved as they're done (`GameClient.observe
 `bankCombatTasksDone` and persists, so a closed tab or a crash keeps them, coins and tier rewards
 too), and banked again in `recordRun` from `RunSummary.combatTasks`, which only a run
 `CombatTracker` followed has: there it skips the ones saved, and adds what only the run's end can
-tell (kill counts and the like over more runs). The results list both. The tiers' rewards (Ghommal's hilts) go in `trophies`.
+tell (kill counts and the like over more runs). The results list both. The tiers' rewards
+(Ghommal's hilts) go in `trophies`.
 Progress the summary can't show comes in `RunSummary.combatProgress`, the keys the tracker saw the
 run earn: `task:style` for each combat style a beat-with-each task has been won with. The
 optional `combatPinned` holds the tasks pinned on their screen, still to do, in the order they

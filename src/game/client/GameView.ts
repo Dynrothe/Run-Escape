@@ -319,6 +319,8 @@ const TREE_FADE_TICKS = 20;
 const TREE_TICKS = TREE_FALL_TICKS + TREE_LIE_TICKS + TREE_FADE_TICKS;
 // A map of two worlds' Anima Portal, drawn this much bigger than it is (RealmRuleDef.look)
 const PORTAL_SCALE = 1.5;
+// How far from the hero on screen an invasion portal's arrow gets, in pixels at a scale of 1:
+// nearer than this it's over the portal itself
 const PORTAL_HINT_REACH = 64;
 const ROCK_FALL_HEIGHT = 14;
 // The Wardens' charged shots, drawn this much bigger than their spot animations

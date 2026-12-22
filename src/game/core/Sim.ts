@@ -852,7 +852,7 @@ const ENEMY_PROJECTILE_RADIUS = 0.35;
 export const CROWD_SHOTS_AT_ONCE = 3;
 const CROWD_SHOT_GAP_TICKS = Math.round(0.25 * TICKS_PER_SECOND);
 const CROWD_SHOT_RETRY_TICKS = Math.round(0.2 * TICKS_PER_SECOND);
-// And in a raid (the Theatre, the Tombs) they hit for half: with no warning, the Theatre's big
+// And in a raid (the Theatre, the Chambers, the Tombs) they hit for half: with no warning, the Theatre's big
 // Nylocas's took up to a third of a hero's hitpoints a shot
 export const RAID_CROWD_SHOT_DAMAGE = 0.5;
 // Rangers and mages (EnemyDef.shot) stop walking up at this fraction of their
@@ -6400,8 +6400,6 @@ export class Sim {
         this.hold = { enemies: [enemy], endTick };
     }
 
-    // A ranger's or mage's shot: a projectile at where the player is now, for
-    // the enemy's own damage
     // Whether the current hero has as many monsters' shots coming as they can be asked to dodge,
     // or had one a moment ago (CROWD_SHOTS_AT_ONCE)
     private crowdShotsHeld(): boolean {
@@ -6421,6 +6419,8 @@ export class Sim {
         return false;
     }
 
+    // A ranger's or mage's shot: a projectile at where the player is now, for
+    // the enemy's own damage (less in a raid, RAID_CROWD_SHOT_DAMAGE)
     private enemyShoot(enemy: Enemy, shot: EnemyShotDef): void {
         this.hero.lastCrowdShotTick = this.tick;
         enemy.attackCooldown = Math.round(shot.interval * TICKS_PER_SECOND);

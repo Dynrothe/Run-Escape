@@ -7,8 +7,9 @@ the version in the corner).
 
 ### Added
 
-- Co-op: pointing at a weapon, passive or piece of gear in a teammate's loadout (click their frame
-  on the left) shows its name, level and stats, as your own HUD does. Made by DanielTate.
+- Teammates' item cards, by DanielTate: in co-op, pointing at a weapon, passive or piece of gear in
+  a teammate's loadout (click their frame on the left) shows its name, level and stats, as your own
+  HUD does.
 
 ### Changed
 
@@ -18,13 +19,14 @@ the version in the corner).
 ### Fixed
 
 - In co-op, the message after a teammate revives you gives the time you're safe in seconds, not
-  as "0.0833333333333333 minutes".
+  as "0.0833333333333333 minutes". Fixed by DanielTate.
 - Combat Achievements are saved the moment they're done, not when the run ends, so closing the
   game or a crash mid-run no longer loses them. Fixed by DanielTate.
 - Co-op chat: a level up, casket or random event no longer shuts the chat box while you're typing.
   It waits until you send or close the chat, and an unsent message is kept when the chat closes.
   Fixed by DanielTate.
-- The invading Whisperer's Shadow Realm portals stay above slopes, show on the minimap, and have a yellow arrow that stays near you at any zoom. Fixed by braiansmarzaro.
+- The invading Whisperer's Shadow Realm portals stay above slopes, show on the minimap, and have a
+  yellow arrow that stays near you at any zoom. Fixed by Deivid Smarzaro.
 - Duke Sucellus's freezing gaze in Ghorrock can be escaped from anywhere in his yard: behind a
   column, close in at his feet, or far enough off, and its shadow shows how far it reaches. Fixed
   by DanielTate.

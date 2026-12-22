@@ -316,6 +316,15 @@ describe("co-op chat's box in a run", () => {
         (client as unknown as { setCoopRun(run: undefined): void }).setCoopRun(undefined);
         expect(client.chatDraft).toBe("");
     });
+
+    test("typed in as the room starts a run, it isn't in the run", () => {
+        const { client, store } = inCoopRun();
+        // The room's box, which isn't the run's (chatOpen), gone with the focus still in it
+        client.setChatTyping(true);
+        expect(store.getSnapshot().chatOpen).toBe(false);
+        (client as unknown as { setCoopRun(run: undefined): void }).setCoopRun(undefined);
+        expect(store.getSnapshot().chatTyping).toBe(false);
+    });
 });
 
 describe("the co-op flag", () => {
