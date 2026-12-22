@@ -1016,13 +1016,34 @@ function bankCombatTasks(save: SaveData, run: RunSummary): CombatTaskDef[] {
             delete save.combatPinned;
         }
     }
-    for (const task of banked) {
+    payCombatTasks(save, banked);
+    grantCombatRewards(save);
+    return banked;
+}
+
+// Combat Achievements a solo run's just done, saved there and then rather than at its end, so a
+// closed tab or a crash doesn't lose them: each pays its tier's coins, and the tier rewards they
+// reach come with them. The run banks the rest as it ends (bankCombatTasks), skipping these.
+// Returns the trophies they brought.
+export function bankCombatTasksDone(save: SaveData, ids: readonly string[]): string[] {
+    const banked: CombatTaskDef[] = [];
+    for (const id of ids) {
+        const task = COMBAT_TASK_BY_ID.get(id);
+        if (task && !save.combatTasks.includes(id)) {
+            save.combatTasks.push(id);
+            banked.push(task);
+        }
+    }
+    payCombatTasks(save, banked);
+    return grantCombatRewards(save);
+}
+
+function payCombatTasks(save: SaveData, tasks: readonly CombatTaskDef[]): void {
+    for (const task of tasks) {
         const coins = getTaskTier(task).coins;
         save.coins += coins;
         save.totalCoins += coins;
     }
-    grantCombatRewards(save);
-    return banked;
 }
 
 // Gear that can come out of a casket (not one of the Armoury's variants)

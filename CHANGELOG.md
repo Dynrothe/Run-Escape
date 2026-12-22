@@ -9,6 +9,8 @@ the version in the corner).
 
 - In co-op, the message after a teammate revives you gives the time you're safe in seconds, not
   as "0.0833333333333333 minutes".
+- Combat Achievements are saved the moment they're done, not when the run ends, so closing the
+  game or a crash mid-run no longer loses them. Fixed by DanielTate.
 
 ## 0.43.0 - 2026-12-15
 
