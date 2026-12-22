@@ -9,8 +9,9 @@
 // stand), or undefined when it has nothing to say. Nothing here touches the DOM or Node, so the
 // dev console can use it too, as it does tombsBot.
 import type { PortalMouthDef } from "../../src/game/content/types";
-import { type Sim, TICKS_PER_SECOND } from "../../src/game/core/Sim";
-import { BossWindup, Enemy } from "../../src/game/core/entities";
+import { PLAYER_SPEED, type Sim, TICKS_PER_SECOND } from "../../src/game/core/Sim";
+import { BossWindup, BulletEmitter, Enemy } from "../../src/game/core/entities";
+import { canWalkStraight } from "../../src/game/core/world/FlowField";
 
 type Point = { x: number; y: number };
 // A wall of a boss's bullets (BulletPatternDef shape "wall") coming at it: across to the nearest
@@ -123,12 +124,17 @@ export function cageGap(sim: Sim): { x: number; y: number } | undefined {
 
 // Orbs that follow it (a boss's projectiles with homing): across the way the nearest is going,
 // once it's close, as a sharp turn beats one that turns slowly
-export function dodgeOrbs(sim: Sim): { x: number; y: number } | undefined {
+// (reach: how close it's let come first; a slow turner, the Theatre's, is beaten from further off)
+export function dodgeOrbs(
+    sim: Sim,
+    reach = 2.5,
+    bossOnly = false,
+): { x: number; y: number } | undefined {
     const player = sim.player;
     let nearest: (typeof sim.enemyProjectiles)[number] | undefined;
-    let away = 2.5;
+    let away = reach;
     for (const projectile of sim.enemyProjectiles) {
-        if (projectile.homing <= 0 || projectile.hit) {
+        if (projectile.homing <= 0 || projectile.hit || (bossOnly && projectile.crowd)) {
             continue;
         }
         const distance = Math.hypot(player.x - projectile.x, player.y - projectile.y);
@@ -181,10 +187,10 @@ export function offTether(sim: Sim): { x: number; y: number } | undefined {
 
 // Across a boss's aimed shot that's coming straight at it (not a homing one: dodgeOrbs), once
 // it's close, as a person steps off a bolt's line
-export function dodgeShots(sim: Sim): { x: number; y: number } | undefined {
+export function dodgeShots(sim: Sim, bossOnly = false): { x: number; y: number } | undefined {
     const player = sim.player;
     for (const projectile of sim.enemyProjectiles) {
-        if (projectile.homing > 0 || projectile.hit) {
+        if (projectile.homing > 0 || projectile.hit || (bossOnly && projectile.crowd)) {
             continue;
         }
         const speed = Math.max(0.001, Math.hypot(projectile.vx, projectile.vy));
@@ -290,6 +296,25 @@ export function openWay(
     return { x, y };
 }
 
+// A read's move, or nothing when it would press the hero into a wall (openWay found no way round
+// and fell back to straight on), so the next read has its turn
+export function unlessWalled(
+    sim: Sim,
+    move: { x: number; y: number } | undefined,
+): { x: number; y: number } | undefined {
+    if (!move || (move.x === 0 && move.y === 0)) {
+        return move;
+    }
+    const length = Math.hypot(move.x, move.y);
+    const player = sim.player;
+    const x = player.x + (move.x / length) * 1.6;
+    const y = player.y + (move.y / length) * 1.6;
+    // The way there too: a spot past a thin wall is open, but not to walk to
+    return openTo(sim, x, y) && canWalkStraight(sim.grid, player.x, player.y, x, y)
+        ? move
+        : undefined;
+}
+
 export type Strip = {
     x: number;
     y: number;
@@ -368,14 +393,7 @@ export function offMarks(
     room: (x: number, y: number) => boolean,
 ): { x: number; y: number } | undefined {
     const player = sim.player;
-    const marks = sim.hazards.filter(
-        (hazard) =>
-            hazard.attack.ground &&
-            !hazard.attack.ground.smother &&
-            (hazard.landTick >= sim.tick ||
-                (hazard.lingerEnd > sim.tick && (hazard.attack.ground.lingers?.damage ?? 0) > 0)) &&
-            !hazard.half,
-    );
+    const marks = hurtingMarks(sim);
     const inMark = (x: number, y: number, margin: number) =>
         marks.some(
             (hazard) =>
@@ -2859,4 +2877,227 @@ export function chasePress(sim: Sim): boolean {
     return (
         i >= 0 && chase.way[i] > 0 && chaseFalls(sim, chase, i) - sim.tick < 1.2 * TICKS_PER_SECOND
     );
+}
+
+// A repeating spiral's lines, kept after its last volley until its bullets have flown past them:
+// letting go the moment it stops firing walks the hero into the last of them
+type SpiralLines = {
+    x: number;
+    y: number;
+    // Any one of its lines, and the angle between two
+    angle: number;
+    turn: number;
+    range: number;
+    radius: number;
+    until: number;
+};
+const spirals = new WeakMap<Sim, SpiralLines>();
+
+// A spiral with no way through whose turn comes back round onto the same lines (the volleys' arms a
+// whole number of turns apart: Xarpus's Poison spray), going on now or its bullets still flying:
+// round to the middle between two of its lines, where nothing it fires passes, as a person stands
+// in the gap, out far enough that the gap's wider than a bullet and the hero side by side
+export function spiralGap(sim: Sim): { x: number; y: number } | undefined {
+    const player = sim.player;
+    const emitters: readonly BulletEmitter[] = sim["emitters"];
+    for (const emitter of emitters) {
+        const pattern = emitter.attack.pattern;
+        const turn = pattern?.turn ?? 0;
+        if (pattern?.shape !== "spiral" || pattern.gap !== undefined || turn <= 0) {
+            continue;
+        }
+        const arms = (Math.PI * 2) / pattern.count / turn;
+        if (Math.abs(arms - Math.round(arms)) > 0.01) {
+            continue;
+        }
+        const boss = sim.enemies.find((enemy) => enemy.uid === emitter.enemyUid);
+        if (!boss || boss.dead) {
+            continue;
+        }
+        spirals.set(sim, {
+            x: emitter.originX ?? boss.x,
+            y: emitter.originY ?? boss.y,
+            angle: emitter.angle,
+            turn,
+            range: pattern.range ?? 16,
+            radius: pattern.radius,
+            // Its last bullets' flight, and a little
+            until:
+                sim.tick +
+                Math.ceil(((pattern.range ?? 16) / pattern.speed + 0.3) * TICKS_PER_SECOND),
+        });
+        break;
+    }
+    const lines = spirals.get(sim);
+    if (!lines || sim.tick > lines.until) {
+        return undefined;
+    }
+    const dx = player.x - lines.x;
+    const dy = player.y - lines.y;
+    const away = Math.hypot(dx, dy);
+    if (away < 0.5 || away > lines.range + 1) {
+        return undefined;
+    }
+    const { turn } = lines;
+    const at = Math.atan2(dy, dx);
+    const along = (((at - lines.angle) % turn) + turn) % turn;
+    const off = turn / 2 - along;
+    const room = (lines.radius + player.radius + 0.15) / Math.sin(turn / 2);
+    // Eased in over the bot's next few ticks (it steers every 5): at a full step it went past the
+    // middle and back, out of the gap and into a line
+    const reach = Math.max(0.01, PLAYER_SPEED * (1 + sim.stats.moveSpeed) * 5);
+    const out = away < room ? Math.min(1, (room - away) / reach) : 0;
+    const across = Math.max(-1, Math.min(1, (off * away) / reach));
+    if (out < 0.05 && Math.abs(across) < 0.05) {
+        return { x: 0, y: 0 };
+    }
+    return {
+        x: (-dy / away) * across + (dx / away) * out,
+        y: (dx / away) * across + (dy / away) * out,
+    };
+}
+
+// Whether a spot's clear of a repeating spiral's lines (spiralGap), while they're there, or there
+// aren't any, and safe to walk to: in the hero's own gap (a wedge, so the straight way to anywhere in
+// it stays in it), or, once it's stopped firing, across a line between two of its bullets
+// (walkClear), as a person steps out of a mark between them rather than stand in it. While it's
+// still firing the next volley's bullets aren't out yet to time it by.
+export function offSpiralLines(sim: Sim): (x: number, y: number) => boolean {
+    const firing = spiralGap(sim) !== undefined && spiralFiring(sim);
+    const lines = spirals.get(sim);
+    if (!lines || sim.tick > lines.until) {
+        return () => true;
+    }
+    const clear = lines.radius + sim.player.radius + 0.1;
+    const gapOf = (x: number, y: number) =>
+        Math.floor((Math.atan2(y - lines.y, x - lines.x) - lines.angle) / lines.turn);
+    const player = sim.player;
+    const inRange = (x: number, y: number) =>
+        Math.hypot(x - lines.x, y - lines.y) <= lines.range + 1;
+    const mine = gapOf(player.x, player.y);
+    return (x, y) => {
+        if (!inRange(x, y) && !inRange(player.x, player.y)) {
+            return true;
+        }
+        const dx = x - lines.x;
+        const dy = y - lines.y;
+        const away = Math.hypot(dx, dy);
+        const along = (((Math.atan2(dy, dx) - lines.angle) % lines.turn) + lines.turn) % lines.turn;
+        if (Math.min(along, lines.turn - along) * away <= clear) {
+            return false;
+        }
+        return gapOf(x, y) === mine || (!firing && walkClear(sim, x, y));
+    };
+}
+
+// Whether a repeating spiral (spiralGap) is still firing
+function spiralFiring(sim: Sim): boolean {
+    const emitters: readonly BulletEmitter[] = sim["emitters"];
+    return emitters.some((emitter) => emitter.attack.pattern?.shape === "spiral");
+}
+
+// Whether the hero can walk straight to a spot, at their speed, without any bullet flying now
+// coming within reach of them on the way (each bullet carried on as it's going, its turn and all)
+export function walkClear(sim: Sim, x: number, y: number): boolean {
+    const player = sim.player;
+    const speed = PLAYER_SPEED * (1 + sim.stats.moveSpeed);
+    const length = Math.hypot(x - player.x, y - player.y);
+    const ticks = Math.ceil(length / Math.max(0.001, speed));
+    const stepX = length > 0 ? ((x - player.x) / length) * speed : 0;
+    const stepY = length > 0 ? ((y - player.y) / length) * speed : 0;
+    const { bullets } = sim;
+    for (let i = 0; i < bullets.count; i++) {
+        const slot = bullets.order[i];
+        let bx = bullets.x[slot];
+        let by = bullets.y[slot];
+        let vx = bullets.vx[slot];
+        let vy = bullets.vy[slot];
+        const cos = bullets.turnCos[slot];
+        const sin = bullets.turnSin[slot];
+        const reach = bullets.radius[slot] + player.radius + 0.1;
+        const life = bullets.life[slot];
+        let wait = bullets.wait[slot];
+        let hx = player.x;
+        let hy = player.y;
+        for (let t = 0; t <= ticks && t <= life + wait; t++) {
+            if (Math.hypot(hx - bx, hy - by) < reach) {
+                return false;
+            }
+            if (t < ticks) {
+                hx += stepX;
+                hy += stepY;
+            }
+            if (wait > 0) {
+                wait--;
+                continue;
+            }
+            // Turned, then moved, as BulletPool.step does
+            const turned = vx * cos - vy * sin;
+            vy = vx * sin + vy * cos;
+            vx = turned;
+            bx += vx;
+            by += vy;
+        }
+    }
+    return true;
+}
+
+// The ground marks that hurt: about to land, or landed and lingering with a sting (offMarks)
+function hurtingMarks(sim: Sim) {
+    return sim.hazards.filter(
+        (hazard) =>
+            hazard.attack.ground &&
+            !hazard.attack.ground.smother &&
+            (hazard.landTick >= sim.tick ||
+                (hazard.lingerEnd > sim.tick && (hazard.attack.ground.lingers?.damage ?? 0) > 0)) &&
+            !hazard.half,
+    );
+}
+
+// In a mark while a repeating spiral's flying, with nowhere clear in reach in the hero's own gap
+// (offMarks with offSpiralLines): in or out along the gap's middle to the nearest spot out of
+// every mark, as a person backs off down the gap rather than step across a line
+export function alongGap(
+    sim: Sim,
+    room: (x: number, y: number) => boolean,
+): { x: number; y: number } | undefined {
+    spiralGap(sim);
+    const lines = spirals.get(sim);
+    const player = sim.player;
+    if (!lines || sim.tick > lines.until) {
+        return undefined;
+    }
+    const marks = hurtingMarks(sim);
+    const inMark = (x: number, y: number) =>
+        marks.some(
+            (hazard) =>
+                Math.hypot(x - hazard.x, y - hazard.y) < hazard.radius + player.radius + 0.5,
+        );
+    if (!inMark(player.x, player.y)) {
+        return undefined;
+    }
+    const dx = player.x - lines.x;
+    const dy = player.y - lines.y;
+    const away = Math.hypot(dx, dy);
+    const along = (((Math.atan2(dy, dx) - lines.angle) % lines.turn) + lines.turn) % lines.turn;
+    const middle = Math.atan2(dy, dx) - along + lines.turn / 2;
+    const room2 = (lines.radius + player.radius + 0.15) / Math.sin(lines.turn / 2);
+    for (let step = 0.5; step <= 8; step += 0.5) {
+        for (const r of [away + step, away - step]) {
+            if (r < room2 || r > lines.range + 1) {
+                continue;
+            }
+            const x = lines.x + Math.cos(middle) * r;
+            const y = lines.y + Math.sin(middle) * r;
+            if (
+                room(x, y) &&
+                sim["isWalkableTile"](Math.floor(x), Math.floor(y)) &&
+                !inMark(x, y)
+            ) {
+                const length = Math.max(0.001, Math.hypot(x - player.x, y - player.y));
+                return { x: (x - player.x) / length, y: (y - player.y) / length };
+            }
+        }
+    }
+    return undefined;
 }

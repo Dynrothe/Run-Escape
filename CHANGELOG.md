@@ -10,6 +10,11 @@ the version in the corner).
 - Co-op: pointing at a weapon, passive or piece of gear in a teammate's loadout (click their frame
   on the left) shows its name, level and stats, as your own HUD does. Made by DanielTate.
 
+### Changed
+
+- Verzik's lightning strikes on the ground in the Theatre are called that now, so you can tell
+  them from her lightning bolts.
+
 ### Fixed
 
 - In co-op, the message after a teammate revives you gives the time you're safe in seconds, not
@@ -25,6 +30,18 @@ the version in the corner).
   by DanielTate.
 - The Corrupted Hunllef's tornadoes are slower than you run, so you can outrun them. Fixed by
   DanielTate.
+- Theatre of Blood bosses you can read and dodge, fixed by DanielTate:
+    - Walls of bullets (Sotetseg's mazes, the Bloat's flies, Nylocas Vasilias's spit, the Maiden's
+      blood flood) always leave a way through you can reach, near the last one and never against a
+      wall, with an orange line along each bullet's path before it fires.
+    - Sotetseg's shadow realm gives you a moment between attacks and keeps his faster maze for when
+      he's enraged.
+    - Xarpus's poison spray comes round onto the same lines, with gaps between them to stand in.
+    - Verzik's power volley hits you once at most, not three times.
+    - Sotetseg's ball of death takes about a third of your hitpoints, not over half.
+    - The Maiden's blood pools sting for less and for less long.
+- Monsters that shoot can't bury you in shots: only a few fly at you at once, a moment apart, and
+  in raids they hit for half. The Nylocas hall is back to its full crowd. Fixed by DanielTate.
 
 ## 0.43.0 - 2026-12-15
 

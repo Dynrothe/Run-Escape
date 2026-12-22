@@ -22,7 +22,13 @@ import { describeUnlockTask } from "../content/unlocks";
 import { LUMBRIDGE_WAVES } from "../content/waves";
 import { getWeapon } from "../content/weapons";
 import { yawFromVector } from "./PlayerMovement";
-import { PLAYER_SPEED, Sim, TICKS_PER_SECOND } from "./Sim";
+import {
+    CROWD_SHOTS_AT_ONCE,
+    PLAYER_SPEED,
+    RAID_CROWD_SHOT_DAMAGE,
+    Sim,
+    TICKS_PER_SECOND,
+} from "./Sim";
 import { fm } from "./fmath";
 import {
     createSave,
@@ -696,8 +702,9 @@ describe("the Theatre's Nylocas", () => {
     });
 
     it("come to their hall NYLOCAS_HALL_CROWD as many as the raid's pace, and to its ring", () => {
-        // Most of them shoot, so the raid's pace for the third hall swamped players with them
-        expect(NYLOCAS_HALL_CROWD).toBeLessThan(1);
+        // Most of them shoot: at the raid's pace, as now, only while monsters' shots at a hero are
+        // held to a few at once (CROWD_SHOTS_AT_ONCE), or the third hall swamps players with them
+        expect(NYLOCAS_HALL_CROWD).toBeLessThanOrEqual(1);
         const rooms = getMap("theatre_of_blood").raid!.rooms;
         const index = rooms.findIndex((room) => room.boss === "nylocas_vasilias");
         const hall = rooms[index];
@@ -2120,5 +2127,56 @@ describe("raids in co-op", () => {
         sim.as(2, () => sim.leaveEvent());
         expect(sim.state).toBe("playing");
         expect(sim["raidShopQueue"]).toEqual([]);
+    });
+});
+
+describe("monsters' shots at a hero", () => {
+    // A ring of the Theatre's shooting Nylocas round the hero, all in range
+    function shooters(sim: Sim, count: number) {
+        const def = getEnemy("tob_nylocas_toxobolos");
+        const { x, y } = sim.player;
+        return Array.from({ length: count }, (_, i) => {
+            const angle = (i / count) * Math.PI * 2;
+            return sim.spawnEnemy(def, "normal", {
+                x: x + Math.cos(angle) * 5,
+                y: y + Math.sin(angle) * 5,
+            })!;
+        });
+    }
+
+    it("are held to a few flying at once, however many shoot", () => {
+        const sim = raid();
+        Object.assign(sim, { devGod: true });
+        expect(getEnemy("tob_nylocas_toxobolos").shot).toBeDefined();
+        shooters(sim, 20);
+        let most = 0;
+        let fired = 0;
+        const seen = new Set<number>();
+        for (let i = 0; i < 10 * TICKS_PER_SECOND; i++) {
+            sim.step(0, 0);
+            const flying = sim.enemyProjectiles.filter((p) => p.crowd && p.life > 0);
+            most = Math.max(most, flying.length);
+            for (const p of flying) {
+                seen.add(p.uid);
+            }
+        }
+        fired = seen.size;
+        expect(fired).toBeGreaterThan(CROWD_SHOTS_AT_ONCE);
+        expect(most).toBeLessThanOrEqual(CROWD_SHOTS_AT_ONCE);
+    });
+
+    it("hit for half in a raid", () => {
+        const sim = raid();
+        Object.assign(sim, { devGod: true });
+        const [nylocas] = shooters(sim, 1);
+        for (let i = 0; i < 5 * TICKS_PER_SECOND; i++) {
+            sim.step(0, 0);
+            const shot = sim.enemyProjectiles.find((p) => p.crowd);
+            if (shot) {
+                expect(shot.damage).toBeCloseTo(nylocas.damage * RAID_CROWD_SHOT_DAMAGE);
+                return;
+            }
+        }
+        throw new Error("it never shot");
     });
 });

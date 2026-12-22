@@ -82,6 +82,9 @@ export type BossWindup = {
     anchored?: boolean;
     // What the boss has taken while winding it up, towards breaking it (BossAttackDef.breakable)
     taken?: number;
+    // A wall's (BulletPatternDef shape "wall", without lanes): its first volley's way through,
+    // picked as it began so its warning shows it (Sim.pickGap)
+    wallGap?: number;
 };
 
 // Across the arena, from where a surge starts to where it stops; what's within
@@ -357,7 +360,7 @@ export type BossState = {
     ordeal?: {
         endTick: number;
         left: number;
-        during: { attacks: string[]; interval: number };
+        during: { attacks: string[]; interval: number; keepsEnrage?: boolean };
         opener?: BossAttackDef;
     };
     // One's due but waiting for expert's projectile to land: no more of expert's own meanwhile
@@ -655,6 +658,10 @@ export type BulletEmitter = {
     damage: number;
     // A phase's own pattern (BossPhasesDef ambient), not an attack
     ambient?: boolean;
+    // A wall's way through: its first volley's, picked as its windup began (BossWindup.wallGap),
+    // and the last volley's, that the next keeps near (BulletPatternDef.gapMove)
+    firstGap?: number;
+    lastGap?: number;
     // Where a pattern with origin "target" comes out of: where the player stood as it began
     originX?: number;
     originY?: number;
@@ -1004,6 +1011,8 @@ export type EnemyProjectile = {
     // A normal enemy's shot rather than a boss attack: it only lands when a
     // crowd's hit could (not just after the player was hit)
     crowd?: boolean;
+    // A crowd's shot: the hero it was fired at, by index (CROWD_SHOTS_AT_ONCE)
+    at?: number;
     // A wave's or a boomerang's (BossAttackDef.wave, boomerang): who it's hit (by
     // hero index), and a boomerang's who it's hit on the way back
     hit?: number[];
@@ -1018,6 +1027,8 @@ export type EnemyProjectile = {
     // An attack that turns on its boss (BossAttackDef.turns): it's caught it on the way out
     // (1) and back (2)
     hitBoss?: number;
+    // One of a volley that lands once (BossAttackDef.hitsOnce): the volley's first shot's uid
+    volley?: number;
 };
 
 export type PickupKind = "bones" | "coins" | "food" | "casket" | "powerUp";
