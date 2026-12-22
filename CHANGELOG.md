@@ -11,6 +11,9 @@ the version in the corner).
   as "0.0833333333333333 minutes".
 - Combat Achievements are saved the moment they're done, not when the run ends, so closing the
   game or a crash mid-run no longer loses them. Fixed by DanielTate.
+- Co-op chat: a level up, casket or random event no longer shuts the chat box while you're typing.
+  It waits until you send or close the chat, and an unsent message is kept when the chat closes.
+  Fixed by DanielTate.
 
 ## 0.43.0 - 2026-12-15
 

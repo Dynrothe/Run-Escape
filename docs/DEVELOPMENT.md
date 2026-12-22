@@ -3766,8 +3766,12 @@ starts or ends (`setCoopRun`), since its HUD goes with the run. `takesKey` takes
 keypress doesn't reach the box it opens, and the box opening lets go of held keys
 (`GameInput.release`): its own keys never reach `GameInput`, so their releases wouldn't either. On a
 touch screen it's high in the middle instead, clear of the stick, with a Chat button by pause.
-Anything coming up over the run (a level up, a casket, the menu) shuts the box, so what's being
-typed can't press its keys. A controller has no way into the run's chat yet.
+The menu, or a level up, casket or random event while the box isn't being typed in, shuts it, so
+what's being typed can't press their keys. While it has the focus (`chatTyping`, set by its
+`onFocus`/`onBlur`), those three choices (`CHAT_HOLDS`) wait behind it instead: `RunScreen` doesn't
+draw their windows, the box says one's waiting, and it opens once the message is sent or the box
+shut. The auto-choice still counts down meanwhile. What's typed and not sent is kept in
+`GameClient.chatDraft` while the box is shut, for when it opens again, and dropped as the run ends. A controller has no way into the run's chat yet.
 
 **Flags.** A relay that knows where a player is sends it as `country` (ISO 3166's two letters): in
 `welcome` for their own and on each room member. The Cloudflare relay's Worker gets it from

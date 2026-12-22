@@ -2436,6 +2436,7 @@ export class GameClient implements GameFrameHandler {
     private setCoopRun(run: CoopRun | undefined): void {
         this.coopRun = run;
         this.closeChat();
+        this.chatDraft = "";
     }
 
     openChat(): void {
@@ -2447,7 +2448,17 @@ export class GameClient implements GameFrameHandler {
 
     closeChat(): void {
         if (this.store.getSnapshot().chatOpen) {
-            this.store.set({ chatOpen: false });
+            this.store.set({ chatOpen: false, chatTyping: false });
+        }
+    }
+
+    // What's typed in the chat's box and not sent yet: kept when the box shuts, for when it opens
+    chatDraft = "";
+
+    // The chat's box got or lost the focus (CoopChat's ChatInput)
+    setChatTyping(typing: boolean): void {
+        if (this.store.getSnapshot().chatTyping !== typing) {
+            this.store.set({ chatTyping: typing });
         }
     }
 
