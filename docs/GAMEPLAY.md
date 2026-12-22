@@ -417,7 +417,9 @@ version and how to run it.
   between 6:00 and 12:00, with 1.5 times the map's toughest mid-run boss's hitpoints. It brings a
   pocket 24 tiles across round where it comes and keeps to it while it lives: Vardorvis's roots
   creeping in from its edge (3-tile cells, no hearts), the Whisperer's realm through a puddle that
-  opens in it every 20 s (she can only be hurt in the realm), Duke Sucellus's cold rising in it
+  opens in it every 20 s (she can only be hurt in the realm; a purple ring on the minimap and a
+  yellow arrow mark the way in and out, with the arrow pulsing beside you when the portal is too
+  far away to mark directly), Duke Sucellus's cold rising in it
   (1.5 times Ghorrock's, a ring of ice round its edge, thawing out of it), or the Leviathan's dark
   (the Scar's, only in it; weapons aim only at what's lit in it). A rule a remix has on already
   doesn't come; with all four on, nothing does. Each invader's kit leaves out its summons and what

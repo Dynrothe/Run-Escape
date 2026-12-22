@@ -19,6 +19,7 @@ the version in the corner).
 - Co-op chat: a level up, casket or random event no longer shuts the chat box while you're typing.
   It waits until you send or close the chat, and an unsent message is kept when the chat closes.
   Fixed by DanielTate.
+- The invading Whisperer's Shadow Realm portals stay above slopes, show on the minimap, and have a yellow arrow that stays near you at any zoom. Fixed by braiansmarzaro.
 
 ## 0.43.0 - 2026-12-15
 
