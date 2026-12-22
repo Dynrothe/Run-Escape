@@ -92,7 +92,11 @@ All of these are in `CLAUDE.md`'s "After every change":
 
 ## What review looks for
 
-Security comes first because it matters most. The rest is grouped by area.
+Security comes first because it matters most. The rest is grouped by area. New content also has to
+keep to [Rules for new content](../CLAUDE.md#rules-for-new-content) in `CLAUDE.md`, which is worth
+reading before you build anything: nothing co-op only, new weapons unlocked through new content, and
+no co-op added to a boss fight or map made without it. If an exception was approved, say who by in
+the description.
 
 ### Security
 

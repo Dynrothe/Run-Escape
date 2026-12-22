@@ -15,6 +15,21 @@ what's true, and update them in the same pull request.** That covers new systems
 changed commands and anything an agent would otherwise get wrong. Leave out counts and numbers that
 go stale. Add anything that cost you time to work out.
 
+## Rules for new content
+
+These hold for every contributor and their agents. If what you're asked to build breaks one, say so
+before building it. Where a rule allows an approval, get it first, and name who gave it in the pull
+request.
+
+- **Nothing is co-op only.** The game is primarily single player, so everything in it has to be
+  completable solo: every map, boss, raid room, puzzle, unlock and reward.
+- **A new weapon is unlocked through new content**, such as a new map or a standalone boss fight,
+  unless the maintainer has approved otherwise. Don't have it there from the start, or put its
+  unlock on content that's already in the game.
+- **Don't add co-op to a boss fight or map that was made without it**, unless whoever made that
+  fight or map approves. `fight.solo` on its `MapDef` marks one. `CHANGELOG.md` credits
+  contributors for what they made, and `git log` has the rest.
+
 ## Where things are
 
 | Looking for                                            | Go to                                                                  |
