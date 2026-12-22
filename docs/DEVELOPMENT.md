@@ -1365,7 +1365,9 @@ A boss's fight is in its `BossDef` and `BossAttackDef`, with no boss named in `S
       start of its windup, `Sim.trackLine`, and the view draws it from `BossWindup.dirX` each
       frame, so it follows), `cover` (spares whoever's in a pillar's
       shadow from where it's cast, `inShadow`; the view lights the arena and draws the shadows'
-      soft outlines, `shadowOutline`, the same shapes). Blasts: `square`. Projectiles: `wave` (through everyone, once
+      soft outlines, `shadowOutline`, the same shapes; with `outside` its feet are safe too, and a
+      `radius` short of the arena is as far as it sees, the view's wash stopping there: Duke
+      Sucellus's gaze, whose columns are all in front of him). Blasts: `square`. Projectiles: `wave` (through everyone, once
       each), `boomerang` (out and back, once each way), `from: "knights"`, `onHit` (drag, bind with
       `player.frozen`, and the boss's next attack; `Hero.drag`), `lookId` (drawn as an NPC).
       Patterns: shape `rows`, `delay`, and `pillars`, which cuts a straight bullet's life where it

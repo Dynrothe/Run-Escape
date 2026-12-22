@@ -314,6 +314,17 @@ function smooth(t: number): number {
 
 // A convex outline cut to a box (Sutherland-Hodgman), so a shadow stops at the arena's edge
 // rather than running on behind the camera
+// A circle on the ground as an outline, for a gaze's shelter and reach
+function circleOutline(x: number, y: number, radius: number): { x: number; y: number }[] {
+    const sides = 32;
+    const corners: { x: number; y: number }[] = [];
+    for (let i = 0; i < sides; i++) {
+        const angle = (i / sides) * Math.PI * 2;
+        corners.push({ x: x + Math.cos(angle) * radius, y: y + Math.sin(angle) * radius });
+    }
+    return corners;
+}
+
 function clipToBox(
     outline: { x: number; y: number }[],
     box: { minX: number; minY: number; maxX: number; maxY: number },
@@ -359,6 +370,9 @@ export class BossFightView {
         // How many pieces of cover its outlines were made from
         cover: number;
         outlines: { x: number; y: number }[][];
+        // How far it sees, when that's short of the whole arena (its swing's radius): the light
+        // stops there, as being out of its sight is safe too
+        reach?: { x: number; y: number; radius: number };
         strength: number;
         at: number;
     };
@@ -2020,19 +2034,34 @@ export class BossFightView {
             const from = windup.at ?? { x: enemy.x, y: enemy.y };
             const arena = sim.bossArena;
             const far = Math.hypot(arena.maxX - arena.minX, arena.maxY - arena.minY);
+            const outlines = cover.map((pillar) =>
+                clipToBox(shadowOutline(pillar, from.x, from.y, far), arena),
+            );
+            // Out of its sight at its feet (BossAttackDef.outside): a shadow round them
+            const feet = windup.attack.outside;
+            if (feet !== undefined) {
+                outlines.push(circleOutline(from.x, from.y, feet));
+            }
+            const radius = windup.attack.radius ?? far;
             this.gaze = {
                 windup,
                 cover: cover.length,
-                outlines: cover.map((pillar) =>
-                    clipToBox(shadowOutline(pillar, from.x, from.y, far), arena),
-                ),
+                outlines,
+                reach: radius < far ? { x: from.x, y: from.y, radius } : undefined,
                 strength,
                 at: now,
             };
         }
         this.gaze.strength = strength;
         this.gaze.at = now;
-        this.paintGaze(overlay, sim, this.gaze.outlines, strength, windup.attack.coverWash);
+        this.paintGaze(
+            overlay,
+            sim,
+            this.gaze.outlines,
+            strength,
+            windup.attack.coverWash,
+            this.gaze.reach,
+        );
     }
 
     // After it lands, its light and shadows fade out rather than go at once
@@ -2052,6 +2081,7 @@ export class BossFightView {
             gaze.outlines,
             gaze.strength * fade,
             gaze.windup.attack.coverWash,
+            gaze.reach,
         );
     }
 
@@ -2065,8 +2095,16 @@ export class BossFightView {
         outlines: { x: number; y: number }[][],
         strength: number,
         wash?: { rgb: string; alpha: number },
+        reach?: { x: number; y: number; radius: number },
     ): void {
         const ctx = overlay.ctx;
+        // Only as far as it sees: past that's as safe as a shadow
+        ctx.save();
+        if (reach) {
+            ctx.beginPath();
+            this.addGroundPath(overlay, sim, circleOutline(reach.x, reach.y, reach.radius));
+            ctx.clip();
+        }
         ctx.fillStyle = `rgba(${wash?.rgb ?? GAZE_WASH}, ${(wash?.alpha ?? GAZE_WASH_ALPHA) * strength})`;
         ctx.fillRect(0, 0, overlay.width, overlay.height);
         const player = sim.player;
@@ -2086,6 +2124,7 @@ export class BossFightView {
         ctx.shadowColor = `rgba(4, 6, 18, ${(SHADOW_DARK + SHADOW_DEEPEN * strength) * strength})`;
         ctx.fillStyle = "#000";
         ctx.fill();
+        ctx.restore();
         ctx.restore();
     }
 

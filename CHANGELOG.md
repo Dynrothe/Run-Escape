@@ -20,6 +20,11 @@ the version in the corner).
   It waits until you send or close the chat, and an unsent message is kept when the chat closes.
   Fixed by DanielTate.
 - The invading Whisperer's Shadow Realm portals stay above slopes, show on the minimap, and have a yellow arrow that stays near you at any zoom. Fixed by braiansmarzaro.
+- Duke Sucellus's freezing gaze in Ghorrock can be escaped from anywhere in his yard: behind a
+  column, close in at his feet, or far enough off, and its shadow shows how far it reaches. Fixed
+  by DanielTate.
+- The Corrupted Hunllef's tornadoes are slower than you run, so you can outrun them. Fixed by
+  DanielTate.
 
 ## 0.43.0 - 2026-12-15
 
