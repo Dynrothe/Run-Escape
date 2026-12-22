@@ -206,7 +206,7 @@ go stale. Add anything that cost you time to work out.
 `src/game/core/` has no DOM or rendering. The UI reads from `GameClient` and `GameStore`, and never
 changes the sim directly.
 
-Combat Achievements are for solo runs only. `CombatTracker` watches the `Sim` and each tick's events
+Combat Achievements are for solo runs only, and never fast ones. `CombatTracker` watches the `Sim` and each tick's events
 from outside it, and must never write to either: the run's hash has to come out the same with it
 (`CombatTracker.test.ts` checks). `GameClient.handleEvents` hands it every batch of events, empty
 ones too, so every `sim.takeEvents()` has to go straight into it. Actions between ticks emit

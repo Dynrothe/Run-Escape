@@ -610,7 +610,6 @@
     "ca.filter.pinned": "Připnuté ({n} / {max})",
     "ca.none_match": "Nastaveným filtrům neodpovídá žádný úkol.",
     "ca.completed": "Dokončeno {done} / {total}",
-    "ca.intro": "Výzvy pro sólové výpravy. Mince za každý úkol dostanete jednou, na konci výpravy, ve které ho splníte. Za body získáte odměny do Sbírky předmětů. Hra ve skupině se nepočítá.",
     "ca.tier_tasks": "{done} / {total} úkolů",
     "ca.reward": "Odměna",
     "ca.reward_yours": "{name} – získáno",

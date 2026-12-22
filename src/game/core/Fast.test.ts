@@ -1,4 +1,10 @@
-import { FAST_CROWD, FAST_SPAWN_MAX_DISTANCE, FAST_SPAWN_MIN_DISTANCE } from "../content/fast";
+import {
+    FAST_COINS,
+    FAST_CROWD,
+    FAST_SPAWN_MAX_DISTANCE,
+    FAST_SPAWN_MIN_DISTANCE,
+} from "../content/fast";
+import { HARD_COINS } from "../content/hard";
 import { emptyStats } from "../content/types";
 import { Sim, TICKS_PER_SECOND } from "./Sim";
 import { makeGrid } from "./world/testGrid";
@@ -14,7 +20,7 @@ function openField(): string[] {
 }
 
 // With no weapons, so nothing dies and no level up stops the clock
-function createSim(fast: boolean, mapId = "lumbridge"): Sim {
+function createSim(fast: boolean, mapId = "lumbridge", hard = false): Sim {
     const sim = new Sim({
         grid: makeGrid(openField(), 1000, 1000),
         mapId,
@@ -24,6 +30,7 @@ function createSim(fast: boolean, mapId = "lumbridge"): Sim {
         spawnX: 1036.5,
         spawnY: 1036.5,
         fast,
+        hard,
     });
     sim.weapons = [];
     return sim;
@@ -70,6 +77,13 @@ describe("fast mode", () => {
         // Nearer than a normal run's, on the whole
         const mean = (list: number[]) => list.reduce((sum, d) => sum + d, 0) / list.length;
         expect(mean(fast)).toBeLessThan(mean(normal) - 1);
+    });
+
+    test("its coins are worth less, on hard too", () => {
+        expect(FAST_COINS).toBeLessThan(1);
+        expect(createSim(false).coinScale).toBe(1);
+        expect(createSim(true).coinScale).toBeCloseTo(FAST_COINS);
+        expect(createSim(true, "lumbridge", true).coinScale).toBeCloseTo(HARD_COINS * FAST_COINS);
     });
 
     test("its run says it was fast; a map with no waves isn't", () => {

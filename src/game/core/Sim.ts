@@ -47,6 +47,7 @@ import {
 } from "../content/endless";
 import { ENEMY_BY_ID, getEnemy } from "../content/enemies";
 import {
+    FAST_COINS,
     FAST_CROWD,
     FAST_SPAWN_MAX_DISTANCE,
     FAST_SPAWN_MIN_DISTANCE,
@@ -4433,7 +4434,8 @@ export class Sim {
     }
 
     // What coins found in the run are worth: less in endless runs, and less
-    // again in their later rounds (see endless.ts), and more on hard mode
+    // again in their later rounds (see endless.ts), less in fast ones, whose
+    // crowd drops more of them (fast.ts), and more on hard mode
     get coinScale(): number {
         // The bonuses add together, up to the cap (act-2-fallen-empire.md, 8.3): hard mode (in its
         // preset's invocations where the map has the board), the invocations, an act's later steps
@@ -4447,6 +4449,7 @@ export class Sim {
             getRemixCoins(this.remixes.length);
         return (
             (this.endless ? endlessCoinScale(this.round) : 1) *
+            (this.fast ? FAST_COINS : 1) *
             (1 + Math.min(COIN_BONUS_CAP, bonus))
         );
     }

@@ -690,7 +690,7 @@
     "ca.filter.pinned": "Pinned ({n} / {max})",
     "ca.none_match": "No tasks match those filters.",
     "ca.completed": "Completed {done} / {total}",
-    "ca.intro": "Challenges for solo runs: each pays its coins once, when the run it's done in ends. Points earn each tier's reward for the Collection log. Co-op runs don't count.",
+    "ca.intro": "Challenges for solo runs: each pays its coins once, as it's done. Points earn each tier's reward for the Collection log. Co-op and fast runs don't count.",
     "ca.tier_tasks": "{done} / {total} tasks",
     "ca.reward": "Reward",
     "ca.reward_yours": "{name}: yours",

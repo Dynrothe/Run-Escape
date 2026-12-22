@@ -1660,7 +1660,8 @@ export function getFinishedQuests(save: SaveData, run?: RunSummary): QuestDef[] 
 // Whether an endless run got further than any before it on its map (hard mode
 // keeps its own records): a later round, or as far but longer
 export function isEndlessRecord(save: SaveData, run: RunSummary): boolean {
-    if (isDevMap(run.mapId)) {
+    // A fast run with relics on sets none (recordFast)
+    if (isDevMap(run.mapId) || (run.fast && !isRelicFree(run))) {
         return false;
     }
     const fast = save.fastRecords?.[run.mapId];

@@ -289,7 +289,7 @@
     "ui.endless.tooltip.open": "Round after round, each tougher than the last, until you fall. Your weapons, passives and gear keep getting stronger too.",
     "ui.fast.name": "Fast",
     "ui.fast.tooltip.locked": "Beat {map} to play it fast",
-    "ui.fast.tooltip.open": "The waves twice as fast: twice the monsters, and they turn up just off the screen. Bosses and events keep their times. Fast runs keep records of their own.",
+    "ui.fast.tooltip.open": "The waves twice as fast: twice the monsters, and they turn up just off the screen. Bosses and events keep their times. Coins are worth less, fast runs keep records of their own, and they don't count for Combat Achievements.",
     "ui.endless.explore": "Explore",
     "ui.endless.no_enemies": "No enemies",
     "ui.endless.tooltip.peaceful": "Nothing comes here: walk round it for as long as you like.",

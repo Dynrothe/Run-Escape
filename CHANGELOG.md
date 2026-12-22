@@ -12,7 +12,8 @@ the version in the corner).
   HUD does.
 - Fast mode: a switch beside Hard, once a map's beaten. The waves come twice as fast and turn up
   just off the screen, while bosses and events keep their times. It works on every map with
-  waves, raids too, goes with Hard and Endless, and keeps its own records. Made by DanielTate.
+  waves, raids too, goes with Hard and Endless, and keeps its own records. Coins are worth less in
+  it, and it doesn't count for Combat Achievements. Made by DanielTate.
 
 ### Changed
 

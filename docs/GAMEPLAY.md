@@ -450,11 +450,11 @@ version and how to run it.
 - **Fast mode**: the switch after Hard, open once you've beaten the map (from the start on fun
   maps), on every map with waves, raids and the Tombs of Amascut included. The waves come twice as
   fast: twice as many monsters about at once, turning up 17 to 21 tiles away, just off the screen,
-  rather than 19 to 24. Bosses, events and how long the run lasts keep their normal times, and
-  experience and coins aren't changed: the bigger crowd brings more of both. It goes with hard mode
-  and endless, and keeps its own records (wins, the quickest, endless rounds), relic-free; a fast
-  win still counts as a win on the map for what it opens and for quests. In co-op it's the host's
-  switch.
+  rather than 19 to 24. Bosses, events and how long the run lasts keep their normal times. The
+  bigger crowd brings more experience, but coins are worth 30% less, so a fast run pays about what a
+  normal one does (a raid's points pay the same). It goes with hard mode and endless, and keeps its own records (wins, the
+  quickest, endless rounds), relic-free; a fast win still counts as a win on the map for what it
+  opens and for quests, but not for Combat Achievements. In co-op it's the host's switch.
 - **Invocations**: on campaign and Act II maps, once the map's been beaten (in co-op, by everyone in
   the room), the Invocations button in the setup bar opens a board of opt-in handicaps, as the Tombs
   of Amascut's: Walk the Path (enemies 15% faster, 10 points), Upset Stomach (no food drops, no
@@ -1424,7 +1424,7 @@ version and how to run it.
   as it's done, with a toast, and is saved there and then (closing the tab mid-run keeps it), and
   its points earn each tier's reward,
   Ghommal's hilt 1 to 6, for the Collection log. Kill counts add up over solo runs. Co-op runs,
-  the Forgotten Four's gauntlet, the fun maps and dev maps don't count. Saves from before them get the kill counts, wins and
+  fast runs, the Forgotten Four's gauntlet, the fun maps and dev maps don't count. Saves from before them get the kill counts, wins and
   endless rounds they'd already done, without the coins. The screen has an overview of the tiers
   and every task, with filters by tier, type and map. Some take more than one run: wins with a
   melee, a ranged and a magic adventurer, every Act II map beaten, one of each Awakened invader

@@ -4015,8 +4015,11 @@ Fast mode (`content/fast.ts`) is a switch on the setup bar after Hard, open once
 walk round). `Sim.fast` multiplies the waves' crowd (`FAST_CROWD`, with hard mode's and the
 party's: spawn rate, and how many are about at once, `MAX_ENEMIES` still the cap) and spawns wave
 monsters, and relocates far ones, at `FAST_SPAWN_MIN_DISTANCE` to `FAST_SPAWN_MAX_DISTANCE` tiles
-instead of 19 to 24. Bosses, events, elites and the run's length aren't touched, nor experience or
-coins. A run's `RunResult.fast` keeps its records apart: `recordRun` puts a fast run's wins and
+instead of 19 to 24. Bosses, events, elites and the run's length aren't touched, nor experience.
+Coins are worth `FAST_COINS` (in `Sim.coinScale`, so the run's prices follow), as twice the crowd
+drops more of them. Combat Achievements don't follow a fast run (`CombatTracker.forRun`), and its
+run report has a mode of its own (`normal_fast`, `hard_fast`, `expert_fast`), which the collector
+takes as it is. A run's `RunResult.fast` keeps its records apart: `recordRun` puts a fast run's wins and
 endless rounds in `SaveData.fastRecords` (optional, relic-free) and none of the map's others
 (hard, act, invocation, remix), while `mapVictories`, quests and unlocks count it as any win.
 `isHardRecord` is false for one, so it's never a first hard win. In co-op it's the host's, as

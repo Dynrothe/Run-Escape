@@ -736,6 +736,11 @@ describe("save", () => {
         // Relic-free only, as hard mode's are
         recordRun(save, run("lumbridge", { ...fast, seconds: 100, relics: ["x"] }));
         expect(save.fastRecords?.lumbridge.seconds).toBe(800);
+        // and an endless one further than any isn't called a record, as none is kept
+        const relics = { ...endless, round: 20, relics: ["x"] };
+        expect(isEndlessRecord(save, relics)).toBe(false);
+        recordRun(save, relics);
+        expect(save.fastRecords?.lumbridge.endless).toEqual({ round: 2, seconds: 700 });
         // They load back as they were, and nothing made up does
         const loaded = migrateSave({
             ...save,

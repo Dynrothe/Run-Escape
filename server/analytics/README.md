@@ -95,7 +95,8 @@ aren't losses. Development maps, stress runs and test raids aren't reported.
   Cloudflare; the starting party's size and its adventurers, sorted and comma-separated. A host
   playing on alone after losing the relay keeps its starting values.
 - `map_id`, `mode`, `endless`, `round`: the map and difficulty the run used (`normal`, `hard` or
-  `expert`, expert taking precedence), endless or not, and the round reached.
+  `expert`, expert taking precedence; a fast run's is `normal_fast`, `hard_fast` or `expert_fast`,
+  so it stays out of the others' numbers), endless or not, and the round reached.
 - `outcome`, `players_left`: a victory is `completed`. The party falling is `failed`, even when
   someone had left before. A run whose last hero standing left, or that the player gave up, is
   `abandoned`, and one interrupted (a graphics reload) is `disconnected`. How many players left
@@ -128,8 +129,9 @@ the kind its host was caught by, and whether the relay ended it. An honest run s
 Nothing joins a row to the host's report in `runs`, but an honest host's two share their relay,
 build, map, mode, endless, party and adventurers, and a run the relay didn't end reaches the
 collector from both within moments, with about the same length. A run the relay ended goes on
-alone on the host's game, which reports it later, perhaps the next day. The viewer's SQL
-examples include the query.
+alone on the host's game, which reports it later, perhaps the next day. The relay doesn't know a
+run's fast, so its row says `hard` where the report says `hard_fast`. The viewer's SQL examples
+include the query.
 
 To turn it on, once the collector's deployed, choose a token (a random string of at least 32
 characters) and give it to the collector and the relay:
