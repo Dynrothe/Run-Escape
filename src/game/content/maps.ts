@@ -236,8 +236,9 @@ export const MAPS: MapDef[] = [
         arena: { baseX: 41 * 64, baseY: 56 * 64, sizeX: 3 * 64, sizeY: 3 * 64 },
         // Outside Rellekka's gate
         spawn: { x: 2670.5, y: 3640.5 },
-        // Damage a tenth lower since enemies spawn within a short walk (SPAWN_MAX_WALK): more reach you
-        difficulty: { hp: 2, damage: 1.44 },
+        difficulty: { hp: 2, damage: 1.6 },
+        // Enemies spawn within a short walk (SPAWN_MAX_WALK), so more of them reach you
+        crowdDamage: 0.9,
         hard: { hp: 1.6, damage: 1.35 },
         waves: FREMENNIK_WAVES,
         events: FREMENNIK_EVENTS,
@@ -258,8 +259,9 @@ export const MAPS: MapDef[] = [
         arena: { baseX: 43 * 64, baseY: 47 * 64, sizeX: 3 * 64, sizeY: 3 * 64 },
         // In Tai Bwo Wannai
         spawn: { x: 2790.5, y: 3070.5 },
-        // Damage a tenth lower since enemies spawn within a short walk (SPAWN_MAX_WALK): more reach you
-        difficulty: { hp: 2.25, damage: 1.58 },
+        difficulty: { hp: 2.25, damage: 1.75 },
+        // Enemies spawn within a short walk (SPAWN_MAX_WALK), so more of them reach you
+        crowdDamage: 0.9,
         hard: { hp: 1.45, damage: 1.25 },
         waves: KARAMJA_WAVES,
         events: KARAMJA_EVENTS,
@@ -443,9 +445,10 @@ export const MAPS: MapDef[] = [
             size: 20,
         },
         scaperune: true,
-        // Damage a fifth lower than the act's others since enemies spawn within a short walk
-        // (SPAWN_MAX_WALK): more of its brutes and lynxes reach you
-        act: { id: "fallen_empire", requires: "inferno", damage: 0.8 },
+        act: { id: "fallen_empire", requires: "inferno" },
+        // Enemies spawn within a short walk (SPAWN_MAX_WALK), so more of its brutes and lynxes
+        // reach you
+        crowdDamage: 0.8,
         rule: STRANGLEWOOD_ROOTS,
         // The wood's own track; the recording goes in src/media/music (see GameClient)
         music: "Strangled",

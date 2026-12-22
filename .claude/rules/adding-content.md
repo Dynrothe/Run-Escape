@@ -386,12 +386,13 @@ Add it to `MAPS` in `maps.ts` (fun maps go in `fun/maps.ts`), with its waves in 
   at once, one over another, so the list keeps the tallest's height and the details below never
   move. A tab taller than Act I's makes the list taller on every tab, and past about half
   the panel it scrolls.
+- `difficulty` is for everything on the map, its bosses too. When only the crowd is too much (more
+  of it reaches you, say), lower `crowdDamage` instead: it leaves the bosses' hits alone.
 - An act's map (`act`, `content/acts.ts`) is outside the campaign's chain: it opens once
   `act.requires` is beaten, its act's maps in any order, and it's on the act's own tab of the map
   screen (`ActPage`, Act II's beside Act I), not Act I's list. Its toughness is the act's step (`ActDef.steps`, set
   by how many of the act's other maps were beaten, the host's in co-op): its `difficulty` is the
-  first step's, and the step scales its bosses' event hitpoints too. `act.damage` scales its
-  enemies' damage at every step, for one map harder than the act's others (the Stranglewood's).
+  first step's, and the step scales its bosses' event hitpoints too.
   Sim it with `STEP=0` to `3`.
   Its slot on the act (`ActSlotDef`) names its Awakened fight (`fightId`): the act's ending
   (`ActDef.ending`) is told once every slot's fight is beaten (`isActEnded`, `takeActEnding`).

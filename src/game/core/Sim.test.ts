@@ -21,10 +21,12 @@ import {
     roundScale,
 } from "../content/endless";
 import { ENEMIES, getEnemy } from "../content/enemies";
+import { getHardScale } from "../content/hard";
 import { CASKET_GEAR, CASKET_TIERS, getGear, getItem } from "../content/items";
 import { getMapEnemies } from "../content/mapEnemies";
 import { CAMPAIGN_MAPS, FUN_MAPS, MAPS, getArenaRegion, getMap } from "../content/maps";
 import { POWER_UPS, POWER_UP_LIFETIME, THRALLS, getPowerUp } from "../content/powerups";
+import { RAID_MAPS } from "../content/raids";
 import {
     OLD_MAN_OFFERS,
     RANDOM_EVENTS,
@@ -4339,6 +4341,28 @@ describe("maps", () => {
         const lumbridge = getMap("lumbridge").events.map((e) => e.enemyId);
         for (const id of ["dharok", "karil", "ahrim", "king_black_dragon"]) {
             expect(lumbridge).not.toContain(id);
+        }
+    });
+
+    test("a map's softer crowd leaves its bosses hitting as hard", () => {
+        const soft = [...MAPS, ...RAID_MAPS].filter((map) => map.crowdDamage !== undefined);
+        expect(soft.map((map) => map.id).sort()).toEqual([
+            "fremennik",
+            "karamja",
+            "stranglewood",
+            "theatre_of_blood",
+        ]);
+        for (const map of soft) {
+            for (const hard of [false, true]) {
+                const sim = createSim("warrior", 1, map.id, emptyStats(), false, hard);
+                const scale = map.difficulty.damage * (hard ? getHardScale(map).damage : 1);
+                const spawn = (type: "normal" | "elite" | "boss" | "finalBoss") =>
+                    sim.spawnEnemy(getEnemy("goblin"), type, { x: 1040.5, y: 1036.5 })!.damageScale;
+                expect(spawn("normal")).toBeCloseTo(scale * map.crowdDamage!);
+                expect(spawn("elite")).toBeCloseTo(scale * map.crowdDamage! * 1.25);
+                expect(spawn("boss")).toBeCloseTo(scale);
+                expect(spawn("finalBoss")).toBeCloseTo(scale);
+            }
         }
     });
 

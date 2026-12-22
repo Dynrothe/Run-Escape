@@ -2548,7 +2548,8 @@ export class Sim {
     private readonly hardScale: { hp: number; damage: number; bossHp: number };
     // A boss pattern's bullets a volley on hard mode, times its own (MapDef.hard bullets)
     private readonly bulletScale: number;
-    // What hard mode's crowd hits for, against its bosses (MapDef.hard crowd; 1 without one)
+    // What the crowd hits for, against the bosses: the map's own (MapDef.crowdDamage), and hard
+    // mode's (MapDef.hard crowd); 1 without either
     private readonly crowdHitScale: number;
     // What each bone's worth for the party: its scale's experience, made up
     // for when the crowd's cap leaves no room for all of the party's extra
@@ -2979,7 +2980,8 @@ export class Sim {
                 }
               : { hp: 1, damage: 1, bossHp: 1 };
         const crowd = this.map.tombs || !this.hardFoes ? undefined : this.map.hard?.crowd;
-        this.crowdHitScale = crowd === undefined ? 1 : crowd / this.hardScale.damage;
+        this.crowdHitScale =
+            (this.map.crowdDamage ?? 1) * (crowd === undefined ? 1 : crowd / this.hardScale.damage);
         this.bulletScale =
             (this.map.tombs
                 ? getRaidLevelScale(this.raidLevel).bullets

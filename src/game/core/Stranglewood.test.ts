@@ -201,11 +201,8 @@ describe("Act II", () => {
     test("a step's enemies are tougher and its coins worth more", () => {
         const first = createSim({ actStep: 0 });
         const last = createSim({ actStep: 3 });
-        // The act's steps, with the Stranglewood's own damage on top (its MapDef.act.damage)
-        expect(first.difficulty.hp).toBe(4.2);
-        expect(first.difficulty.damage).toBeCloseTo(2.9 * 0.8);
-        expect(last.difficulty.hp).toBe(4.65);
-        expect(last.difficulty.damage).toBeCloseTo(3.2 * 0.8);
+        expect(first.difficulty).toEqual({ hp: 4.2, damage: 2.9 });
+        expect(last.difficulty).toEqual({ hp: 4.65, damage: 3.2 });
         expect(first.coinScale).toBe(1);
         expect(last.coinScale).toBeCloseTo(1.3);
         const goblin = (sim: Sim) => sim.spawnEnemy(getEnemy("strangled"), "normal")!.maxHp;

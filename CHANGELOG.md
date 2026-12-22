@@ -19,8 +19,9 @@ the version in the corner).
 
 - Verzik's lightning strikes on the ground in the Theatre are called that now, so you can tell
   them from her lightning bolts.
-- With monsters reaching you sooner, they hit a little softer in the Theatre of Blood, Karamja,
-  Fremennik and the Stranglewood, so those stay as hard as they were. Changed by DanielTate.
+- With monsters reaching you sooner, all but the bosses hit a little softer in the Theatre of
+  Blood, Karamja, Fremennik and the Stranglewood, so those stay as hard as they were. Changed by
+  DanielTate.
 
 ### Fixed
 
