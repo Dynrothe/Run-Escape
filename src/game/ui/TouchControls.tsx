@@ -92,15 +92,10 @@ type Props = {
     client: GameClient;
 };
 
-// What a run needs on a touch screen. The whole screen is the stick, with the
-// buttons on top. Fingers go by pointer events on the zone, so the thumb stays
-// on the stick while another finger taps (a click wouldn't fire for that one,
+// The whole screen's the stick, with the buttons on top. Fingers go by pointer events on the zone,
+// so the thumb stays on the stick while another finger taps (a click wouldn't fire for that one,
 // which is why item taps finish on pointerup rather than click).
-export const TouchControls = memo(function TouchControls({
-    inventory,
-    overlay,
-    client,
-}: Props): JSX.Element {
+export function TouchStick({ client }: { client: GameClient }): JSX.Element {
     const base = useRef<HTMLDivElement>(null);
     const knob = useRef<HTMLDivElement>(null);
     const stick = client.input.stick;
@@ -133,21 +128,8 @@ export const TouchControls = memo(function TouchControls({
         };
     }, [stick, draw]);
 
-    // Turned upright mid-run the game's behind the rotate notice, so it waits
-    useEffect(() => {
-        const upright = window.matchMedia(ROTATE_QUERY);
-        const onChange = () => {
-            if (upright.matches && overlay === "none") {
-                client.pause();
-            }
-        };
-        onChange();
-        upright.addEventListener("change", onChange);
-        return () => upright.removeEventListener("change", onChange);
-    }, [client, overlay]);
-
     return (
-        <div className="ui-touch">
+        <>
             <div
                 className="ui-touch-zone"
                 onPointerDown={(e) => {
@@ -175,6 +157,32 @@ export const TouchControls = memo(function TouchControls({
             >
                 <div ref={knob} className="ui-stick-knob" />
             </div>
+        </>
+    );
+}
+
+// What a run needs on a touch screen: the stick, and the buttons on top of it
+export const TouchControls = memo(function TouchControls({
+    inventory,
+    overlay,
+    client,
+}: Props): JSX.Element {
+    // Turned upright mid-run the game's behind the rotate notice, so it waits
+    useEffect(() => {
+        const upright = window.matchMedia(ROTATE_QUERY);
+        const onChange = () => {
+            if (upright.matches && overlay === "none") {
+                client.pause();
+            }
+        };
+        onChange();
+        upright.addEventListener("change", onChange);
+        return () => upright.removeEventListener("change", onChange);
+    }, [client, overlay]);
+
+    return (
+        <div className="ui-touch">
+            <TouchStick client={client} />
             <button
                 data-silent
                 className="ui-touch-pause"

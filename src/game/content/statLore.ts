@@ -1,4 +1,5 @@
 import { tl, tr } from "../i18n";
+import { HOUSE_BONUS_MAX } from "./house";
 import { CASKET_GEAR, UTILITY } from "./items";
 import { PASSIVES } from "./passives";
 import { SHOP_UPGRADES } from "./shop";
@@ -174,7 +175,7 @@ function times(ratio: number): string {
 }
 
 // Where more of a stat comes from, read off the game's own lists: the passives that add to it, the
-// pieces and potions that do, and the shop's skills
+// pieces and potions that do, the shop's skills and what a house can give
 function sourcesOf(key: StatKey): string | undefined {
     const parts: string[] = [];
     const passives = PASSIVES.filter((p) => p.stat === key || p.alsoAdds?.includes(key));
@@ -198,6 +199,9 @@ function sourcesOf(key: StatKey): string | undefined {
     }
     if (SHOP_UPGRADES.some((upgrade) => upgrade.stat === key)) {
         parts.push(tr("lore.from.shop", "the skill shop"));
+    }
+    if (HOUSE_BONUS_MAX[key] > 0) {
+        parts.push(tr("lore.from.house", "your house"));
     }
     return parts.length > 0
         ? tr("lore.from", "More from: {sources}.", { sources: parts.join(", ") })
@@ -307,6 +311,7 @@ export const LORE_MESSAGES: Record<string, string> = {
     "lore.from.gear": "worn gear",
     "lore.from.potions": "potions",
     "lore.from.shop": "the skill shop",
+    "lore.from.house": "your house",
     "lore.power": "{ratio}× the base.",
     "lore.power.base": "Right at the base: nothing's adding to it yet.",
     "lore.power.flat": "A fresh hero has none. You have {value}.",

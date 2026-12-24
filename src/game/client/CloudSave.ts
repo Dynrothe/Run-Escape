@@ -588,7 +588,7 @@ export class CloudSync {
             state.code,
             {
                 baseRevision: state.revision,
-                save: exportSave(save, this.host.gameVersion),
+                save: exportSave(save, this.host.gameVersion, 0),
                 ...(force && { force }),
             },
             keepalive,

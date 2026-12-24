@@ -261,6 +261,7 @@
   "lore.from.gear": "worn gear",
   "lore.from.potions": "potions",
   "lore.from.shop": "the skill shop",
+  "lore.from.house": "your house",
   "lore.power": "{ratio}× the base.",
   "lore.power.base": "Right at the base: nothing's adding to it yet.",
   "lore.power.flat": "A fresh hero has none. You have {value}.",

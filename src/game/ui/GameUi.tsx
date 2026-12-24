@@ -63,6 +63,7 @@ import { characterDescription, characterName, getCharacter } from "../content/ch
 import { takesFast } from "../content/fast";
 import { formatTime } from "../content/format";
 import { AWAKENERS_ORB_OBJ } from "../content/gauntlet";
+import { HOUSE_MAP } from "../content/houseMap";
 import { invaderName } from "../content/invasions";
 import { INVOCATION_BY_ID, RAID_BAND_SPRITES, getRaidBand } from "../content/invocations";
 import { getInvocationBadge } from "../content/invocations";
@@ -179,6 +180,8 @@ import { DirectorPanel } from "./DirectorPanel";
 import { EventModal } from "./EventModal";
 import "./GameUi.css";
 import { CampScreen, GauntletBadge, GauntletResultModal, GauntletScreen } from "./Gauntlet";
+import { HouseRun } from "./HouseHud";
+import { HouseScreen } from "./HouseScreen";
 import { InventoryItem } from "./InventoryItem";
 import {
     InvocationBadges,
@@ -318,8 +321,15 @@ export function GameUi({ store, client }: Props): JSX.Element {
         case "camp":
             screen = <CampScreen ui={ui} client={client} />;
             break;
+        case "house":
+            screen = <HouseScreen ui={ui} client={client} />;
+            break;
         case "run":
-            screen = <RunScreen ui={ui} client={client} />;
+            screen = ui.house ? (
+                <HouseRun ui={ui} house={ui.house} client={client} />
+            ) : (
+                <RunScreen ui={ui} client={client} />
+            );
             break;
     }
     return (
@@ -1144,6 +1154,7 @@ export function menuItems(): MenuItem[] {
         { screen: "collectionLog", name: t("ui.title.collection_log"), objId: COLLECTION_LOG_OBJ },
         { screen: "monsterDiary", name: t("ui.title.monster_diary"), objId: MONSTER_DIARY_OBJ },
         { screen: "cards", name: t("ui.title.cards"), objId: CARDS_ICON_OBJ },
+        { screen: "house", name: t("ui.title.house"), objId: HOUSE_MAP.iconObjId },
     ];
 }
 
@@ -4245,7 +4256,7 @@ function RunTimer({ client }: { client: GameClient }): JSX.Element {
 }
 
 // A touch screen's zoom (a mouse has its wheel), behind a toggle
-function CameraZoomSlider({
+export function CameraZoomSlider({
     client,
     disabled,
 }: {
@@ -5023,7 +5034,7 @@ function BossGroup({
 // The client's minimap frame and compass around a canvas the game draws on
 // (runs face north, so the compass does too)
 // The sound's orb sits at its upper left, where the client's hitpoints orb is
-const Minimap = memo(function Minimap({
+export const Minimap = memo(function Minimap({
     client,
     muted,
 }: {

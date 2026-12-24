@@ -3,9 +3,11 @@ import {
     DERIVED_LOCS,
     WALKABLE_CHARRED_LOCS,
     getCharredLoc,
+    getCutWall,
     getLocBase,
     getLocOverride,
     getWalkableLoc,
+    isHouseWall,
 } from "./LocOverrides";
 
 // Locs of our own made from the cache's (LocOverrides.ts): charred, walkable, and both, each read
@@ -50,5 +52,24 @@ describe("loc overrides", () => {
         expect(() => getWalkableLoc(DERIVED_LOCS)).toThrow(/isn't the cache's/);
         expect(() => getWalkableLoc(DERIVED_LOCS - CHARRED_LOCS)).toThrow(/isn't the cache's/);
         expect(() => getWalkableLoc(getWalkableLoc(5))).toThrow(/isn't the cache's/);
+    });
+
+    it("cuts a house's walls, each way its own loc, and no other wall", () => {
+        const [cabin, wood, stone] = [27082, 13098, 1902];
+        const cuts = [{ ends: true }, { outer: true }, { ends: true, outer: true }];
+        const ids = cuts.map((cut) => getCutWall(cabin, cut));
+        expect(new Set([cabin, ...ids]).size).toBe(4);
+        cuts.forEach((wallCut, i) => {
+            expect(ids[i]).toBeGreaterThan(DERIVED_LOCS);
+            expect(ids[i]).toBeLessThan(WALKABLE_CHARRED_LOCS);
+            expect(getLocBase(ids[i])).toBe(cabin);
+            expect(getLocOverride(ids[i])).toEqual({ base: cabin, wallCut });
+        });
+        expect(getCutWall(cabin, {})).toBe(cabin);
+        // Its ends don't quite meet the next wall's
+        expect(getCutWall(wood, { ends: true })).toBe(wood);
+        expect(getCutWall(wood, cuts[2])).toBe(getCutWall(wood, { outer: true }));
+        expect(isHouseWall(stone)).toBe(false);
+        expect(getCutWall(stone, cuts[2])).toBe(stone);
     });
 });

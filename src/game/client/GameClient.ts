@@ -22,6 +22,14 @@ import { upgradedName } from "../content/endless";
 import { getEnemy } from "../content/enemies";
 import { passiveExamine, weaponExamine } from "../content/examine";
 import { BlessingId, CAMP_SECONDS, GAUNTLET_FIGHTS, isGauntletOrder } from "../content/gauntlet";
+import {
+    HOUSE_BONUS_MAX,
+    HOUSE_RUN_SECONDS,
+    HouseComfortId,
+    HouseUse,
+    houseName,
+} from "../content/house";
+import { HOUSE_MAP, HOUSE_MAP_ID } from "../content/houseMap";
 import { INVADER_BY_ID } from "../content/invaders";
 import { isInvasionOpen, rollInvasion, takesInvasions } from "../content/invasions";
 import {
@@ -52,7 +60,7 @@ import {
 } from "../content/maps";
 import { Hsl } from "../content/maxCape";
 import { getPassive, passiveValueText } from "../content/passives";
-import { describePeriodic } from "../content/periodicQuests";
+import { dayKey, describePeriodic } from "../content/periodicQuests";
 import { PET_BY_ID, isPetFound } from "../content/pets";
 import { getPowerUp } from "../content/powerups";
 import { QUEST_ICON_OBJ_IDS } from "../content/questIcons";
@@ -126,6 +134,8 @@ import {
     startGauntlet,
     winGauntletFight,
 } from "../core/gauntlet";
+import { getHousePlan, getHouseStats, restAtHouse, useUpHouseRun } from "../core/house";
+import { SharedHouse, decodeHouse, findHouseCode, getSharedHouse } from "../core/houseCode";
 import { CoopAction, applyAction, hasBadNumber } from "../core/lockstep";
 import { recordPeriodic } from "../core/periodicQuests";
 import { POCKET_COLD_WASH, invasionContent } from "../core/rules/invasion";
@@ -173,6 +183,7 @@ import {
     toggleCombatPin,
 } from "../core/save";
 import { ArenaGrid } from "../core/world/ArenaGrid";
+import { findFreeSpot } from "../core/world/Collision";
 import { Lang, fmtNum, getLang, list, t, tl, tp } from "../i18n";
 import {
     CameraRig,
@@ -182,6 +193,7 @@ import {
 } from "../render/CameraRig";
 import { CameraReach, GameFrameHandler, GameWebGLRenderer } from "../render/GameWebGLRenderer";
 import { ScreenFilter } from "../render/ScreenFilters";
+import { getCellAt } from "../scaperune/house";
 import { getRecipe, installRecipe } from "../scaperune/squares";
 import { BLESSING_COLOR, getBlessingViews } from "./BlessingViews";
 import { OVERHEAD_GAP, OVERHEAD_SCALE } from "./BossFightView";
@@ -213,6 +225,7 @@ import {
     GameAssets,
     PRAYER_HEADICON_FRAME_IDS,
     PRAYER_HEADICON_SPRITE,
+    getCharacterAppearance,
     getEnemyModelKey,
     getOfferedAttackSeqs,
     getRunAppearance,
@@ -244,6 +257,9 @@ import {
     shareUnchanged,
 } from "./GameStore";
 import { GameView } from "./GameView";
+import { HouseDirectory } from "./HouseDirectory";
+import { HOUSE_OWNER_SLOT } from "./HouseResidents";
+import { HousePreview, HouseSession, HouseWindow } from "./HouseSession";
 import {
     getBuffViews,
     getChestView,
@@ -348,6 +364,16 @@ const MUSIC_FILES = import.meta.glob("../../media/music/*.ogg", {
 
 // Seconds a boss's phase's track takes to come in over the last (BossPhasesDef music)
 const PHASE_MUSIC_FADE = 3;
+
+// How much room there has to be round someone put down in a house
+const HOUSE_BODY = 0.4;
+// The menus a house's furniture opens (HouseUse)
+const HOUSE_USE_SCREENS = {
+    wardrobe: "wardrobe",
+    log: "collectionLog",
+    cards: "cards",
+    diary: "monsterDiary",
+} as const satisfies Partial<Record<HouseUse, MenuScreen>>;
 
 function musicFor(track: string): string | undefined {
     const file = track.toLowerCase().replace(/[^a-z0-9]+/g, "_");
@@ -697,6 +723,7 @@ export function cleanLoadout(loadout: Loadout | undefined): {
     armoury: Record<string, number>;
     pet?: string;
     relics?: string[];
+    houseStats?: Stats;
 } {
     const items = Array.isArray(loadout?.unlockedItems) ? loadout.unlockedItems : [];
     const caps = loadout?.cardCaps !== undefined ? decodeCardCaps(loadout.cardCaps) : undefined;
@@ -717,6 +744,7 @@ export function cleanLoadout(loadout: Loadout | undefined): {
         ...(Array.isArray(loadout?.relics) && { relics: cleanRelics(loadout.relics) }),
         // Card collection only, their own cards (core/cardRuns.ts)
         ...(caps && { cardCaps: caps }),
+        ...(loadout?.house && { houseStats: capStats(loadout.house, HOUSE_BONUS_MAX) }),
         // Their pet: in a Card collection only run, only one whose card they've sent
         ...(pet && (!caps || caps.has(petCardId(pet))) && { pet }),
     };
@@ -724,11 +752,15 @@ export function cleanLoadout(loadout: Loadout | undefined): {
 
 // What a co-op player's loadout gives their hero, no more than the shop can
 export function loadoutStats(loadout: Loadout | undefined): Stats {
+    return capStats(loadout?.metaStats ?? {}, SHOP_MAX);
+}
+
+function capStats(sent: Record<string, number>, max: Partial<Stats>): Stats {
     const stats = emptyStats();
-    for (const [key, value] of Object.entries(loadout?.metaStats ?? {})) {
+    for (const [key, value] of Object.entries(sent)) {
         // A stat's own name only: "constructor" is in every object
         if (Object.hasOwn(stats, key) && typeof value === "number" && Number.isFinite(value)) {
-            const most = SHOP_MAX[key as keyof Stats] ?? 0;
+            const most = max[key as keyof Stats] ?? 0;
             stats[key as keyof Stats] = Math.max(Math.min(0, most), Math.min(most, value));
         }
     }
@@ -941,6 +973,7 @@ export class GameClient implements GameFrameHandler {
     private stopSaveLock?: () => void;
     // Cloud save, where the build has a Worker for it
     readonly cloud?: CloudSync;
+    readonly houses?: HouseDirectory;
     // Co-op: the room and its relay, and the run being played with it
     readonly coop: CoopLobby;
     private coopRun?: CoopRun;
@@ -998,7 +1031,13 @@ export class GameClient implements GameFrameHandler {
     // The Wardrobe's showing the body alone, with nothing on (its Appearance tab)
     private bareMenuLook = false;
     // Where a menu screen's Back goes: the title, or the co-op room it was opened from (openMenu)
-    private menuHome: "title" | "coop" = "title";
+    private menuHome: "title" | "coop" | "house" = "title";
+    // The player-owned house being walked round, or gone into (client/HouseSession.ts)
+    private house?: HouseSession;
+    // Where in it the player stood as its furniture opened a menu
+    private houseSpot?: { x: number; y: number };
+    // The House screen was last on other players' houses, not your own
+    visitTab = false;
     // The co-op room this player was ready in when they stepped away from it (stepAwayFromRoom)
     private readyAway?: string;
     // Which way the adventurer's turned in the Wardrobe (an actor's yaw), and the way they face
@@ -1145,7 +1184,7 @@ export class GameClient implements GameFrameHandler {
         // Enter's keypress would otherwise reach the chat's box it opens and send it empty, or
         // press a button in the open box
         this.input.takesKey = (code) =>
-            (code === "Tab" && this.isPlaying()) ||
+            (code === "Tab" && this.isPlaying() && !this.house) ||
             (code === "Enter" && (this.canOpenChat() || this.store.getSnapshot().chatOpen));
         this.input.pads.onConnect = (pad) =>
             this.store.toast(
@@ -1215,6 +1254,15 @@ export class GameClient implements GameFrameHandler {
                 onView: (cloud) => this.store.set({ cloud }),
             });
             this.cloud.start();
+            this.houses = new HouseDirectory(CLOUD_SAVE_URL, {
+                save: () => this.save,
+                canWrite: () => this.canPersist(),
+                shared: () => this.getSharedHouse(),
+                persist: () => this.persist(),
+                onView: (houses) => this.store.set({ houses }),
+                onTips: (guests, coins) =>
+                    this.store.toast(tp("ui.house.tips", guests, { coins: fmtNum(coins) })),
+            });
         }
         this.cameraRig.pitch = ATTRACT_PITCH;
         this.cameraRig.distance = ATTRACT_DISTANCE;
@@ -1223,6 +1271,8 @@ export class GameClient implements GameFrameHandler {
 
         // An invite link (?room=CODE) goes straight to the room
         const invite = new URLSearchParams(window.location.search).get("room");
+        // And one to a house (?house=CODE) into the house
+        const houseLink = new URLSearchParams(window.location.search).get("house");
         if (options.autostart) {
             this.store.set({ characterId: options.autostart });
             this.startRun();
@@ -1230,6 +1280,8 @@ export class GameClient implements GameFrameHandler {
             void this.direct(options.director);
         } else if (invite) {
             this.openCoop().then(() => this.joinRoom(invite));
+        } else if (houseLink !== null) {
+            this.openHouseLink(houseLink);
         } else {
             this.showScreen("title");
         }
@@ -1259,7 +1311,11 @@ export class GameClient implements GameFrameHandler {
         this.store.set({ screen });
         // Done shopping (packs too): a save point for cloud save
         if (
-            (was === "shop" || was === "armoury" || was === "wardrobe" || was === "cards") &&
+            (was === "shop" ||
+                was === "armoury" ||
+                was === "wardrobe" ||
+                was === "cards" ||
+                was === "house") &&
             screen !== was
         ) {
             this.cloud?.savePoint();
@@ -1272,6 +1328,9 @@ export class GameClient implements GameFrameHandler {
         }
         if (screen === "coop" && was !== "coop") {
             this.backToRoom();
+        }
+        if (screen === "house") {
+            void this.houses?.open();
         }
     }
 
@@ -1286,8 +1345,17 @@ export class GameClient implements GameFrameHandler {
         this.showScreen(screen);
     }
 
-    // A menu screen's Back: to where it was opened (the room, or the rooms' list if it's gone)
+    // A menu screen's Back: to where it was opened (the room, or the rooms' list if it's gone, or
+    // the furniture in your house that opened it)
     leaveMenu(): void {
+        if (this.menuHome === "house") {
+            this.menuHome = this.coop.room ? "coop" : "title";
+            // Unless the save it was in has gone, for one with no house
+            if (this.save.house) {
+                void this.enterHouse(undefined, this.houseSpot);
+                return;
+            }
+        }
         this.showScreen(this.menuHome);
     }
 
@@ -2063,6 +2131,7 @@ export class GameClient implements GameFrameHandler {
             cardCaps,
             // The host's tab sets the room's (roomPlaysCardsOnly), never the Vault's room's
             this.coop.isHost && this.save.cardsOnly === true && !this.isVaultRoom(),
+            getHouseStats(this.save),
         );
     }
 
@@ -2341,7 +2410,9 @@ export class GameClient implements GameFrameHandler {
         return (
             this.sim !== undefined &&
             !this.sim.runOver &&
-            this.store.getSnapshot().overlay === "none"
+            this.store.getSnapshot().overlay === "none" &&
+            // A window over a house has buttons to press, though you can still walk
+            this.house?.window === undefined
         );
     }
 
@@ -2683,6 +2754,14 @@ export class GameClient implements GameFrameHandler {
             this.previewedLook = undefined;
             this.refreshMenuLook();
         }
+        // In a house of the last save's: this one's in its place, or nothing
+        if (this.house?.mine) {
+            if (save.house) {
+                this.refreshHouse();
+            } else {
+                this.leaveHouse();
+            }
+        }
         // In a co-op room (an import from its Settings, or cloud save's), the room hears of it
         if (this.coop.room) {
             this.coop.setMe({ loadout: this.getLoadout(), unlocks: this.getUnlocks() });
@@ -2857,6 +2936,8 @@ export class GameClient implements GameFrameHandler {
             mapId,
             characterId,
             metaStats: getMetaStats(this.save, getCharacter(characterId).style),
+            // The weekly Vault's the same for everyone, and the Forgotten Four keep records
+            ...(!vault && !gauntlet && { houseStats: getHouseStats(this.save) }),
             seed,
             spawnX: spawn.x,
             spawnY: spawn.y,
@@ -2939,9 +3020,11 @@ export class GameClient implements GameFrameHandler {
             return;
         }
         if (this.sim) {
-            // Still on the last run's results
+            // Still on the last run's results, or in their house
             this.leaveRun(false);
         }
+        // On the way into it
+        this.house = undefined;
         // Each hero's pet, only for looks (another player's game could send anything)
         const pets = game.heroes.map((hero) =>
             typeof hero.loadout?.pet === "string" ? hero.loadout.pet : undefined,
@@ -2979,9 +3062,13 @@ export class GameClient implements GameFrameHandler {
             characterId: hero.characterId,
             metaStats: loadoutStats(hero.loadout),
             ...cleanLoadout(loadouts[i]),
-            // The weekly Vault is played without relics or Card collection only, as on your own
-            // (startVault, startRun)
-            ...(game.vault !== undefined && { relics: [], cardCaps: undefined }),
+            // The weekly Vault is played without relics, Card collection only or what a house
+            // gives, as on your own (startVault, startRun)
+            ...(game.vault !== undefined && {
+                relics: [],
+                cardCaps: undefined,
+                houseStats: undefined,
+            }),
             // Nor is a map whose level ups are blessings (MapDef.blessings), which cards don't touch
             ...(map.blessings && { cardCaps: undefined }),
         }));
@@ -3063,7 +3150,8 @@ export class GameClient implements GameFrameHandler {
         this.renderer.setLighting(sim.lighting !== undefined);
         this.renderer.setTwin(getTwinSquares(map));
         this.sceneLights.reset();
-        this.minimap.setMap(map);
+        // Every house is the one map, and the minimap keeps the picture of the one it has
+        this.minimap.setMap(this.house ? { ...map } : map);
         const music = map.music && musicFor(map.music);
         if (music) {
             this.audio.playMusic(music);
@@ -3071,18 +3159,21 @@ export class GameClient implements GameFrameHandler {
             this.audio.stopMusic();
         }
         this.leavePauseMenu();
-        this.runRecorded = false;
-        this.reportRun = this.options.stress
-            ? undefined
-            : startRunAnalytics(
-                  sim,
-                  this.coopRun && { isHost: this.coopRun.isHost, relay: this.coop.relayKind },
-                  RUN_ANALYTICS_URL,
-                  () => this.display.runStats,
-              );
+        // Walking round a house is no run: there's nothing to record, report or do in it
+        const isRun = this.house === undefined;
+        this.runRecorded = !isRun;
+        this.reportRun =
+            this.options.stress || !isRun
+                ? undefined
+                : startRunAnalytics(
+                      sim,
+                      this.coopRun && { isHost: this.coopRun.isHost, relay: this.coop.relayKind },
+                      RUN_ANALYTICS_URL,
+                      () => this.display.runStats,
+                  );
         this.tasksAnnounced.clear();
         // Solo runs only: co-op never counts towards them
-        this.combat = this.coopRun ? undefined : CombatTracker.forRun(sim, this.save);
+        this.combat = this.coopRun || !isRun ? undefined : CombatTracker.forRun(sim, this.save);
         this.combatTrophies = undefined;
         this.accumulator = 0;
         this.shownDps = 0;
@@ -3421,7 +3512,7 @@ export class GameClient implements GameFrameHandler {
     // Co-op's menu doesn't stop the run: the others play on. The shot editor's run never steps,
     // so there's nothing to pause (and its window loses focus to the console often)
     pause(): void {
-        if (this.sim && !this.sim.runOver && !this.director) {
+        if (this.sim && !this.sim.runOver && !this.director && !this.house) {
             this.paused = true;
             this.syncOverlay();
         }
@@ -3461,6 +3552,344 @@ export class GameClient implements GameFrameHandler {
         this.leavePauseMenu();
         this.accumulator = 0;
         this.syncOverlay();
+    }
+
+    // ---- The player-owned house (content/house.ts, core/house.ts, client/HouseSession.ts) ----
+    // Walked round as a map with nothing on it is, with a real Sim, so moving, the camera, the
+    // minimap and touch all work as they do in a run. Nothing's recorded or reported.
+
+    // Something bought for your house or done to it, heard, kept, and built if you're in it. False
+    // if it can't be done.
+    changeHouse(change: (save: SaveData) => boolean): boolean {
+        const { coins } = this.save;
+        if (!change(this.save)) {
+            this.sounds.denied();
+            return false;
+        }
+        if (this.save.coins < coins) {
+            this.sounds.buy();
+        }
+        if (this.house) {
+            this.house.preview = undefined;
+        }
+        this.persist();
+        if (this.coop.room) {
+            this.coop.setMe({ loadout: this.getLoadout() });
+        }
+        this.refreshHouse();
+        return true;
+    }
+
+    // Your house as other players see it, or undefined with none
+    getSharedHouse(): SharedHouse | undefined {
+        const { house } = this.save;
+        return house && getSharedHouse(this.save, house, this.store.getSnapshot().characterId);
+    }
+
+    // Into your own house, or someone else's (houseCode.ts). at: where to stand, in world tiles,
+    // rather than in its garden. listedId: its id on the list of open houses.
+    async enterHouse(
+        shared?: SharedHouse,
+        at?: { x: number; y: number },
+        listedId?: string,
+    ): Promise<void> {
+        if (this.sim || this.house || (!shared && !this.save.house)) {
+            return;
+        }
+        const house = new HouseSession(shared, listedId);
+        this.house = house;
+        const { save } = this;
+        const plan = house.getPlan(save);
+        this.store.set({
+            screen: "loading",
+            loadingText: t("canvas.travelling", { name: houseName(plan.name) }),
+            loadingProgress: 25,
+        });
+        const { characterId } = this.store.getSnapshot();
+        const pets = shared?.pets ?? this.getSharedHouse()!.pets;
+        try {
+            const petsBaked = this.assets.loadPets(pets);
+            await house.install(this.mapViewer, plan);
+            this.forgetGrid(HOUSE_MAP_ID);
+            this.store.set({ loadingProgress: 60 });
+            const grid = await this.loadGrid(HOUSE_MAP_ID);
+            await petsBaked;
+            if (this.house !== house) {
+                // A co-op run's begun meanwhile
+                return;
+            }
+            if (house.mine && !this.save.house) {
+                // Another save's come in, with no house in it
+                this.house = undefined;
+                this.showScreen("house");
+                return;
+            }
+            this.grid = grid;
+        } catch (e) {
+            console.error("Failed to load a house", e);
+            if (this.house === house) {
+                this.house = undefined;
+                this.store.set({ screen: "house" });
+                this.store.toast(t("toast.couldnt_get_to", { name: houseName(plan.name) }));
+            }
+            return;
+        }
+        usePortableMath(false);
+        const spawn = at ? findFreeSpot(this.grid, at.x, at.y, HOUSE_BODY) : house.built!.spawn;
+        const sim = new Sim({
+            grid: this.grid,
+            mapId: HOUSE_MAP_ID,
+            characterId,
+            metaStats: emptyStats(),
+            seed: 1,
+            spawnX: spawn.x,
+            spawnY: spawn.y,
+            endless: true,
+        });
+        // What's in hand stays there: some weapons strike with nobody about
+        for (const weapon of sim.weapons) {
+            weapon.cooldown = Infinity;
+        }
+        this.enterRun(sim, [undefined], [this.save.look], false);
+        house.settle(plan, pets, this.grid);
+        this.view.residents = house.residents;
+        if (shared) {
+            void this.assets.setPlayerAppearance(
+                getCharacterAppearance(shared.character, shared.look),
+                HOUSE_OWNER_SLOT,
+            );
+        }
+        this.showHouse(house);
+        if (house.mine && this.save !== save) {
+            // Another save's house, come in as this one was built
+            this.refreshHouse();
+        }
+    }
+
+    // Out of a house, to the House screen. show: false when another screen's coming.
+    leaveHouse(show = true): void {
+        if (this.house && this.sim) {
+            this.leaveRun(show);
+            // Whoever visits sees what's changed
+            void this.houses?.open();
+        }
+    }
+
+    // Opens a window over the house, or shuts the one that's open. Building shows the empty slots'
+    // markers, as OSRS's building mode does.
+    openHouseWindow(window: HouseWindow | undefined): void {
+        const { house, sim } = this;
+        if (!house || !sim || house.window === window) {
+            return;
+        }
+        const wasBuilding = house.window === "build";
+        house.window = window;
+        const hadPreview = house.preview !== undefined;
+        house.preview = undefined;
+        if (wasBuilding && this.save.house) {
+            // Not left in a room with no way out of it
+            const { x, y } = sim.player;
+            if (house.isShutIn(getHousePlan(this.save.house), x, y)) {
+                this.standInHouse(house.built!.spawn);
+            }
+        }
+        if (wasBuilding !== (window === "build") || hadPreview) {
+            this.refreshHouse();
+        }
+        this.showHouse(house);
+    }
+
+    // Shows a piece in a room's slot before it's bought, or takes it away
+    previewPiece(preview: HousePreview | undefined): void {
+        const { house } = this;
+        if (house?.mine && JSON.stringify(house.preview) !== JSON.stringify(preview)) {
+            house.preview = preview;
+            this.refreshHouse();
+        }
+    }
+
+    // A rest at the house being visited, with one of its comforts, once a day
+    restAtHouse(comfort: HouseComfortId): boolean {
+        const { house } = this;
+        if (!house?.shared) {
+            return false;
+        }
+        const { plan } = house.shared;
+        if (!this.changeHouse((save) => restAtHouse(save, plan, comfort, dayKey(Date.now())))) {
+            return false;
+        }
+        if (house.listedId) {
+            void this.houses?.rested(house.listedId);
+        }
+        return true;
+    }
+
+    // Into the house a link leads to, or to where they're picked if it leads nowhere
+    private openHouseLink(link: string): void {
+        this.visitTab = true;
+        this.showScreen("house");
+        const code = findHouseCode(link);
+        const shared = code === undefined ? undefined : decodeHouse(code);
+        if (shared) {
+            void this.enterHouse(shared);
+        } else {
+            this.store.toast(t("ui.house.bad_code"));
+        }
+    }
+
+    // The link that opens someone's game at a house, for its code. None in the desktop and Android
+    // apps, whose page is only there for them.
+    getHouseLink(code: string): string | undefined {
+        if (["run-escape.invalid", "127.0.0.1"].includes(window.location.hostname)) {
+            return undefined;
+        }
+        const url = new URL(window.location.href);
+        url.search = "";
+        url.hash = "";
+        url.searchParams.set("house", code);
+        return url.toString();
+    }
+
+    // Straight to a room, by its cell of the plan
+    goToRoom(x: number, y: number): void {
+        const { house } = this;
+        if (house && this.sim) {
+            this.standInHouse(house.getStanding(x, y));
+            this.showHouse(house);
+        }
+    }
+
+    // What the furniture in reach does: a menu, or a window over the house
+    useHouse(): void {
+        const near = this.house?.near;
+        if (!near || !this.sim) {
+            this.sounds.denied();
+            return;
+        }
+        this.sounds.click();
+        if (!near.use) {
+            this.openHouseWindow(this.house!.mine ? "comfort" : "visit");
+        } else if (near.use === "cook" || near.use === "feast") {
+            this.openHouseWindow("feast");
+        } else {
+            this.openFromHouse(near.use);
+        }
+    }
+
+    private openFromHouse(use: Exclude<HouseUse, "cook" | "feast">): void {
+        const { x, y } = this.sim!.player;
+        this.leaveHouse(false);
+        // The portals and maps lead to the next run: the room's, in co-op
+        if (use === "maps") {
+            this.showScreen(this.coop.room ? "coop" : "characters");
+            return;
+        }
+        this.houseSpot = { x, y };
+        this.menuHome = "house";
+        this.showScreen(HOUSE_USE_SCREENS[use]);
+    }
+
+    private standInHouse(at: { x: number; y: number }): void {
+        const { player } = this.sim!;
+        const spot = findFreeSpot(this.grid, at.x, at.y, HOUSE_BODY);
+        player.x = player.prevX = spot.x;
+        player.y = player.prevY = spot.y;
+    }
+
+    // Builds the house again where it stands, for something that's changed: the squares that are
+    // different, the ground's collision and the minimap, with whoever's in it left where they are
+    private refreshHouse(): void {
+        const { house } = this;
+        if (!house || !this.sim) {
+            return;
+        }
+        house
+            .rebuild(async () => {
+                if (this.house !== house || (house.mine && !this.save.house)) {
+                    return;
+                }
+                const plan = house.getPlan(this.save);
+                const changed = await house.install(this.mapViewer, plan);
+                if (this.house !== house || changed.length === 0) {
+                    return;
+                }
+                this.renderer.mapManager.reloadMaps(changed);
+                const region = await this.mapViewer.workerPool.queueLoad<
+                    RegionDataInput,
+                    RegionData,
+                    RegionDataLoader
+                >(new RegionDataLoader(), getRegionInput(HOUSE_MAP));
+                if (this.house !== house || !this.sim) {
+                    return;
+                }
+                this.grid.copyFrom(new ArenaGrid(region));
+                // Drawn again (enterRun)
+                this.minimap.setMap({ ...HOUSE_MAP });
+                // Out of anything that's been put where they stood
+                const { player } = this.sim;
+                this.standInHouse(player);
+                const pets = house.shared?.pets ?? this.getSharedHouse()?.pets ?? [];
+                house.settle(plan, pets, this.grid);
+            })
+            .catch((e) => {
+                console.error("Failed to build the house again", e);
+                this.store.toast(t("ui.house.rebuild_failed"));
+            })
+            .finally(() => {
+                if (this.house === house) {
+                    this.showHouse(house);
+                }
+            });
+        this.showHouse(house);
+    }
+
+    private updateHouse(house: HouseSession, sim: Sim): void {
+        const { x, y } = sim.player;
+        house.residents.update(sim.tick, this.grid, sim.player);
+        if (performance.now() - this.lastHudUpdate <= HUD_INTERVAL_MS || !house.built) {
+            return;
+        }
+        const near = house.window ? undefined : house.findNear(house.getPlan(this.save), x, y);
+        const cell = getCellAt(x, y);
+        const shown = this.store.getSnapshot().house;
+        if (
+            near?.slotId !== house.near?.slotId ||
+            near?.x !== house.near?.x ||
+            near?.y !== house.near?.y ||
+            cell?.[0] !== shown?.cell?.[0] ||
+            cell?.[1] !== shown?.cell?.[1]
+        ) {
+            house.near = near;
+            this.showHouse(house);
+        }
+    }
+
+    private showHouse(house: HouseSession): void {
+        if (this.house !== house || !this.sim || (house.mine && !this.save.house)) {
+            return;
+        }
+        const { x, y } = this.sim.player;
+        this.store.set({ house: house.getView(house.getPlan(this.save), x, y) });
+    }
+
+    // Escape shuts the window that's open, and with none leaves; P and B (a pad's Start) open
+    // the house's own
+    private onHouseKey(house: HouseSession, code: string): void {
+        if (this.isKeyTaken(code)) {
+            return;
+        }
+        if (code === "Escape") {
+            if (house.window) {
+                this.openHouseWindow(undefined);
+            } else {
+                this.leaveHouse();
+            }
+        } else if (code === "KeyP" || code === "KeyB") {
+            const own = house.mine ? "build" : "visit";
+            this.openHouseWindow(house.window ? undefined : own);
+        } else if (code === "Space" && !house.window && house.near) {
+            this.useHouse();
+        }
     }
 
     // The save, and the save as this run would leave it if it ended now, for the log's "Found
@@ -3588,6 +4017,12 @@ export class GameClient implements GameFrameHandler {
 
     leaveRun(show = true): void {
         const wasCoop = this.coopRun !== undefined;
+        const wasHouse = this.house !== undefined;
+        this.house = undefined;
+        this.view.residents = undefined;
+        if (wasHouse) {
+            this.store.set({ house: undefined });
+        }
         if (wasCoop && show && this.coop.isHost) {
             // The room's open for the next run
             this.coop.end();
@@ -3625,7 +4060,7 @@ export class GameClient implements GameFrameHandler {
         }
         this.store.setNumbers(undefined);
         this.store.set({
-            screen: wasCoop && this.coop.room ? "coop" : "title",
+            screen: wasHouse ? "house" : wasCoop && this.coop.room ? "coop" : "title",
             overlay: "none",
             hud: undefined,
             choices: [],
@@ -3934,6 +4369,14 @@ export class GameClient implements GameFrameHandler {
         const trophiesBefore = this.save.trophies.length;
         const combatBefore = this.save.combatTasks.length;
         const quests = this.bankRun(this.save, result);
+        // Not one given up as soon as it began
+        if (
+            vaultKey === undefined &&
+            !isDevMap(sim.map.id) &&
+            result.seconds >= HOUSE_RUN_SECONDS
+        ) {
+            useUpHouseRun(this.save);
+        }
         // The last of an act's Awakened fights: its ending's told, once (SaveData.actEndings)
         const actEnding = result.victory ? takeActEnding(this.save) : undefined;
         this.persist();
@@ -4165,6 +4608,10 @@ export class GameClient implements GameFrameHandler {
             this.toggleMute(true);
             return;
         }
+        if (this.house) {
+            this.onHouseKey(this.house, code);
+            return;
+        }
         if (code === "KeyQ" && this.sim) {
             this.toggleQuestTracker();
             return;
@@ -4221,15 +4668,8 @@ export class GameClient implements GameFrameHandler {
     // main button), for the top window: a window over the run and its menu first, then the
     // menu's resume, the run's pause, and Escape leaves an event
     private pressPauseKey(code: string): void {
-        const { overlay, saveBlock, saveBlockClosed } = this.store.getSnapshot();
-        // Escape dismisses the description currently over the menu before it resumes the run.
-        // The tip is still in the DOM while this native key listener handles the same event.
-        if (code === "Escape" && document.querySelector(".ui-description-tip")) {
-            return;
-        }
-        if (saveBlock && !saveBlockClosed) {
-            // The panel saying nothing's being saved comes first, as it does for useMenuKeys: the
-            // run behind it stays as it is till the player picks what to do
+        const { overlay } = this.store.getSnapshot();
+        if (this.isKeyTaken(code)) {
             return;
         }
         if (overlay === "paused") {
@@ -4239,6 +4679,19 @@ export class GameClient implements GameFrameHandler {
         } else if (overlay === "event" && code === "Escape") {
             this.leaveEvent();
         }
+    }
+
+    // Whether something over the run has the key first
+    private isKeyTaken(code: string): boolean {
+        const { saveBlock, saveBlockClosed } = this.store.getSnapshot();
+        // Escape dismisses the description currently over the menu before it resumes the run.
+        // The tip is still in the DOM while this native key listener handles the same event.
+        if (code === "Escape" && document.querySelector(".ui-description-tip")) {
+            return true;
+        }
+        // The panel saying nothing's being saved comes first, as it does for useMenuKeys: the run
+        // behind it stays as it is till the player picks what to do
+        return saveBlock !== undefined && !saveBlockClosed;
     }
 
     // ---- Frame ----
@@ -4336,6 +4789,9 @@ export class GameClient implements GameFrameHandler {
         this.followTombs(sim);
 
         const now = performance.now();
+        if (this.house) {
+            this.updateHouse(this.house, sim);
+        }
         if (now - this.lastHudUpdate > HUD_INTERVAL_MS) {
             this.updateHud(false);
             this.announceTasks(sim);

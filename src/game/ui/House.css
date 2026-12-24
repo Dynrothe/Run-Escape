@@ -1,0 +1,573 @@
+/* The player-owned house: its screen (HouseScreen.tsx), the HUD while it's walked round
+   (HouseHud.tsx) and the building panel beside it (HouseBuild.tsx) */
+
+/* ---- The screen, and the windows over a house ---- */
+
+.ui-house {
+    width: min(860px, calc(94vw / var(--ui-scale)));
+    height: min(680px, calc(92vh / var(--ui-scale)));
+    height: min(680px, calc(92dvh / var(--ui-scale)));
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+}
+
+.ui-house-window {
+    width: min(680px, calc(94vw / var(--ui-scale)));
+    max-height: calc(90vh / var(--ui-scale));
+    max-height: calc(90dvh / var(--ui-scale));
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+}
+
+.ui-house > *,
+.ui-house-window > * {
+    flex-shrink: 0;
+}
+
+/* The padding is room for a controller's highlight round the cards at its edges */
+.ui-house > .ui-house-body,
+.ui-house-window > .ui-house-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 4px 6px;
+    margin: 0 -6px;
+    scroll-padding: 6px;
+}
+
+.ui-house-foot {
+    margin-top: 8px;
+}
+
+.ui-house-section {
+    margin-bottom: 14px;
+}
+
+.ui-house-section p {
+    margin: 0 0 6px;
+}
+
+.ui-house-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    column-gap: 12px;
+    margin: 10px 0 4px;
+    font-family: "OSRS Bold", sans-serif;
+    font-size: 17px;
+    font-weight: normal;
+    color: var(--ui-orange);
+}
+
+.ui-house-count {
+    font-family: "OSRS Small", sans-serif;
+    font-size: 16px;
+    color: var(--ui-text-dim);
+}
+
+/* What it's about, with its button beside it */
+.ui-house-open {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.ui-house-open > p {
+    flex: 1;
+}
+
+.ui-house-dim {
+    color: var(--ui-text-dim);
+}
+
+.ui-house-warning {
+    color: var(--ui-red-text);
+}
+
+.ui-house-rested,
+.ui-house-owned,
+.ui-house-in-use {
+    color: var(--ui-green-text);
+}
+
+.ui-house-name {
+    font-family: "OSRS Bold", sans-serif;
+    font-weight: normal;
+    color: var(--ui-yellow);
+}
+
+h3.ui-house-name {
+    margin: 0;
+    font-size: 20px;
+}
+
+.ui-house-front {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    text-align: center;
+}
+
+.ui-house-rank {
+    width: min(420px, 100%);
+}
+
+.ui-house-rank-name {
+    color: var(--ui-orange);
+}
+
+.ui-house-bar {
+    height: 10px;
+    margin: 4px 0;
+    background: #1a150f;
+    border: 1px solid #000;
+    box-shadow: inset 0 0 0 1px var(--ui-edge);
+}
+
+.ui-house-bar-fill {
+    height: 100%;
+    background: #c8a13a;
+}
+
+.ui-house-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 6px;
+}
+
+.ui-house-card {
+    align-items: flex-start;
+    min-width: 0;
+}
+
+.ui-house-card .ui-card-title {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.ui-house-in-use {
+    font-family: "OSRS Small", sans-serif;
+    font-size: 16px;
+}
+
+.ui-house-card-rank {
+    color: var(--ui-orange);
+}
+
+.ui-house-bonus {
+    display: block;
+}
+
+.ui-house-gives {
+    color: var(--ui-green-text);
+}
+
+.ui-house-deed {
+    max-width: 520px;
+    margin: 0 auto;
+}
+
+.ui-house-deed li {
+    margin-bottom: 4px;
+}
+
+.ui-house-deed-name {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    margin: 18px 0;
+}
+
+.ui-house-deed-name .ui-house-name {
+    font-size: 22px;
+}
+
+.ui-house-deed-buy {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+}
+
+.ui-house-code {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.ui-house-code .ui-coop-input {
+    flex: 1 1 200px;
+    text-overflow: ellipsis;
+}
+
+/* ---- Walking round it ---- */
+
+.ui-house-top {
+    position: absolute;
+    top: calc(8px + var(--safe-top, 0px));
+    left: calc(10px + var(--safe-left, 0px));
+    right: calc(10px + var(--safe-right, 0px));
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+}
+
+.ui-house-title {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    text-shadow: 1px 1px 0 #000;
+}
+
+.ui-house-title .ui-house-name {
+    font-size: 20px;
+}
+
+.ui-house-title-rank {
+    color: var(--ui-orange);
+}
+
+.ui-house-busy {
+    color: var(--ui-text-dim);
+}
+
+.ui-house-bottom {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(18px + var(--safe-bottom, 0px));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+}
+
+.ui-house-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.ui-house-act {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.ui-house-key {
+    color: var(--ui-yellow);
+}
+
+/* ---- The building panel: down the left, the house walked round beside it ---- */
+
+.ui-house-build {
+    position: absolute;
+    top: calc(64px + var(--safe-top, 0px));
+    left: calc(10px + var(--safe-left, 0px));
+    bottom: calc(14px + var(--safe-bottom, 0px));
+    width: 340px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+/* What's under the house is to the panel's right */
+.ui-house-building .ui-house-bottom {
+    left: 360px;
+}
+
+.ui-house-build-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.ui-house-build-head > :first-child {
+    flex: 1;
+    min-width: 0;
+}
+
+/* As tall as the tabs beside it */
+.ui-house-close {
+    margin-top: 4px;
+    padding: 4px 6px;
+    min-width: 32px;
+}
+
+.ui-house-build-page {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    padding: 4px;
+    margin: 0 -4px;
+    scroll-padding: 4px;
+}
+
+.ui-house-build-page > * {
+    flex-shrink: 0;
+}
+
+.ui-house-build-page p {
+    margin: 4px 0;
+}
+
+.ui-house-room-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 6px;
+    text-align: center;
+}
+
+.ui-house-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.ui-house-slot {
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+}
+
+/* What it needs isn't done yet: it can still be tried out, which says what that is */
+.ui-house-unmet .ui-card-title {
+    color: var(--ui-text-locked);
+}
+
+.ui-house-back {
+    align-self: flex-start;
+}
+
+/* Always in view under the list it's picked from */
+.ui-house-buy {
+    position: sticky;
+    bottom: -4px;
+    margin-top: 6px;
+    padding: 8px;
+    background: #2e261c;
+    border: 1px solid #000;
+    box-shadow: inset 0 0 0 1px var(--ui-edge-light);
+}
+
+.ui-house-buy-what {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-bottom: 6px;
+}
+
+.ui-house-confirm {
+    color: var(--ui-green);
+}
+
+.ui-house-buy-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.ui-house-names {
+    display: flex;
+    gap: 6px;
+}
+
+.ui-house-names > * {
+    flex: 1;
+    min-width: 0;
+}
+
+.ui-house-names .ui-dropdown-current {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+/* The plan: a square of cells, each room's sides walls or doorways */
+.ui-house-plan {
+    display: grid;
+    grid-template-columns: repeat(var(--house-cells), 1fr);
+    gap: 1px;
+    padding: 4px;
+    background: #14100b;
+    border: 1px solid #000;
+}
+
+.ui-house-cell {
+    position: relative;
+    aspect-ratio: 1;
+    min-width: 0;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    background: #1d1811;
+    border: none;
+}
+
+.ui-house-cell:disabled {
+    cursor: default;
+}
+
+.ui-house-cell-free {
+    background: #33402a;
+}
+
+.ui-house-cell-room {
+    background: #57482f;
+}
+
+.ui-house-cell-garden {
+    background: #3f5a2b;
+}
+
+.ui-house-cell-cut {
+    background: #6b2f26;
+}
+
+.ui-house-cell-target {
+    box-shadow: inset 0 0 0 1px var(--ui-yellow);
+}
+
+.ui-house-cell:hover:not(:disabled) {
+    filter: brightness(1.2);
+}
+
+.ui-house-cell-picked {
+    outline: 2px solid var(--ui-yellow);
+    outline-offset: -1px;
+    z-index: 1;
+}
+
+.ui-house-side {
+    position: absolute;
+    background: #d9c79a;
+    pointer-events: none;
+}
+
+.ui-house-side-north,
+.ui-house-side-south {
+    left: 0;
+    right: 0;
+    height: 2px;
+}
+
+.ui-house-side-east,
+.ui-house-side-west {
+    top: 0;
+    bottom: 0;
+    width: 2px;
+}
+
+.ui-house-side-north {
+    top: 0;
+}
+
+.ui-house-side-south {
+    bottom: 0;
+}
+
+.ui-house-side-east {
+    right: 0;
+}
+
+.ui-house-side-west {
+    left: 0;
+}
+
+.ui-house-side-open {
+    display: none;
+}
+
+/* A gap in the wall's middle */
+.ui-house-side-north.ui-house-side-door,
+.ui-house-side-south.ui-house-side-door {
+    background: linear-gradient(90deg, #d9c79a 30%, transparent 30%, transparent 70%, #d9c79a 70%);
+}
+
+.ui-house-side-east.ui-house-side-door,
+.ui-house-side-west.ui-house-side-door {
+    background: linear-gradient(#d9c79a 30%, transparent 30%, transparent 70%, #d9c79a 70%);
+}
+
+/* Where you are, as the minimap has it */
+.ui-house-here {
+    position: absolute;
+    right: 3px;
+    bottom: 3px;
+    width: 6px;
+    height: 6px;
+    background: #fff;
+    border: 1px solid #000;
+}
+
+.ui-house-moving {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 8px 0;
+    color: var(--ui-yellow);
+}
+
+.ui-house-room-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+/* A phone, on its side: the panel's narrower and as tall as the screen */
+@media (pointer: coarse) and (max-height: 520px) {
+    .ui-house-build {
+        top: calc(6px + var(--safe-top));
+        bottom: calc(6px + var(--safe-bottom));
+        width: min(300px, calc(46vw / var(--ui-scale)));
+    }
+
+    .ui-house-building .ui-house-title {
+        display: none;
+    }
+
+    .ui-house-building .ui-house-top {
+        justify-content: flex-end;
+    }
+
+    .ui-house-building .ui-house-bottom {
+        left: calc(46vw / var(--ui-scale));
+    }
+
+    .ui-house-bottom {
+        bottom: calc(10px + var(--safe-bottom));
+    }
+}
+
+/* A window narrower than it's tall: a sheet over the bottom half, the house above it. Not phones,
+   which are asked to turn on their side. */
+@media (max-width: 700px) and (orientation: portrait) {
+    .ui-house-build {
+        top: 46%;
+        left: calc(6px + var(--safe-left, 0px));
+        right: calc(6px + var(--safe-right, 0px));
+        bottom: calc(6px + var(--safe-bottom, 0px));
+        width: auto;
+    }
+
+    .ui-house-building .ui-house-bottom {
+        display: none;
+    }
+}

@@ -19,6 +19,8 @@ import type { CinematicDirector } from "./CinematicDirector";
 import type { CloudView } from "./CloudSave";
 import { DisplaySettings, getDefaultDisplaySettings } from "./DisplaySettings";
 import { AudioSettings } from "./GameAudio";
+import type { HouseDirectoryView } from "./HouseDirectory";
+import type { HouseView } from "./HouseSession";
 import type { TrailerProgress } from "./TrailerRecorder";
 import { CoopView, OFFLINE } from "./coop/CoopLobby";
 
@@ -44,6 +46,9 @@ export type Screen =
     | "camp"
     // The weekly Vault (content/vault.ts)
     | "vault"
+    // The player-owned house: the deed, what it does, and other players' to visit. Walking round
+    // one is a "run" with UiSnapshot.house set.
+    | "house"
     | "run";
 
 // The title's tiles, which a co-op room opens too without leaving it (GameClient.openMenu)
@@ -57,6 +62,7 @@ export type MenuScreen = Extract<
     | "collectionLog"
     | "monsterDiary"
     | "cards"
+    | "house"
 >;
 
 export type RunOverlay = "none" | "levelUp" | "chest" | "event" | "paused" | "dead" | "victory";
@@ -701,6 +707,8 @@ export type UiSnapshot = {
     unreadableSaves: UnreadableSave[];
     // Cloud save, where the build has it and its Worker answers
     cloud?: CloudView;
+    // The list of houses open to visitors, once the House screen's asked for it
+    houses?: HouseDirectoryView;
     characterId: string;
     // The map the next run is on, and whether it's endless and on hard mode
     // (once the map's been beaten)
@@ -792,6 +800,8 @@ export type UiSnapshot = {
     // the screen it was opened from, which its Back goes back to
     cardShopPack?: string;
     cardShopFrom?: Screen;
+    // The player-owned house being walked round (client/HouseSession.ts), in place of a run's HUD
+    house?: HouseView;
     // The co-op room whose Menu is open (its code), kept while a menu screen opened from it is up,
     // so that screen's Back comes back to the Menu (GameClient.setRoomMenu)
     roomMenu?: string;

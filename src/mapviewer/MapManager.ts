@@ -255,6 +255,17 @@ export class MapManager<T extends MapSquare> {
         }
     }
 
+    // Squares (ids) whose map files have changed under them (MapViewer.addCustomMapSquares), loaded
+    // again as reloadMap does. Everything on its way was asked for before the change and will be
+    // dropped, so that's asked for afresh too.
+    reloadMaps(ids: Iterable<number>): void {
+        const again = new Set([...ids, ...this.loadingMapIds]);
+        this.loadingMapIds.clear();
+        for (const mapId of again) {
+            this.reloadMap(mapId >> 8, mapId & 0xff);
+        }
+    }
+
     removeMap(mapX: number, mapY: number): void {
         const mapId = getMapSquareId(mapX, mapY);
         const map = this.mapSquares.get(mapId);

@@ -100,6 +100,7 @@ import {
     getShieldedModelKey,
     hasBloodLooks,
 } from "./GameAssets";
+import { HOUSE_OWNER_SLOT, HouseResidents } from "./HouseResidents";
 import { Overlay, ScreenPoint } from "./Overlay";
 import { PetFollower, PetFollowers } from "./PetFollowers";
 import { PlayerPose, getPlayerPose } from "./PlayerPose";
@@ -578,6 +579,8 @@ export class GameView {
     private readonly floor: FloorView;
     private readonly roots: RootsView;
     // The party's pets (GameClient gives them as a run starts)
+    // In a player-owned house, who's at home
+    residents?: HouseResidents;
     readonly pets = new PetFollowers();
     // The map's opening cinematic while it plays (MapDef.cinematic; GameClient sets it)
     cinematic?: CinematicPlayer;
@@ -919,6 +922,10 @@ export class GameView {
             if (this.pets.shown(sim, pet)) {
                 this.drawPet(actors, sim, pet, alpha);
             }
+        }
+
+        if (this.residents) {
+            this.drawResidents(actors, sim, this.residents, alpha);
         }
 
         if (sim.visitor) {
@@ -2958,6 +2965,31 @@ export class GameView {
                 ? { tint: BLOOD_LOOK_TINT, flash: -0.25 - 0.1 * Math.sin(sim.tick * 0.15) }
                 : undefined,
         );
+    }
+
+    // Who's at home in a player-owned house: its pets, and its owner if it's someone else's
+    private drawResidents(
+        actors: ActorRenderer,
+        sim: Sim,
+        { pets, owner }: HouseResidents,
+        alpha: number,
+    ): void {
+        for (const pet of pets) {
+            const model = this.assets.getPet(pet.def.id);
+            if (model) {
+                const anim = model.getAnim(pet.moving ? pet.def.walkSeq : pet.def.idleSeq);
+                const x = lerp(pet.prevX, pet.x, alpha);
+                const y = lerp(pet.prevY, pet.y, alpha);
+                const ground = this.ground(sim, x, y);
+                actors.draw(model, anim, anim.getFrame(sim.tick), x, ground, y, pet.yaw);
+            }
+        }
+        const model = owner && this.assets.getPlayer(HOUSE_OWNER_SLOT);
+        if (model) {
+            const { x, y, yaw } = owner;
+            const anim = model.getAnim(this.assets.getPlayerStance(HOUSE_OWNER_SLOT).idle);
+            actors.draw(model, anim, anim.getFrame(sim.tick), x, this.ground(sim, x, y), y, yaw);
+        }
     }
 
     // The Tombs of Amascut's Helpful Spirit, in the Nexus: a visitor that never goes, standing in
@@ -5005,7 +5037,10 @@ export class GameView {
             return;
         }
         if (!hero.down) {
-            drawHealthBar(ctx, p.x, p.y, scale, player.hp / player.maxHp);
+            // Nothing hurts in a house
+            if (!this.residents) {
+                drawHealthBar(ctx, p.x, p.y, scale, player.hp / player.maxHp);
+            }
         } else if (hero.revive) {
             // A revive under way fills up over them
             drawReviveBar(ctx, p.x, p.y, scale, hero.revive.ticks / REVIVE_TICKS);

@@ -139,6 +139,12 @@ request.
 | The Wardrobe: body, outfit, its store of pieces        | `content/wardrobe.ts`, `ui/WardrobeScreen.tsx`, `docs/DEVELOPMENT.md`  |
 | The store's pieces and kits, from the cache            | `scripts/cache/cosmetics.ts` (writes `content/cosmeticItems.ts`)       |
 | The Customisable max cape: its parts and presets       | `content/maxCape.ts`, `PlayerAppearance.recolors`, `recolorAtOnce`     |
+| The player-owned house: prices, comforts, feasts       | `content/house.ts`, `houseRooms.ts`, `docs/DEVELOPMENT.md`             |
+| How a house is built, and walked round                 | `scaperune/house.ts`, `client/HouseSession.ts`, `core/house.ts`        |
+| House codes (`?house=`), and their fixed numbers       | `core/houseCode.ts`, `content/showHouses.ts`                           |
+| The list of open houses, and guests' tips              | `client/HouseDirectory.ts`, `server/cloud-saves/houses.mjs`            |
+| The house's screens, its HUD and building              | `ui/HouseScreen.tsx`, `HouseVisit`, `HouseHud`, `HouseBuild`           |
+| The house's design, and what a sim made of it          | `docs/design/player-owned-house.md`                                    |
 | Collection log drops, sources and map rewards          | `src/game/content/trophies.ts`, `src/game/core/Sim.ts`                 |
 | The Collection log's tabs, entries and its screen      | `content/collectionLog.ts`, `ui/CollectionLogScreen.tsx`               |
 | The Monster diary: stats, spawns, models and lore      | `content/monsterDiary.ts`, `monsterLore/`, `ui/MonsterDiaryScreen.tsx` |
@@ -304,6 +310,8 @@ ENDLESS=1 bun run tsx scripts/game/simulate-run.ts wizard 3      # endless mode
 HARD=1 MAP=barrows META=max ARMOURY=max bun run tsx scripts/game/simulate-run.ts wizard 3
 WEAPON=crystal_bow bun run tsx scripts/game/simulate-run.ts ranger 3    # one weapon
 PARTY=4 MAP=barrows META=max ARMOURY=max bun run tsx scripts/game/simulate-run.ts "" 3    # co-op
+# a player-owned house's bonuses at their best (none without it)
+HOUSE=max MAP=barrows META=max ARMOURY=max bun run tsx scripts/game/simulate-run.ts wizard 3
 # Combat Achievements
 CA=1 MAP=lumbridge META=max ARMOURY=max bun run tsx scripts/game/simulate-run.ts wizard 3
 ```
@@ -362,6 +370,7 @@ bun run tsx scripts/cache/check-fun-outfits.ts    # fun map outfits are what the
 bun run tsx scripts/cache/sprites.ts check        # the game's interface sprites are in the cache
 bun run tsx scripts/cache/validate-decoders.ts    # after touching a decoder or changing the cache
 bun run tsx scripts/game/check-lairs.ts           # every lair's boss has room where it rises
+bun run tsx scripts/cache/check-house.ts          # the house's furniture fits its rooms
 ```
 
 ## Tests on the release build

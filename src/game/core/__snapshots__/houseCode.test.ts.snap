@@ -1,0 +1,27 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`house codes > keep to the lists the codes out there were made with 1`] = `
+[
+  "0 garden: centre(rock pond statue fountain gazebo large_fountain ornamental greenman) big_tree(dead tree oak willow maple yew magic) tree(dead tree oak willow maple yew magic) big_plant(fern bush tall) big_plant_2(short large_leaf huge) small_plant(plant small_fern fern) small_plant_2(dock thistle reeds)",
+  "1 parlour: chairs(crude wooden rocking oak oak_armchair teak_armchair mahogany_armchair) rug(brown red opulent) bookcases(wooden oak mahogany) fireplace(clay limestone marble) curtains(torn plain opulent)",
+  "2 kitchen: stove(firepit hook pot small_oven large_oven range fancy_range) shelves(wooden oak teak) barrel(beer cider asgarnian greenman dragon chef) basket(blanket basket cushioned) larder(wooden oak teak) sink(drain tub sink gold) table(wooden oak teak) spices(rack)",
+  "3 dining: table(wooden oak carved_oak teak carved_teak mahogany opulent) seats(wooden oak carved_oak teak carved_teak mahogany gilded) fireplace(clay limestone marble) curtains(torn plain opulent) decoration(oak teak gilded) bell(rope plain posh)",
+  "4 bedroom: bed(wooden oak large_oak teak large_teak poster gilded) wardrobe(shoe_box oak_drawers oak teak_drawers teak mahogany gilded) dresser(stand oak_stand oak teak fancy_teak mahogany gilded) curtains(torn plain opulent) rug(brown red opulent) fireplace(clay limestone marble) clock(oak teak gilded)",
+  "5 workshop: workbench(wooden oak steel vice lathe) clockmaking(one two three four) tools(one two three four five) repair(bench whetstone stand) heraldry(pluming painting banner)",
+  "6 skill_hall: rug(brown red opulent) head(cockatrice basilisk kurask kq kbd vorkath hydra) fish(bass swordfish shark harpoonfish) armour(mithril adamant rune) armour_2(red white gold) runes(one two three)",
+  "7 games: game(jester fairy hangman) chest(oak teak mahogany) stone(clay limestone marble) balance(one two three) ranging(hoop darts archery)",
+  "8 combat: ring(boxing fencing combat) rack(gloves weapons extra) decoration(oak teak gilded) dummy(dummy undead)",
+  "9 quest_hall: rug(brown red opulent) portrait(arthur elena dwarf miscellanians) landscape(lumbridge desert karamja morytania isafdar) guild(shield glory cape mythical) sword(silverlight excalibur darklight) map(small medium large) bookcase(wooden oak mahogany)",
+  "10 menagerie: house(oak teak mahogany consecrated desecrated nature) habitat(grassland forest desert polar volcanic) post(oak teak mahogany) arena(simple advanced glorious) list(list) feeder(oak teak mahogany)",
+  "11 study: lectern(oak eagle demon teak_eagle teak_demon mahogany_eagle mahogany_demon marble) globe(globe ornamental lunar celestial armillary small_orrery large_orrery) ball(ball sphere power) charts(alchemical astronomical infernal) telescope(oak teak mahogany) bookcases(wooden oak mahogany)",
+  "12 costume: wardrobe(oak carved_oak teak carved_teak mahogany gilded marble) capes(oak teak mahogany gilded marble magic) toys(oak teak mahogany) treasure(oak teak mahogany) fancy(oak teak mahogany) case(oak teak mahogany)",
+  "13 chapel: altar(oak teak cloth mahogany limestone marble gilded gilded_zamorak gilded_guthix) icon(saradomin zamorak guthix icon_saradomin icon_zamorak icon_guthix bob) lamps(steel wooden steel_candles gold_candles oak_burner mahogany_burner marble_burner) rug(carpet red opulent) statues(small medium large) music(chimes bells organ)",
+  "14 portal_chamber: portal(varrock lumbridge falador camelot ardougne yanille kharyrll lunar waterbirth kourend barrows) portal_2(varrock lumbridge falador camelot ardougne yanille kharyrll lunar waterbirth kourend barrows) portal_3(varrock lumbridge falador camelot ardougne yanille kharyrll lunar waterbirth kourend barrows) centre(focus greater scrying)",
+  "15 formal_garden: centre(gazebo fountain large_fountain ornamental) fence(stones wooden wall railings picket garden marble) hedge(thorny nice box topiary fancy tall_fancy tall_box) tall_flowers(sunflower marigolds roses) tall_flowers_2(rosemary daffodils bluebells) flowers(sunflower marigolds roses) flowers_2(rosemary daffodils bluebells)",
+  "16 throne: throne(oak teak mahogany gilded skeleton crystal demonic) floor(timber dark slatted sandstone leaded marble) decoration(oak teak gilded) lever(oak teak mahogany) seats(carved_teak mahogany gilded) trapdoor(oak teak mahogany)",
+  "17 nexus: nexus(marble gilded crystalline) rug(brown red opulent) curtains(torn plain opulent) amulet(talisman) amulet_2(pendant)",
+  "18 league_hall: pedestal(oak mahogany) pedestal_2(oak mahogany) pedestal_3(oak mahogany) case(oak mahogany) banner(banner ornate) outfit(oak mahogany) statue(statue ornate globe) rug(brown red opulent)",
+  "19 gallery: jewellery(basic fancy ornate) lair(kq skotizo sarachnis zulrah vorkath hydra nightmare) display(emblem coins fire quest max) altar(ancient lunar dark occult) log(mahogany gilded marble) quests(list)",
+  "20 superior_garden: pool(restoration revitalisation rejuvenation fancy ornate) teleport(spirit obelisk fairy both) topiary(bush kq skotizo zulrah) theme(zen otherworldly volcanic) fence(redwood obsidian) seats(teak gnome marble obsidian)",
+]
+`;

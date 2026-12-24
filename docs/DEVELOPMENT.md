@@ -64,7 +64,9 @@ bakes, of item icons and of monster chatheads, and the textures, sounds and spri
 full cache, load them with `slim-load.ts`. Each unit gets loaders of its own, and its reads include
 what making them read, so what it reads doesn't depend on what ran before it in that worker: a warm
 model cache would hide a group an earlier unit read, and a map would keep an earlier map's
-ScapeRune squares. The one exception is the config type loaders made from an archive, which take
+ScapeRune squares. A player-owned house is in no list of maps, so `slim-house.ts` builds sample
+houses, a unit for each building style, with every room, piece and land between them. The one
+exception is the config type loaders made from an archive, which take
 a while to make and read nothing after: a worker makes those once, and every unit gets the reads
 that made them. Before anything's published, the chunks in the out dir are read back, and every
 group has to come out of them as it went in; the check then loads it all from those same chunks.
@@ -2604,6 +2606,67 @@ the sim never sees it.
   every worn item and power-up look on body type B too. That's what lets a deployed game draw a
   body type B at all: before the Wardrobe, nothing in the game wore items' female models.
 
+### The player-owned house
+
+What it's for is in `docs/design/player-owned-house.md`, and what a player sees in `docs/GAMEPLAY.md`.
+
+| File                                      | What                                                                    |
+| ----------------------------------------- | ----------------------------------------------------------------------- |
+| `content/house.ts`                        | Styles, lands, plots, ranks, comforts, feasts, names, what a rest costs |
+| `content/houseRooms.ts`                   | Every room, its places for furniture and the pieces that go in them     |
+| `content/houseMap.ts`                     | Its `MapDef` (`HOUSE_MAP`) and the map squares it's built on            |
+| `content/showHouses.ts`                   | Our own houses, always open to visitors                                 |
+| `core/house.ts`                           | Buying, placing, comforts, feasts, rests, and loading a saved house     |
+| `core/houseCode.ts`                       | A house as a line of text, and back                                     |
+| `scaperune/house.ts`                      | Builds one as a map, from OSRS's own room templates                     |
+| `client/HouseSession.ts`                  | A house being walked round: its squares, what's in reach, a try-out     |
+| `client/HouseResidents.ts`                | The pets and the owner, for show only                                   |
+| `client/HouseDirectory.ts`                | The list of open houses, and guests' tips                               |
+| `server/cloud-saves/houses.mjs`           | The list's Worker side (`server/cloud-saves/README.md`, Houses)         |
+| `ui/HouseScreen.tsx`, `ui/HouseVisit.tsx` | The House screen's two tabs                                             |
+| `ui/HouseHud.tsx`, `ui/HouseBuild.tsx`    | The HUD in a house, and building                                        |
+
+- **It's a map.** The cache has every room of OSRS's houses as an 8 by 8 tile template, in every
+  building style (map squares 29 to 31 by 110 and 111, a style to each square and level), with a
+  marker wherever furniture, a door or a window goes. `buildHouse` cuts each room's, turns it, puts
+  the pieces in place of its markers, opens the doorways that meet and walls up the rest. The land
+  is grown with no house on it, by the plot's size alone, and the house is set down in it, so that
+  nothing moves as rooms do (`check-house.ts` checks). Its squares are its
+  own, and are written again on each change: only those that came out different are loaded again,
+  with their collision and the minimap (`GameClient.refreshHouse`).
+- **Walking round it is a `Sim`** on `HOUSE_MAP`, with no waves, so moving, the camera, touch and
+  controllers are a run's. `GameClient.house` says it's a house and not a run: nothing's banked,
+  `ui.house` (a `HouseView`) is what its HUD shows, and keys go to `onHouseKey`. `HOUSE_MAP` isn't in
+  `MAPS`.
+- **Its walls are cut back.** Each room brings its own, so most stand back to back with the next
+  room's, and drawn whole they were most of a big house's triangles. `cutHiddenWalls` gives a wall
+  whose back or ends are covered a derived loc (`getCutWall` in `LocOverrides.ts`): the same model
+  with those faces clear (`hideWallFaces`), so what's left is lit just as it was. The three styles
+  whose walls are a few plain faces aren't in `HOUSE_WALLS`. `ModelData.simplify` won't do here: it
+  crumples brickwork.
+- **Everything's changed through `GameClient.changeHouse`**, with a function of `core/house.ts` that
+  says whether it did it: it saves, builds the house again and sends a co-op room the new loadout.
+  A piece, style or land that isn't owned is only a `HousePreview`, never in the save.
+- **Its bonuses** are `getHouseStats(save)`, given to the run as `houseStats` (a hero's own in
+  `SimOptions`), and none in the Vault or the gauntlet. In co-op they go in the `Loadout` as `house`,
+  and `cleanLoadout` holds each to `HOUSE_BONUS_MAX`. `finishRun` uses up a feast and a rest
+  (`useUpHouseRun`), but for a run under `HOUSE_RUN_SECONDS`. A sim takes
+  `HOUSE=max`, or `HOUSE=ring:2,pool:1,stew`.
+- **In the save** as `SaveData.house` and `houseRest`, both optional. `cleanHouse` mends whatever it
+  loads. What a house is worth is worked out from what's owned, never kept.
+- **House codes come from strangers.** `decodeHouse` checks everything and throws at nothing. They
+  number rooms by `wire`, and pieces, styles, lands and names by their place in their list: **never
+  reorder or take away from those lists**, or every link out there changes. `houseCode.test.ts`
+  pins them. No text in one is a player's own.
+- **The list** (`HouseDirectory`) is there with `VITE_CLOUD_SAVE_URL`. The save keeps the house's key
+  and how many guests it's been paid for (`house.listed`). The Worker only counts up, and the game
+  banks the difference, so a lost answer costs nobody anything. The key's in the save before the
+  house is sent, and stays there, `closing`, till the Worker's said it's closed, so none is left on
+  the list with no owner. It writes nothing in a tab that isn't saving.
+- **To try the list on your own machine**, run the cloud-save Worker (`server/cloud-saves/README.md`)
+  with `ALLOWED_ORIGINS` as the dev server's address, and put its address in `.env.local`.
+- **Icons** of furniture are its own model, drawn standing (`ItemIcon` with `locId` and `standing`).
+
 ### What gets drawn
 
 A map square is 64 tiles a side and the camera sees a small part of one, so the game's squares are
@@ -3031,6 +3094,8 @@ scripts/cache/npc-looks.ts               which enemies' NPCs look the same, bake
                                          check to only say whether it's up to date)
 scripts/cache/sounds.ts wav out 2266     write sound effects to .wav (also validate, seqs, info)
 scripts/cache/sprites.ts png out 940-950   interface sprites to .png, to find one (and check, for the game's)
+scripts/cache/check-house.ts             the player-owned house's rooms and furniture against the cache's
+                                         templates: every marker's known, and every piece fits its spots
 scripts/cache/sprite-sheet.ts out.png 5000 5199   a range of sprites on one sheet, each over its id
 scripts/cache/spotanims.ts 2242 2236-2240   spot animations: model, animation, length and size
 scripts/cache/slim-cache.ts [out dir]    the slim cache for hosting (bun run slim-cache;
@@ -3125,7 +3190,7 @@ seconds. Add anything else big that sits inside the checkout to `server.watch.ig
 imports goes in `optimizeDeps.include`, as `threads/worker` and `jszip` do: Vite's startup scan
 doesn't follow workers, so it would find the package mid-load and reload the page.
 
-URL flags: `?room=ABCDE` joins a co-op room (the invite link), `?autostart=wizard` starts a run right away, `?stress=300` adds 300 goblins, `?viewer=1`
+URL flags: `?room=ABCDE` joins a co-op room (the invite link), `?house=<code>` visits a house (a house's link), `?autostart=wizard` starts a run right away, `?stress=300` adds 300 goblins, `?viewer=1`
 opens the original map viewer (loaded only then), `?bgtick` (dev only) keeps the game running in a
 browser tab that isn't being painted, `?notice` shows the notice even after it's been closed,
 `?movementDiagnostics` enables local co-op prediction measurements (see below),

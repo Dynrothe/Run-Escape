@@ -6,6 +6,8 @@ import { CoopAction, FrameEvent } from "../../core/lockstep";
 // What a player brings to a run from their save, for everyone's copy of it
 export type Loadout = {
     metaStats: Record<string, number>;
+    // What their player-owned house gives, when anything (core/house.ts, getHouseStats)
+    house?: Record<string, number>;
     unlockedItems: string[];
     armoury: Record<string, number>;
     // Their pet (pets.ts): looks only, but a fighting one's (PetDef.power) in everyone's sim

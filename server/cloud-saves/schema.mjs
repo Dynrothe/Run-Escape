@@ -2,15 +2,21 @@
 // workerd reads every name that module exports as an entrypoint, and a number or a RegExp
 // stops the Worker from starting.
 
-// A save's text, as the game exports it. A full one is about 22 KB.
-export const MAX_SAVE_BYTES = 65_536;
-// And gzipped, as it's stored. A full save is about 5 KB; junk that won't compress is turned
-// away, so the database can't be filled, or used to keep anything but saves.
-export const MAX_STORED_BYTES = 16_384;
+// A save's text, as the game sends it. One with everything in the game, a full house and every
+// record is about 65 KB; older games send it indented, which is half as much again.
+export const MAX_SAVE_BYTES = 131_072;
+// And gzipped, as it's stored. That save is about 15 KB; junk that won't compress is turned away,
+// so the database can't be filled, or used to keep anything but saves.
+export const MAX_STORED_BYTES = 32_768;
 export const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 // A sync code: 120 random bits as 24 characters of Crockford's base32 (no I, L, O or U)
 const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const CODE = /^[0-9A-HJKMNP-TV-Z]{24}$/;
+
+// A player-owned house's code (src/game/core/houseCode.ts), and the key its owner's game keeps for
+// it (HOUSE_KEY in src/game/core/house.ts): 24 random bytes as base64url
+export const HOUSE_CODE = /^[A-Za-z0-9_-]{10,1200}$/;
+export const HOUSE_KEY = /^[A-Za-z0-9_-]{32}$/;
 
 // Below 0 when a is older than b, above 0 when it's newer, as the game compares them
 // (compareGameVersions in src/game/core/save.ts)

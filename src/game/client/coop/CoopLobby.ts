@@ -1179,11 +1179,15 @@ export function makeLoadout(
     relics?: string[],
     cardCaps?: string,
     cardsOnly?: boolean,
+    houseStats: Record<string, number> = {},
 ): Loadout {
     // Only what's been bought, so it stays small
-    const bought = Object.fromEntries(Object.entries(metaStats).filter(([, value]) => value !== 0));
+    const nonZero = (stats: Record<string, number>) =>
+        Object.fromEntries(Object.entries(stats).filter(([, value]) => value !== 0));
+    const house = nonZero(houseStats);
     return {
-        metaStats: bought,
+        metaStats: nonZero(metaStats),
+        ...(Object.keys(house).length > 0 && { house }),
         unlockedItems,
         armoury,
         ...(pet && { pet }),

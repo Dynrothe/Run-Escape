@@ -23,6 +23,9 @@ import {
     BLOOD_SOULREAPER_AXE_OBJ,
     BLESSINGS as GAUNTLET_BLESSINGS,
 } from "../../src/game/content/gauntlet";
+import { HOUSE_FEASTS, HOUSE_LANDS, HOUSE_STYLES } from "../../src/game/content/house";
+import { HOUSE_MAP } from "../../src/game/content/houseMap";
+import { getHouseLocIds } from "../../src/game/content/houseRooms";
 import { CASKETS, GEAR, GEAR_SLOT_BY_ID, ITEMS } from "../../src/game/content/items";
 import { ALL_MAPS, getArenaRegion } from "../../src/game/content/maps";
 import { PASSIVES } from "../../src/game/content/passives";
@@ -79,10 +82,14 @@ type BakeGroup = "base" | "enemies" | "pets" | "players";
 // with a ScapeRune recipe carries the fingerprint of the recipes' code.
 export type SlimUnit =
     | { kind: "map"; id: string; region: RegionDataInput; recipe?: string }
+    // The player-owned house in one building style, with everything that can be in it
+    // (slim-house.ts), and the fingerprint of the code that builds it
+    | { kind: "house"; style: string; region: RegionDataInput; recipe: string }
     | { kind: "bake"; group: BakeGroup; requests: BakeRequest[] }
     | { kind: "textures" }
     | { kind: "sounds"; ids: number[] }
     | { kind: "sprites"; ids: number[] }
+    // Scenery's too, as negative ids, drawn standing (ItemIconLoader.renderStandingLoc)
     | { kind: "icons"; objIds: number[] }
     // The portraits of the monsters the Combat tabs show, as content/portraits.json frames them
     | { kind: "heads"; heads: NpcHeadRequest[] };
@@ -91,6 +98,8 @@ export function describeUnit(unit: SlimUnit): string {
     switch (unit.kind) {
         case "map":
             return `map ${unit.id}`;
+        case "house":
+            return `houses of ${unit.style}`;
         case "bake":
             return `${unit.group} bakes from ${unit.requests[0].key}`;
         case "icons":
@@ -233,6 +242,8 @@ function getContentObjIds(): number[] {
             RAID_SUPPLIES,
             GAUNTLET_BLESSINGS,
             CRONDIS,
+            HOUSE_MAP,
+            HOUSE_FEASTS,
             // The eggnog's look, a buff no item gives
             PRESENT_OUTCOMES,
         },
@@ -377,7 +388,21 @@ export function getSlimUnits(recipes: string): SlimUnit[] {
             bakes.push({ kind: "bake", group, requests: batch });
         }
     }
-    const icons = batchByKey(getContentObjIds(), String, 32, ICON_BATCH);
+    const houses = HOUSE_STYLES.map(
+        ({ id }): SlimUnit => ({
+            kind: "house",
+            style: id,
+            region: getArenaRegion(HOUSE_MAP),
+            recipe: recipes,
+        }),
+    );
+    const standing = [
+        ...new Set([
+            ...getHouseLocIds(),
+            ...[...HOUSE_STYLES, ...HOUSE_LANDS].map(({ iconLoc }) => iconLoc),
+        ]),
+    ].map((locId) => -locId);
+    const icons = batchByKey([...getContentObjIds(), ...standing], String, 32, ICON_BATCH);
     // An enemy drawn as a player (the fun maps') has no NPC to show. A framed portrait can be
     // another model or posed by a sequence, so each is drawn as the game draws it.
     const headRequests = new Map<string, NpcHeadRequest>();
@@ -395,6 +420,7 @@ export function getSlimUnits(recipes: string): SlimUnit[] {
     );
     return [
         ...maps,
+        ...houses,
         ...bakes,
         { kind: "textures" },
         { kind: "sounds", ids: getGameSoundIds() },

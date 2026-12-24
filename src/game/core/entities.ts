@@ -1412,6 +1412,7 @@ export type StatSource = {
     kind:
         | "adventurer"
         | "shop"
+        | "house"
         | "map"
         | "passive"
         | "gear"

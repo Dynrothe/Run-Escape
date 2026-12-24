@@ -4,6 +4,8 @@ import path from "node:path";
 import { Worker } from "node:worker_threads";
 
 import { GAME_CACHE_NAME } from "../../src/game/cache";
+import { HOUSE_LANDS, HOUSE_STYLES } from "../../src/game/content/house";
+import { HOUSE_ROOMS, getPieceIconLoc } from "../../src/game/content/houseRooms";
 import { getRecipe } from "../../src/game/scaperune/squares";
 import { LoadedCache } from "../../src/mapviewer/Caches";
 import { createTypeLoaders } from "../../src/mapviewer/worker/WorkerState";
@@ -45,6 +47,24 @@ test("the plan has unique, serializable payloads and separate asset groups", () 
         if (unit.kind === "map") {
             expect(unit.recipe).toBe(getRecipe(unit.id) ? "recipes" : undefined);
         }
+    }
+});
+
+// A house is built from whatever its owner's bought, so it's in no list of maps
+test("the plan has every building style's houses, and their furniture as the shop draws it", () => {
+    const units = getSlimUnits("recipes");
+    const houses = units.filter((unit) => unit.kind === "house");
+    expect(houses.map(({ style }) => style)).toEqual(HOUSE_STYLES.map(({ id }) => id));
+    const icons = new Set(units.flatMap((unit) => (unit.kind === "icons" ? unit.objIds : [])));
+    for (const room of HOUSE_ROOMS) {
+        for (const slot of room.slots) {
+            for (const piece of slot.pieces) {
+                expect(icons).toContain(-getPieceIconLoc(piece));
+            }
+        }
+    }
+    for (const { iconLoc } of [...HOUSE_STYLES, ...HOUSE_LANDS]) {
+        expect(icons).toContain(-iconLoc);
     }
 });
 

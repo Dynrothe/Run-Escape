@@ -1,6 +1,7 @@
 // Cloud saves: a save kept against a sync code, so it can be carried to another device. The
 // Worker checks a save's shape and size only, never the game's rules, so a release with new
 // maps or items needs no redeploy (README, What it accepts).
+import { handleHouses, housesOpen, pruneHouses } from "./houses.mjs";
 import {
     MAX_STORED_BYTES,
     compareGameVersions,
@@ -295,6 +296,11 @@ export async function handle(request, env, now = Date.now()) {
         "/v1/account/code": ["POST"],
         "/v1/save/meta": ["GET"],
         "/v1/save": ["GET", "PUT"],
+        ...(housesOpen(env) && {
+            "/v1/houses": ["GET"],
+            "/v1/house": ["GET", "PUT", "DELETE"],
+            "/v1/house/rest": ["POST"],
+        }),
     };
     const origin = allowedOrigin(request, env);
     const respond = (body, status = 200) => json(body, status, origin);
@@ -319,7 +325,12 @@ export async function handle(request, env, now = Date.now()) {
     if (!methods.includes(request.method)) return respond({ error: "Method not allowed" }, 405);
     // The game checks this before it offers cloud saves: an app that doesn't let requests out
     // to here answers with something else
-    if (pathname === "/v1/health") return respond({ service: "run-escape-cloud-saves" });
+    if (pathname === "/v1/health") {
+        return respond({
+            service: "run-escape-cloud-saves",
+            ...(housesOpen(env) && { houses: true }),
+        });
+    }
     if (!env.DB) return respond({ error: "Cloud saves are not configured" }, 503);
     const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
     const limit = async (limiter, key) => {
@@ -328,6 +339,10 @@ export async function handle(request, env, now = Date.now()) {
     };
     if (!(await limit(env.REQUEST_LIMITER, ip))) {
         return respond({ error: "Too many requests" }, 429);
+    }
+    if (pathname.startsWith("/v1/house")) {
+        const tools = { readBody, sha256 };
+        return handleHouses({ request, env, now, path: pathname, respond, limit, ip, tools });
     }
     if (pathname === "/v1/account" && request.method === "POST") {
         // Keeps other websites' pages from making codes in a visitor's browser. It isn't a lock:
@@ -425,6 +440,7 @@ export async function prune(env, now = Date.now()) {
             AND NOT EXISTS (SELECT 1 FROM saves WHERE saves.account_id = accounts.id)`,
         ).bind(now - UNUSED_CODE_MS),
     ]);
+    await pruneHouses(env, now);
     await env.DB.prepare("DELETE FROM daily_intake WHERE day < ?")
         .bind(utcDay(now - 2 * DAY_MS))
         .run();

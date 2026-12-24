@@ -223,8 +223,9 @@ function readBuildId(): string | undefined {
 // - run: the whole script, for reusing the last run as it is
 // - units: what any unit's reads depend on besides its own inputs (the workers'
 //   code), for reusing units
-// - recipes: ScapeRune's recipe code, which the workers import by address, part
-//   of the inputs of each map with a recipe (slim-plan.ts)
+// - recipes: ScapeRune's recipe code and the player-owned house's, which the
+//   workers import by address, part of the inputs of each map with a recipe and
+//   of the houses (slim-plan.ts)
 // Undefined, with a warning, if one can't be read: then the run is neither
 // reused nor kept.
 type SlimInputs = { run: string; units: string; recipes: string };
@@ -242,7 +243,7 @@ async function hashSlimInputs(fullInfo: CacheInfo): Promise<SlimInputs | undefin
             [
                 ["scripts/cache/slim-cache.ts", ...workers],
                 [...workers, "scripts/cache/slim-unit-cache.ts"],
-                ["src/game/scaperune/squares.ts"],
+                ["src/game/scaperune/squares.ts", "scripts/cache/slim-house.ts"],
             ],
             ["bun.lock", "tsconfig.json", cacheDir + "info.json", cacheDir + "keys.json"],
             JSON.stringify({
