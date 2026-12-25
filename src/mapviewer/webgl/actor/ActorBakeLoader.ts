@@ -597,21 +597,24 @@ export class ActorBakeLoader implements RenderDataLoader<ActorBakeInput, ActorBa
                     const locType = state.locTypeLoader.load(request.locId);
                     // Its normal model, or its only kind (a floor decoration: Xarpus's exhumeds)
                     const types = locType.types;
-                    const modelType =
-                        types && !types.includes(LocModelType.NORMAL)
+                    const modelType: LocModelType =
+                        request.modelType ??
+                        (types && !types.includes(LocModelType.NORMAL)
                             ? types[0]
-                            : LocModelType.NORMAL;
+                            : LocModelType.NORMAL);
+                    // As the scene builder asks for a corner's other half
+                    const rotation = request.mirrored ? 4 : 0;
                     const getModel: ModelSource = (seqId, frame) => {
                         if (seqId !== -1) {
                             return state.locModelLoader.getModelAnimated(
                                 locType,
                                 modelType,
-                                0,
+                                rotation,
                                 seqId,
                                 frame,
                             );
                         }
-                        const model = state.locModelLoader.getModel(locType, modelType, 0);
+                        const model = state.locModelLoader.getModel(locType, modelType, rotation);
                         if (model instanceof ModelData) {
                             return model.light(
                                 textureLoader,

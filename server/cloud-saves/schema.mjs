@@ -13,9 +13,10 @@ export const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const CODE = /^[0-9A-HJKMNP-TV-Z]{24}$/;
 
-// A player-owned house's code (src/game/core/houseCode.ts), and the key its owner's game keeps for
-// it (HOUSE_KEY in src/game/core/house.ts): 24 random bytes as base64url
-export const HOUSE_CODE = /^[A-Za-z0-9_-]{10,1200}$/;
+// A player-owned house's code (src/game/core/houseCode.ts, whose MAX_HOUSE_CODE is this limit), and
+// the key its owner's game keeps for it (HOUSE_KEY in src/game/core/house.ts): 24 random bytes as
+// base64url
+export const HOUSE_CODE = /^[A-Za-z0-9_-]{10,3200}$/;
 export const HOUSE_KEY = /^[A-Za-z0-9_-]{32}$/;
 
 // Below 0 when a is older than b, above 0 when it's newer, as the game compares them

@@ -2613,23 +2613,31 @@ What it's for is in `docs/design/player-owned-house.md`, and what a player sees 
 | File                                      | What                                                                    |
 | ----------------------------------------- | ----------------------------------------------------------------------- |
 | `content/house.ts`                        | Styles, lands, plots, ranks, comforts, feasts, names, what a rest costs |
-| `content/houseRooms.ts`                   | Every room, its places for furniture and the pieces that go in them     |
+| `content/houseFurniture.ts`               | Every kind of furniture: its pieces, where it goes, what sells it       |
+| `content/houseRooms.ts`                   | Every room, and what it's furnished with if it's bought that way        |
+| `content/houseDetail.ts`                  | How much there is to draw of each piece (`check-house.ts --write`)      |
 | `content/houseMap.ts`                     | Its `MapDef` (`HOUSE_MAP`) and the map squares it's built on            |
 | `content/showHouses.ts`                   | Our own houses, always open to visitors                                 |
+| `core/housePlacing.ts`                    | Where a piece can go in a room, how it turns, and the locs it's made of |
 | `core/house.ts`                           | Buying, placing, comforts, feasts, rests, and loading a saved house     |
 | `core/houseCode.ts`                       | A house as a line of text, and back                                     |
+| `core/houseSamples.ts`                    | A house with every piece there is, for the tests and the slim cache     |
 | `scaperune/house.ts`                      | Builds one as a map, from OSRS's own room templates                     |
 | `client/HouseSession.ts`                  | A house being walked round: its squares, what's in reach, a try-out     |
+| `client/HouseBuilder.ts`                  | The piece in hand: held, moved, turned, stretched, put down, undone     |
+| `client/HousePointer.ts`                  | The mouse and fingers on the house while it's furnished                 |
 | `client/HouseResidents.ts`                | The pets and the owner, for show only                                   |
 | `client/HouseDirectory.ts`                | The list of open houses, and guests' tips                               |
 | `server/cloud-saves/houses.mjs`           | The list's Worker side (`server/cloud-saves/README.md`, Houses)         |
 | `ui/HouseScreen.tsx`, `ui/HouseVisit.tsx` | The House screen's two tabs                                             |
 | `ui/HouseHud.tsx`, `ui/HouseBuild.tsx`    | The HUD in a house, and building                                        |
+| `ui/HouseFurnish.tsx`, `ui/HouseHand.tsx` | Building's Furnish tab, and the bar for the piece in hand               |
 
 - **It's a map.** The cache has every room of OSRS's houses as an 8 by 8 tile template, in every
   building style (map squares 29 to 31 by 110 and 111, a style to each square and level), with a
-  marker wherever furniture, a door or a window goes. `buildHouse` cuts each room's, turns it, puts
-  the pieces in place of its markers, opens the doorways that meet and walls up the rest. The land
+  marker wherever OSRS has furniture, a door or a window. `buildHouse` cuts each room's, turns it,
+  clears the markers, opens the doorways that meet and walls up the rest, and puts the player's
+  furniture where they put it (`getRoomLocs`). The land
   is grown with no house on it, by the plot's size alone, and the house is set down in it, so that
   nothing moves as rooms do (`check-house.ts` checks). Its squares are its
   own, and are written again on each change: only those that came out different are loaded again,
@@ -2638,6 +2646,26 @@ What it's for is in `docs/design/player-owned-house.md`, and what a player sees 
   controllers are a run's. `GameClient.house` says it's a house and not a run: nothing's banked,
   `ui.house` (a `HouseView`) is what its HUD shows, and keys go to `onHouseKey`. `HOUSE_MAP` isn't in
   `MAPS`.
+- **Furniture goes anywhere.** A `PlacedPiece` is `[key, x, y, turn?, w?, h?]`: its south-west tile
+  in its room **as the room is unturned**, so turning a room turns nothing in it (`turnPiece` gives
+  it as the room stands). A turn is a quarter each, or an eighth with 4 added for what's square and
+  stands free. Rugs, floors, fences and hedges are laid by the tile, `w` by `h`. `HousePlace` says
+  how a kind goes: on the floor, on a wall, along a tile's edge, or as a garden's whole ground.
+  `findPlacingProblem` is the one rule for what can stand where, and adding, moving, loading a save
+  and reading a code all go by it.
+- **There's always a way through.** A room's doorways have to reach each other round its furniture.
+  A garden can be fenced on any side, but a fence that would leave a room with no way to it from the
+  garden everyone arrives in is refused (`getCutOffRooms`). That has to come out the same in whatever
+  order pieces are read back, so what a single room allows never goes by the rooms round it.
+- **How much a house holds** is `MAX_ROOM_PIECES`, `MAX_HOUSE_PIECES` and `MAX_HOUSE_DETAIL`, which
+  is triangles: a combat ring is 24 times a plain chair. A crammed house of ordinary furniture is about
+  125k triangles on a phone, and the worst that can be made about 300k (it was 500k without it).
+- **Building** is `HouseBuilder`'s. The piece in hand isn't in the house as it's built: `getGhosts`
+  has `GameView.drawFurniture` draw it as an actor (`GameAssets.getFurniture`), with an outline, or red
+  where it can't go, so nothing's built again until it's put down. `HousePointer` casts the mouse
+  onto the ground (`castToLevel`), and a finger pushes the piece from wherever it's put. The keys and
+  a controller step it by the tile (`PadMode` "build"). Undo is for the visit, and another change to
+  the house (a room moved, land bought) clears it.
 - **Its walls are cut back.** Each room brings its own, so most stand back to back with the next
   room's, and drawn whole they were most of a big house's triangles. `cutHiddenWalls` gives a wall
   whose back or ends are covered a derived loc (`getCutWall` in `LocOverrides.ts`): the same model
@@ -2655,9 +2683,11 @@ What it's for is in `docs/design/player-owned-house.md`, and what a player sees 
 - **In the save** as `SaveData.house` and `houseRest`, both optional. `cleanHouse` mends whatever it
   loads. What a house is worth is worked out from what's owned, never kept.
 - **House codes come from strangers.** `decodeHouse` checks everything and throws at nothing. They
-  number rooms by `wire`, and pieces, styles, lands and names by their place in their list: **never
-  reorder or take away from those lists**, or every link out there changes. `houseCode.test.ts`
-  pins them. No text in one is a player's own.
+  number rooms by `wire`, and kinds, pieces, styles, lands and names by their place in their list:
+  **never reorder or take away from those lists**, or every link out there changes.
+  `houseCode.test.ts` pins them. Furniture an older game doesn't know is left out and the rest kept,
+  so read every field of a piece whether or not it's known. The longest is `MAX_HOUSE_CODE`, which
+  the Worker has too (`HOUSE_CODE` in `schema.mjs`). No text in one is a player's own.
 - **The list** (`HouseDirectory`) is there with `VITE_CLOUD_SAVE_URL`. The save keeps the house's key
   and how many guests it's been paid for (`house.listed`). The Worker only counts up, and the game
   banks the difference, so a lost answer costs nobody anything. The key's in the save before the
@@ -3094,8 +3124,8 @@ scripts/cache/npc-looks.ts               which enemies' NPCs look the same, bake
                                          check to only say whether it's up to date)
 scripts/cache/sounds.ts wav out 2266     write sound effects to .wav (also validate, seqs, info)
 scripts/cache/sprites.ts png out 940-950   interface sprites to .png, to find one (and check, for the game's)
-scripts/cache/check-house.ts             the player-owned house's rooms and furniture against the cache's
-                                         templates: every marker's known, and every piece fits its spots
+scripts/cache/check-house.ts             the player-owned house's rooms and furniture against the cache:
+                                         its doorways, and each piece's size (--write: houseDetail.ts)
 scripts/cache/sprite-sheet.ts out.png 5000 5199   a range of sprites on one sheet, each over its id
 scripts/cache/spotanims.ts 2242 2236-2240   spot animations: model, animation, length and size
 scripts/cache/slim-cache.ts [out dir]    the slim cache for hosting (bun run slim-cache;

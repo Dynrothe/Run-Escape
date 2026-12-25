@@ -24,6 +24,7 @@ import { passiveExamine, weaponExamine } from "../content/examine";
 import { BlessingId, CAMP_SECONDS, GAUNTLET_FIGHTS, isGauntletOrder } from "../content/gauntlet";
 import {
     HOUSE_BONUS_MAX,
+    HOUSE_CELLS,
     HOUSE_RUN_SECONDS,
     HouseComfortId,
     HouseUse,
@@ -189,11 +190,12 @@ import {
     CameraRig,
     MAX_CAMERA_DISTANCE,
     MIN_CAMERA_DISTANCE,
+    castToLevel,
     getGroundReach,
 } from "../render/CameraRig";
 import { CameraReach, GameFrameHandler, GameWebGLRenderer } from "../render/GameWebGLRenderer";
 import { ScreenFilter } from "../render/ScreenFilters";
-import { getCellAt } from "../scaperune/house";
+import { getCellAt, getCellCorner } from "../scaperune/house";
 import { getRecipe, installRecipe } from "../scaperune/squares";
 import { BLESSING_COLOR, getBlessingViews } from "./BlessingViews";
 import { OVERHEAD_GAP, OVERHEAD_SCALE } from "./BossFightView";
@@ -257,7 +259,9 @@ import {
     shareUnchanged,
 } from "./GameStore";
 import { GameView } from "./GameView";
+import { HouseBuilder } from "./HouseBuilder";
 import { HouseDirectory } from "./HouseDirectory";
+import { HousePointer } from "./HousePointer";
 import { HOUSE_OWNER_SLOT } from "./HouseResidents";
 import { HousePreview, HouseSession, HouseWindow } from "./HouseSession";
 import {
@@ -367,6 +371,28 @@ const PHASE_MUSIC_FADE = 3;
 
 // How much room there has to be round someone put down in a house
 const HOUSE_BODY = 0.4;
+// With the mouse carrying furniture the keys move the view this fast (tiles a second); without, it
+// follows the furniture once that's this far from its middle (tiles)
+const HOUSE_PAN_SPEED = 14;
+const HOUSE_LOOK_SLACK = 1.5;
+const pastSlack = (by: number, slack: number) => Math.sign(by) * Math.max(Math.abs(by) - slack, 0);
+// The keys for furniture in hand, besides the ones that put it down, and for a piece that's picked
+const HAND_KEYS: Record<string, (builder: HouseBuilder) => boolean> = {
+    Escape: (builder) => builder.drop(),
+    KeyR: (builder) => builder.turn(),
+    KeyX: (builder) => builder.putAway(),
+    Delete: (builder) => builder.putAway(),
+    KeyQ: (builder) => builder.resize(-1, 0),
+    KeyE: (builder) => builder.resize(1, 0),
+    KeyZ: (builder) => builder.resize(0, -1),
+    KeyC: (builder) => builder.resize(0, 1),
+};
+const PICKED_KEYS: typeof HAND_KEYS = {
+    Escape: (builder) => builder.pick(undefined),
+    KeyR: (builder) => builder.turnPicked(),
+    KeyX: (builder) => builder.putAway(),
+    Delete: (builder) => builder.putAway(),
+};
 // The menus a house's furniture opens (HouseUse)
 const HOUSE_USE_SCREENS = {
     wardrobe: "wardrobe",
@@ -1034,6 +1060,12 @@ export class GameClient implements GameFrameHandler {
     private menuHome: "title" | "coop" | "house" = "title";
     // The player-owned house being walked round, or gone into (client/HouseSession.ts)
     private house?: HouseSession;
+    // The mouse and fingers on your own while it's being built, and where the view's looking with a
+    // piece of furniture in hand
+    private housePointer?: HousePointer;
+    private houseLook?: { x: number; y: number };
+    // As it last drew (castToHouse)
+    private camera?: Camera;
     // Where in it the player stood as its furniture opened a menu
     private houseSpot?: { x: number; y: number };
     // The House screen was last on other players' houses, not your own
@@ -2756,6 +2788,7 @@ export class GameClient implements GameFrameHandler {
         }
         // In a house of the last save's: this one's in its place, or nothing
         if (this.house?.mine) {
+            this.house.builder?.forget();
             if (save.house) {
                 this.refreshHouse();
             } else {
@@ -3559,8 +3592,8 @@ export class GameClient implements GameFrameHandler {
     // minimap and touch all work as they do in a run. Nothing's recorded or reported.
 
     // Something bought for your house or done to it, heard, kept, and built if you're in it. False
-    // if it can't be done.
-    changeHouse(change: (save: SaveData) => boolean): boolean {
+    // if it can't be done. furnishing: by the builder, which can take it back.
+    changeHouse(change: (save: SaveData) => boolean, furnishing = false): boolean {
         const { coins } = this.save;
         if (!change(this.save)) {
             this.sounds.denied();
@@ -3571,6 +3604,9 @@ export class GameClient implements GameFrameHandler {
         }
         if (this.house) {
             this.house.preview = undefined;
+            if (!furnishing) {
+                this.house.builder?.forget();
+            }
         }
         this.persist();
         if (this.coop.room) {
@@ -3596,7 +3632,14 @@ export class GameClient implements GameFrameHandler {
         if (this.sim || this.house || (!shared && !this.save.house)) {
             return;
         }
-        const house = new HouseSession(shared, listedId);
+        const builder = shared
+            ? undefined
+            : new HouseBuilder(
+                  () => this.save,
+                  (change) => this.changeHouse(change, true),
+                  () => this.refreshHouse(),
+              );
+        const house = new HouseSession(shared, listedId, builder);
         this.house = house;
         const { save } = this;
         const plan = house.getPlan(save);
@@ -3675,8 +3718,7 @@ export class GameClient implements GameFrameHandler {
         }
     }
 
-    // Opens a window over the house, or shuts the one that's open. Building shows the empty slots'
-    // markers, as OSRS's building mode does.
+    // Opens a window over the house, or shuts the one that's open
     openHouseWindow(window: HouseWindow | undefined): void {
         const { house, sim } = this;
         if (!house || !sim || house.window === window) {
@@ -3686,26 +3728,94 @@ export class GameClient implements GameFrameHandler {
         house.window = window;
         const hadPreview = house.preview !== undefined;
         house.preview = undefined;
+        this.housePointer?.dispose();
+        this.housePointer = undefined;
         if (wasBuilding && this.save.house) {
-            // Not left in a room with no way out of it
+            house.builder?.close();
+            // Not left somewhere with no way out of it
             const { x, y } = sim.player;
-            if (house.isShutIn(getHousePlan(this.save.house), x, y)) {
-                this.standInHouse(house.built!.spawn);
+            const out = house.getWayOut(house.getPlan(this.save), x, y);
+            if (out) {
+                this.standInHouse(out);
             }
         }
-        if (wasBuilding !== (window === "build") || hadPreview) {
+        if (window === "build" && house.builder) {
+            this.housePointer = new HousePointer(this.renderer.canvas, house.builder, {
+                cast: (x, y, height) => this.castToHouse(x, y, height),
+                place: () => this.placeFurniture(),
+                drop: () => this.furnish((builder) => builder.drop()),
+                changed: () => this.showHand(house),
+            });
+        }
+        if (hadPreview) {
             this.refreshHouse();
         }
         this.showHouse(house);
     }
 
-    // Shows a piece in a room's slot before it's bought, or takes it away
-    previewPiece(preview: HousePreview | undefined): void {
+    // Shows a style or a land before it's bought, or takes it away
+    previewHouse(preview: HousePreview | undefined): void {
         const { house } = this;
         if (house?.mine && JSON.stringify(house.preview) !== JSON.stringify(preview)) {
             house.preview = preview;
             this.refreshHouse();
         }
+    }
+
+    // Something done with your house's furniture (HouseBuilder), and what's in hand shown. Whether
+    // it could be.
+    furnish(act: (builder: HouseBuilder) => boolean): boolean {
+        const { house } = this;
+        if (!house?.builder || house.window !== "build") {
+            return false;
+        }
+        const done = act(house.builder);
+        if (house.builder.hand && document.activeElement instanceof HTMLElement) {
+            // The keys are the piece's now, not the last button's
+            document.activeElement.blur();
+        }
+        this.showHouse(house);
+        return done;
+    }
+
+    // Puts down what's in hand, or says it can't be with a sound (HouseHud.tsx says why)
+    placeFurniture(): void {
+        const { coins } = this.save;
+        const hand = this.house?.builder?.hand;
+        if (!hand || hand.resting) {
+            return;
+        }
+        if (!this.furnish((builder) => builder.place())) {
+            this.sounds.denied();
+        } else if (this.save.coins === coins) {
+            this.sounds.click();
+        }
+    }
+
+    // Picks the furniture at a point of the window
+    pickFurniture(x: number, y: number): void {
+        this.housePointer?.pick(x, y);
+    }
+
+    // The spot in a house at a point of the window: on its ground, or so many tiles over it
+    private castToHouse(
+        x: number,
+        y: number,
+        height: number,
+    ): { x: number; y: number } | undefined {
+        const { camera, sim } = this;
+        const rect = this.renderer.canvas.getBoundingClientRect();
+        if (!camera || !sim || rect.width === 0 || rect.height === 0) {
+            return undefined;
+        }
+        // All of a house is on one level
+        const level = this.grid.getHeight(sim.player.x, sim.player.y) / 128 - height;
+        return castToLevel(
+            camera,
+            ((x - rect.left) / rect.width) * 2 - 1,
+            1 - ((y - rect.top) / rect.height) * 2,
+            level,
+        );
     }
 
     // A rest at the house being visited, with one of its comforts, once a day
@@ -3754,7 +3864,7 @@ export class GameClient implements GameFrameHandler {
     goToRoom(x: number, y: number): void {
         const { house } = this;
         if (house && this.sim) {
-            this.standInHouse(house.getStanding(x, y));
+            this.standInHouse(house.getStanding(house.getPlan(this.save), x, y));
             this.showHouse(house);
         }
     }
@@ -3808,7 +3918,7 @@ export class GameClient implements GameFrameHandler {
                 if (this.house !== house || (house.mine && !this.save.house)) {
                     return;
                 }
-                const plan = house.getPlan(this.save);
+                const plan = house.getBuiltPlan(this.save);
                 const changed = await house.install(this.mapViewer, plan);
                 if (this.house !== house || changed.length === 0) {
                     return;
@@ -3845,21 +3955,97 @@ export class GameClient implements GameFrameHandler {
 
     private updateHouse(house: HouseSession, sim: Sim): void {
         const { x, y } = sim.player;
+        const { builder } = house;
         house.residents.update(sim.tick, this.grid, sim.player);
+        if (builder) {
+            this.updateBuilder(house, builder);
+        }
         if (performance.now() - this.lastHudUpdate <= HUD_INTERVAL_MS || !house.built) {
+            return;
+        }
+        // What's in reach is by the house as it's built
+        if (house.building) {
             return;
         }
         const near = house.window ? undefined : house.findNear(house.getPlan(this.save), x, y);
         const cell = getCellAt(x, y);
         const shown = this.store.getSnapshot().house;
         if (
-            near?.slotId !== house.near?.slotId ||
+            near?.piece !== house.near?.piece ||
             near?.x !== house.near?.x ||
             near?.y !== house.near?.y ||
             cell?.[0] !== shown?.cell?.[0] ||
             cell?.[1] !== shown?.cell?.[1]
         ) {
             house.near = near;
+            this.showHouse(house);
+        }
+    }
+
+    // The piece in hand, once a frame: moved by the keys, a controller or a mouse the view's moved
+    // under, and drawn
+    private updateBuilder(house: HouseSession, builder: HouseBuilder): void {
+        if (builder.hand) {
+            // With the mouse carrying it, the keys move the view (getHouseLean)
+            if (!builder.byPointer || this.input.pads.active) {
+                const move = this.input.getMoveVector(this.move);
+                if (builder.steer(performance.now(), move.x, move.y)) {
+                    this.showHand(house);
+                }
+            }
+            this.housePointer?.update();
+        }
+        if (
+            builder.awaitsBuilding &&
+            !house.building &&
+            this.renderer.mapManager.loadingMapIds.size === 0
+        ) {
+            builder.onBuilt();
+        }
+        this.view.furniture = builder.getGhosts();
+    }
+
+    // Where the view is of a house, from the player: over them, or with a piece in hand kept near it,
+    // or where the keys take it while the mouse has the piece
+    private getHouseLean(
+        builder: HouseBuilder | undefined,
+        px: number,
+        py: number,
+        deltaTimeMs: number,
+    ): { x: number; y: number } {
+        const spot = builder?.getHandSpot();
+        if (!builder || !spot) {
+            this.houseLook = undefined;
+            return { x: 0, y: 0 };
+        }
+        const look = (this.houseLook ??= {
+            x: px + this.cameraLean.x,
+            y: py + this.cameraLean.y,
+        });
+        if (builder.byPointer) {
+            const move = this.input.getMoveVector(this.move);
+            const from = getCellCorner(0, 0);
+            const to = getCellCorner(HOUSE_CELLS, HOUSE_CELLS);
+            const by = (HOUSE_PAN_SPEED * deltaTimeMs) / 1000;
+            look.x = Math.min(Math.max(look.x + move.x * by, from.x), to.x);
+            look.y = Math.min(Math.max(look.y + move.y * by, from.y), to.y);
+        } else {
+            look.x += pastSlack(spot.x - look.x, HOUSE_LOOK_SLACK);
+            look.y += pastSlack(spot.y - look.y, HOUSE_LOOK_SLACK);
+        }
+        return { x: look.x - px, y: look.y - py };
+    }
+
+    // What's in hand or picked, on screen if it's come out different
+    private showHand(house: HouseSession): void {
+        const shown = this.store.getSnapshot().house;
+        const { builder } = house;
+        const hand = builder?.getHandView();
+        if (
+            JSON.stringify(shown?.hand) !== JSON.stringify(hand) ||
+            shown?.picked?.room !== builder?.picked?.room ||
+            shown?.picked?.piece !== builder?.picked?.piece
+        ) {
             this.showHouse(house);
         }
     }
@@ -3873,9 +4059,12 @@ export class GameClient implements GameFrameHandler {
     }
 
     // Escape shuts the window that's open, and with none leaves; P and B (a pad's Start) open
-    // the house's own
+    // the house's own. With furniture in hand or picked they're its keys first.
     private onHouseKey(house: HouseSession, code: string): void {
-        if (this.isKeyTaken(code)) {
+        if (
+            this.isKeyTaken(code) ||
+            (house.window === "build" && this.onFurnitureKey(house, code))
+        ) {
             return;
         }
         if (code === "Escape") {
@@ -3890,6 +4079,25 @@ export class GameClient implements GameFrameHandler {
         } else if (code === "Space" && !house.window && house.near) {
             this.useHouse();
         }
+    }
+
+    // Whether the key was for the furniture that's in hand or picked
+    private onFurnitureKey(house: HouseSession, code: string): boolean {
+        const { builder } = house;
+        if (!builder?.hand && !builder?.picked) {
+            return false;
+        }
+        const inHand = builder.hand !== undefined;
+        if (inHand && (code === "Enter" || code === "Space")) {
+            this.placeFurniture();
+            return true;
+        }
+        const act = inHand ? HAND_KEYS[code] : PICKED_KEYS[code];
+        if (!act) {
+            return false;
+        }
+        this.furnish(act);
+        return true;
     }
 
     // The save, and the save as this run would leave it if it ended now, for the log's "Found
@@ -4020,6 +4228,10 @@ export class GameClient implements GameFrameHandler {
         const wasHouse = this.house !== undefined;
         this.house = undefined;
         this.view.residents = undefined;
+        this.view.furniture = [];
+        this.housePointer?.dispose();
+        this.housePointer = undefined;
+        this.houseLook = undefined;
         if (wasHouse) {
             this.store.set({ house: undefined });
         }
@@ -4705,7 +4917,12 @@ export class GameClient implements GameFrameHandler {
         this.renderer.setScreenFilters(this.display.screenFilters);
         this.renderer.setSpriteMode(this.display.spriteMode);
         this.fps = this.fps * 0.95 + (deltaTimeMs > 0 ? 1000 / deltaTimeMs : 0) * 0.05;
-        this.input.pollPads(performance.now(), this.isPlaying() ? "run" : "menu");
+        this.camera = camera;
+        const carrying = this.house?.builder?.hand !== undefined;
+        this.input.pollPads(
+            performance.now(),
+            carrying ? "build" : this.isPlaying() ? "run" : "menu",
+        );
         const wheel = this.input.takeWheel();
         if (wheel !== 0 && this.sim) {
             this.cameraRig.zoom(wheel);
@@ -4755,8 +4972,8 @@ export class GameClient implements GameFrameHandler {
                 const move =
                     (import.meta.env.DEV ? this.devMode?.playMove(sim) : undefined) ??
                     this.input.getMoveVector(this.move);
-                // Stood still while the cinematic plays
-                const held = this.cinematic !== undefined;
+                // Stood still while the cinematic plays, or furniture's being carried
+                const held = this.cinematic !== undefined || carrying;
                 sim.step(held ? 0 : move.x, held ? 0 : move.y);
                 this.handleEvents(sim, sim.takeEvents());
             }
@@ -4828,7 +5045,9 @@ export class GameClient implements GameFrameHandler {
             ground = last + (ground - last) * (1 - Math.exp(-deltaTimeMs / CAMERA_GROUND_EASE));
             this.cameraGround = ground;
         }
-        const lean = this.getRaidRoomLean(sim, now) ?? this.getBossLean(sim, px, py);
+        const lean = this.house
+            ? this.getHouseLean(this.house.builder, px, py, deltaTimeMs)
+            : (this.getRaidRoomLean(sim, now) ?? this.getBossLean(sim, px, py));
         const ease = cut ? 1 : 1 - Math.exp(-deltaTimeMs / BOSS_LEAN_EASE);
         this.cameraLean.x += (lean.x - this.cameraLean.x) * ease;
         this.cameraLean.y += (lean.y - this.cameraLean.y) * ease;

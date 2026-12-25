@@ -1,59 +1,44 @@
 import { CSSProperties, MouseEvent, ReactNode, useEffect, useRef, useState } from "react";
 
 import type { GameClient } from "../client/GameClient";
-import type { HousePreview, HouseView } from "../client/HouseSession";
+import type { HouseView } from "../client/HouseSession";
 import {
     HOUSE_CELLS,
-    HOUSE_COMFORT_BY_ID,
     HOUSE_FIRST_NAMES,
     HOUSE_LANDS,
     HOUSE_SECOND_NAMES,
     HOUSE_STYLES,
-    HouseNeed,
-    HousePieceDef,
     HouseRoomDef,
     HouseSide,
-    HouseSlotDef,
-    describeHouseNeed,
-    houseComfortName,
     houseLandName,
-    housePieceName,
     houseRoomDescription,
     houseRoomName,
-    houseSlotName,
     houseStyleName,
 } from "../content/house";
-import {
-    HOUSE_ROOMS,
-    HOUSE_ROOM_BY_ID,
-    getPieceIconLoc,
-    getRoomIconLoc,
-} from "../content/houseRooms";
+import { HOUSE_ROOMS, HOUSE_ROOM_BY_ID, getRoomIconLoc } from "../content/houseRooms";
 import {
     HousePlan,
     PlacedRoom,
     SavedRoom,
-    buyPiece,
     buyPlot,
     buyRoom,
+    canHoldPieces,
     canHoldRoom,
     findRoomIndex,
+    furnishRoom,
     getCutOffRooms,
-    getHouseNeedProgress,
+    getFurnishCost,
     getHousePlan,
     getNextPlot,
-    getPiece,
     getRoomSide,
+    hasRoomForPieces,
     isLastGarden,
     isOnPlot,
-    meetsHouseNeed,
     nameHouse,
     ownsLand,
-    ownsPiece,
     ownsStyle,
     placeRoom,
     roomAt,
-    showPiece,
     storeRoom,
     turnRoom,
     useLand,
@@ -64,13 +49,14 @@ import { fmtNum, t, tp, tr } from "../i18n";
 import { Coins } from "./Coins";
 import { Dropdown } from "./Dropdown";
 import "./House.css";
-import { BonusLines, CoinsShort } from "./HouseParts";
+import { Furnish } from "./HouseFurnish";
+import { CoinsShort } from "./HouseParts";
 import { ItemIcon } from "./ItemIcon";
 import { TabBar } from "./TabBar";
 import { releaseFocus } from "./menuKeys";
 
 // Building: a panel beside the house, so you can walk about it as you change it. Whatever costs
-// coins is tried out first (GameClient.previewPiece), and bought from the bar at the bottom.
+// coins is tried out first (GameClient.previewHouse), and bought from the bar at the bottom.
 
 type Tab = "furnish" | "rooms" | "look";
 type Props = { save: SaveData; house: HouseView; client: GameClient };
@@ -79,16 +65,19 @@ type Cell = readonly [x: number, y: number];
 // How many of the last things pressed useKeptPlace goes back through
 const PLACES_KEPT = 6;
 
-// Most presses here redraw what was pressed: the slot opens its pieces, Buy goes with its bar. With
+// Most presses here redraw what was pressed: a piece that's put away goes, Buy goes with its bar. With
 // the keyboard or a controller that would put the highlight back at the start, so it goes to the
 // last thing pressed that's still there (data-place names each), or else to the first of the list.
-function useKeptPlace() {
+// away: the keys are the furniture's that's in hand.
+function useKeptPlace(away: boolean) {
     const panel = useRef<HTMLDivElement>(null);
     const places = useRef<string[]>([]);
     const pressed = useRef(false);
+    const hold = useRef(away);
+    hold.current = away;
     const restore = () => {
         const { activeElement, body } = document;
-        if (!pressed.current || !panel.current) {
+        if (!pressed.current || !panel.current || hold.current) {
             return;
         }
         if (activeElement && activeElement !== body && !activeElement.matches(":disabled")) {
@@ -109,6 +98,12 @@ function useKeptPlace() {
         observer.observe(panel.current!, { childList: true, subtree: true });
         return () => observer.disconnect();
     }, []);
+    // Back from putting furniture down, which nothing's highlighted for
+    useEffect(() => {
+        if (!away) {
+            restore();
+        }
+    }, [away]);
     return {
         ref: panel,
         onClickCapture: (e: MouseEvent<HTMLElement>) => {
@@ -124,9 +119,13 @@ function useKeptPlace() {
 
 export function HouseBuild({ save, house, client }: Props): JSX.Element | null {
     const [tab, setTab] = useState<Tab>("furnish");
-    const kept = useKeptPlace();
+    const kept = useKeptPlace(house.hand !== undefined);
     const open = (next: Tab) => {
-        client.previewPiece(undefined);
+        client.previewHouse(undefined);
+        client.furnish((builder) => {
+            builder.close();
+            return true;
+        });
         setTab(next);
     };
     if (!save.house) {
@@ -136,6 +135,7 @@ export function HouseBuild({ save, house, client }: Props): JSX.Element | null {
         <div
             {...kept}
             className="ui-panel rs-border rs-background ui-house-build"
+            data-pad-start
             role="region"
             aria-label={t("ui.house.build_title")}
         >
@@ -188,27 +188,29 @@ function BuyBar({
     save,
     name,
     cost,
-    needs,
+    label = t("ui.house.buy_for", { cost: fmtNum(cost) }),
     children,
+    more,
     onBuy,
     onCancel,
 }: {
     save: SaveData;
     name: string;
     cost: number;
-    needs?: HouseNeed;
+    // On its button
+    label?: string;
     children?: ReactNode;
+    // Another way to buy it
+    more?: ReactNode;
     onBuy: () => void;
     onCancel: () => void;
 }): JSX.Element {
-    const met = meetsHouseNeed(save, needs);
     return (
         <div className="ui-house-buy" role="status">
             <div className="ui-house-buy-what">
                 <span className="ui-card-title">{name}</span>
                 {children}
-                {!met && <NeedLine save={save} need={needs!} />}
-                {met && <CoinsShort save={save} cost={cost} />}
+                <CoinsShort save={save} cost={cost} />
             </div>
             <div className="ui-house-buy-buttons">
                 <button className="ui-button ui-button-small" onClick={onCancel}>
@@ -218,252 +220,15 @@ function BuyBar({
                     it's Start that opens and shuts this panel */}
                 <button
                     className="ui-button ui-button-small ui-house-confirm"
-                    disabled={!met || save.coins < cost}
+                    disabled={save.coins < cost}
                     onClick={onBuy}
                 >
-                    {t("ui.house.buy_for", { cost: fmtNum(cost) })}
+                    {label}
                 </button>
+                {more}
             </div>
         </div>
     );
-}
-
-function NeedLine({ save, need }: { save: SaveData; need: HouseNeed }): JSX.Element {
-    const [n, total] = getHouseNeedProgress(save, need);
-    return (
-        <span className="ui-card-short">
-            {total > 1
-                ? t("ui.house.need_progress", {
-                      need: describeHouseNeed(need),
-                      n: fmtNum(n),
-                      total: fmtNum(total),
-                  })
-                : describeHouseNeed(need)}
-        </span>
-    );
-}
-
-// ---- Furnishing the room you're in ----
-
-function Furnish({ save, house, client }: Props): JSX.Element {
-    const plan = getHousePlan(save.house!);
-    const placed = house.cell && roomAt(plan, house.cell[0], house.cell[1]);
-    const [slotId, setSlotId] = useState<string>();
-    const key = placed && `${placed.x},${placed.y}`;
-    // Walked into another room: its own list, and what was being tried is back in the shop
-    useEffect(() => {
-        setSlotId(undefined);
-        client.previewPiece(undefined);
-    }, [client, key]);
-    const step = (by: number) => {
-        const at = placed ? plan.rooms.indexOf(placed) : -1;
-        const next = plan.rooms[(at + by + plan.rooms.length) % plan.rooms.length];
-        client.goToRoom(next.x, next.y);
-    };
-    const slot = placed?.room.slots.find(({ id }) => id === slotId);
-    return (
-        <>
-            <div className="ui-house-room-head">
-                <button
-                    className="ui-button ui-button-small"
-                    aria-label={t("ui.house.previous_room")}
-                    title={t("ui.house.previous_room")}
-                    onClick={() => step(-1)}
-                >
-                    ◂
-                </button>
-                <span className="ui-house-name">
-                    {placed ? houseRoomName(placed.room) : t("ui.house.cell_empty")}
-                </span>
-                <button
-                    className="ui-button ui-button-small"
-                    aria-label={t("ui.house.next_room")}
-                    title={t("ui.house.next_room")}
-                    onClick={() => step(1)}
-                >
-                    ▸
-                </button>
-            </div>
-            {!placed ? (
-                <p className="ui-house-dim">{t("ui.house.no_room_here")}</p>
-            ) : slot ? (
-                <Pieces
-                    key={`${key}:${slot.id}`}
-                    save={save}
-                    client={client}
-                    placed={placed}
-                    slot={slot}
-                    preview={house.preview}
-                    onBack={() => {
-                        client.previewPiece(undefined);
-                        setSlotId(undefined);
-                    }}
-                />
-            ) : (
-                <div className="ui-house-list">
-                    {placed.room.slots.map((slot) => {
-                        const piece = getPiece(slot, placed.slots[slot.id]);
-                        return (
-                            <button
-                                key={slot.id}
-                                data-place={`slot:${slot.id}`}
-                                className="ui-card ui-house-slot"
-                                onClick={() => setSlotId(slot.id)}
-                            >
-                                <ItemIcon
-                                    locId={getPieceIconLoc(piece ?? slot.pieces[0])}
-                                    standing
-                                    size={36}
-                                />
-                                <span className="ui-card-body">
-                                    <span className="ui-card-title">
-                                        {houseSlotName(placed.room, slot)}
-                                    </span>
-                                    <span className={piece ? undefined : "ui-house-dim"}>
-                                        {piece
-                                            ? housePieceName(placed.room, slot, piece)
-                                            : t("ui.house.slot_empty")}
-                                    </span>
-                                    {slot.comfort && (
-                                        <span className="ui-house-gives">
-                                            {t("ui.house.gives", {
-                                                name: houseComfortName(
-                                                    HOUSE_COMFORT_BY_ID.get(slot.comfort)!,
-                                                ),
-                                            })}
-                                        </span>
-                                    )}
-                                </span>
-                            </button>
-                        );
-                    })}
-                </div>
-            )}
-        </>
-    );
-}
-
-// What can go in a slot. An owned piece goes up at once, and one that isn't is tried out.
-function Pieces({
-    save,
-    client,
-    placed,
-    slot,
-    preview,
-    onBack,
-}: {
-    save: SaveData;
-    client: GameClient;
-    placed: PlacedRoom;
-    slot: HouseSlotDef;
-    preview: HousePreview | undefined;
-    onBack: () => void;
-}): JSX.Element {
-    const { room, x, y } = placed;
-    const index = findRoomIndex(save.house!, x, y)!;
-    const saved = save.house!.rooms[index];
-    const shown = placed.slots[slot.id];
-    const tried =
-        preview?.kind === "piece" &&
-        preview.x === x &&
-        preview.y === y &&
-        preview.slotId === slot.id
-            ? getPiece(slot, preview.pieceId)
-            : undefined;
-    const pick = (piece: HousePieceDef) => {
-        if (ownsPiece(saved, slot.id, piece.id)) {
-            client.changeHouse(({ house }) => showPiece(house!, index, slot.id, piece.id));
-        } else {
-            client.previewPiece({ kind: "piece", x, y, slotId: slot.id, pieceId: piece.id });
-        }
-    };
-    return (
-        <>
-            <button className="ui-button ui-button-small ui-house-back" onClick={onBack}>
-                ◂ {t("ui.house.back_to_slots")}
-            </button>
-            <h3 className="ui-house-heading">{houseSlotName(room, slot)}</h3>
-            <div className="ui-house-list">
-                {slot.pieces.map((piece) => {
-                    const owned = ownsPiece(saved, slot.id, piece.id);
-                    const on = tried ? tried === piece : shown === piece.id;
-                    return (
-                        <button
-                            key={piece.id}
-                            data-place={`piece:${piece.id}`}
-                            className={
-                                "ui-card ui-house-slot" +
-                                (on ? " ui-card-selected" : "") +
-                                (owned || meetsHouseNeed(save, piece.needs)
-                                    ? ""
-                                    : " ui-house-unmet")
-                            }
-                            aria-pressed={on}
-                            onClick={(e) => {
-                                pick(piece);
-                                releaseFocus(e);
-                            }}
-                        >
-                            <ItemIcon locId={getPieceIconLoc(piece)} standing size={36} />
-                            <span className="ui-card-body">
-                                <span className="ui-card-title">
-                                    {housePieceName(room, slot, piece)}
-                                </span>
-                                <PieceBonus slot={slot} piece={piece} />
-                                {owned ? (
-                                    <span className="ui-house-owned">
-                                        {t(
-                                            shown === piece.id
-                                                ? "ui.house.piece_shown"
-                                                : "ui.house.piece_owned",
-                                        )}
-                                    </span>
-                                ) : (
-                                    <Coins amount={piece.cost} />
-                                )}
-                            </span>
-                        </button>
-                    );
-                })}
-                {shown !== undefined && (
-                    <button
-                        className="ui-card ui-house-slot"
-                        onClick={(e) => {
-                            client.changeHouse(({ house }) => showPiece(house!, index, slot.id));
-                            releaseFocus(e);
-                        }}
-                    >
-                        {t("ui.house.piece_none")}
-                    </button>
-                )}
-            </div>
-            {tried && (
-                <BuyBar
-                    save={save}
-                    name={housePieceName(room, slot, tried)}
-                    cost={tried.cost}
-                    needs={tried.needs}
-                    onCancel={() => client.previewPiece(undefined)}
-                    onBuy={() =>
-                        client.changeHouse((save) => buyPiece(save, index, slot.id, tried.id))
-                    }
-                >
-                    <span className="ui-house-dim">{t("ui.house.trying")}</span>
-                </BuyBar>
-            )}
-        </>
-    );
-}
-
-function PieceBonus({
-    slot,
-    piece,
-}: {
-    slot: HouseSlotDef;
-    piece: HousePieceDef;
-}): JSX.Element | null {
-    const comfort = slot.comfort && HOUSE_COMFORT_BY_ID.get(slot.comfort);
-    return comfort && piece.grade ? <BonusLines bonus={comfort.grades[piece.grade - 1]} /> : null;
 }
 
 // ---- The plan: which rooms, and where ----
@@ -685,6 +450,19 @@ function RoomShop({
     const stored = house.rooms
         .map((room, index): [SavedRoom, number] => [room, index])
         .filter(([room]) => !room.at);
+    const furnished = offered ? offered.cost + getFurnishCost(house, offered) : 0;
+    const buy = (room: HouseRoomDef, isFurnished: boolean) => {
+        const bought = client.changeHouse((save) => {
+            const index = buyRoom(save, room.id, cell);
+            if (index >= 0 && isFurnished) {
+                furnishRoom(save, index);
+            }
+            return index >= 0;
+        });
+        if (bought) {
+            onOffer(undefined);
+        }
+    };
     return (
         <>
             {!cell && <p className="ui-house-dim">{t("ui.house.pick_cell")}</p>}
@@ -694,11 +472,12 @@ function RoomShop({
                     <div className="ui-house-list">
                         {stored.map(([{ id }, index]) => {
                             const room = HOUSE_ROOM_BY_ID.get(id)!;
+                            const fits = hasRoomForPieces(house, index);
                             return (
                                 <button
                                     key={index}
                                     className="ui-card ui-house-slot"
-                                    disabled={!cell}
+                                    disabled={!cell || !fits}
                                     onClick={() =>
                                         client.changeHouse(({ house }) =>
                                             placeRoom(house!, index, cell![0], cell![1]),
@@ -706,7 +485,14 @@ function RoomShop({
                                     }
                                 >
                                     <ItemIcon locId={getRoomIconLoc(room)} standing size={36} />
-                                    <span className="ui-card-title">{houseRoomName(room)}</span>
+                                    <span className="ui-card-body">
+                                        <span className="ui-card-title">{houseRoomName(room)}</span>
+                                        {!fits && (
+                                            <span className="ui-card-short">
+                                                {t("ui.house.problem.house")}
+                                            </span>
+                                        )}
+                                    </span>
                                 </button>
                             );
                         })}
@@ -717,7 +503,6 @@ function RoomShop({
             <div className="ui-house-list">
                 {HOUSE_ROOMS.map((room) => {
                     const full = !canHoldRoom(house, room);
-                    const met = meetsHouseNeed(save, room.needs);
                     return (
                         <button
                             key={room.id}
@@ -725,7 +510,7 @@ function RoomShop({
                             className={
                                 "ui-card ui-house-slot" +
                                 (offered === room ? " ui-card-selected" : "") +
-                                (met && !full ? "" : " ui-house-unmet")
+                                (full ? " ui-house-unmet" : "")
                             }
                             aria-pressed={offered === room}
                             disabled={full}
@@ -752,13 +537,21 @@ function RoomShop({
                     save={save}
                     name={houseRoomName(offered)}
                     cost={offered.cost}
-                    needs={offered.needs}
+                    label={t("ui.house.buy_empty_for", { cost: fmtNum(offered.cost) })}
                     onCancel={() => onOffer(undefined)}
-                    onBuy={() => {
-                        if (client.changeHouse((save) => buyRoom(save, offered.id, cell) >= 0)) {
-                            onOffer(undefined);
-                        }
-                    }}
+                    onBuy={() => buy(offered, false)}
+                    more={
+                        offered.furnished.length > 0 &&
+                        canHoldPieces(house, offered.furnished) && (
+                            <button
+                                className="ui-button ui-button-small ui-house-confirm"
+                                disabled={save.coins < furnished}
+                                onClick={() => buy(offered, true)}
+                            >
+                                {t("ui.house.buy_furnished_for", { cost: fmtNum(furnished) })}
+                            </button>
+                        )
+                    }
                 >
                     <span className="ui-house-dim">{houseRoomDescription(offered)}</span>
                 </BuyBar>
@@ -813,7 +606,7 @@ function Look({ save, house, client }: Props): JSX.Element {
                     className={"ui-card ui-house-slot" + (offered ? " ui-card-selected" : "")}
                     aria-pressed={offered}
                     onClick={(e) => {
-                        client.previewPiece(undefined);
+                        client.previewHouse(undefined);
                         setOffered(true);
                         releaseFocus(e);
                     }}
@@ -839,7 +632,7 @@ function Look({ save, house, client }: Props): JSX.Element {
                     if (ownsStyle(saved, id)) {
                         client.changeHouse((save) => useStyle(save, id));
                     } else {
-                        client.previewPiece({ kind: "style", id });
+                        client.previewHouse({ kind: "style", id });
                     }
                 }}
             />
@@ -854,7 +647,7 @@ function Look({ save, house, client }: Props): JSX.Element {
                     if (ownsLand(saved, id)) {
                         client.changeHouse((save) => useLand(save, id));
                     } else {
-                        client.previewPiece({ kind: "land", id });
+                        client.previewHouse({ kind: "land", id });
                     }
                 }}
             />
@@ -875,7 +668,7 @@ function Look({ save, house, client }: Props): JSX.Element {
                     save={save}
                     name={style ? houseStyleName(style) : houseLandName(land!)}
                     cost={(style ?? land)!.cost}
-                    onCancel={() => client.previewPiece(undefined)}
+                    onCancel={() => client.previewHouse(undefined)}
                     onBuy={() =>
                         client.changeHouse((save) =>
                             style ? useStyle(save, style.id) : useLand(save, land!.id),

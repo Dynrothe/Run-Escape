@@ -140,6 +140,8 @@ request.
 | The store's pieces and kits, from the cache            | `scripts/cache/cosmetics.ts` (writes `content/cosmeticItems.ts`)       |
 | The Customisable max cape: its parts and presets       | `content/maxCape.ts`, `PlayerAppearance.recolors`, `recolorAtOnce`     |
 | The player-owned house: prices, comforts, feasts       | `content/house.ts`, `houseRooms.ts`, `docs/DEVELOPMENT.md`             |
+| Its furniture, and where a piece can go in a room      | `content/houseFurniture.ts`, `core/housePlacing.ts`                    |
+| Putting furniture down: the piece in hand, the pointer | `client/HouseBuilder.ts`, `HousePointer.ts`, `ui/HouseFurnish.tsx`     |
 | How a house is built, and walked round                 | `scaperune/house.ts`, `client/HouseSession.ts`, `core/house.ts`        |
 | House codes (`?house=`), and their fixed numbers       | `core/houseCode.ts`, `content/showHouses.ts`                           |
 | The list of open houses, and guests' tips              | `client/HouseDirectory.ts`, `server/cloud-saves/houses.mjs`            |

@@ -5,8 +5,9 @@ import type { StatKey, Stats } from "./types";
 import { emptyStats } from "./types";
 
 // The player-owned house (docs/design/player-owned-house.md): what can be bought for it, and what
-// it does for its owner. Its rooms and furniture are in houseRooms.ts, what a save keeps of it in
-// core/house.ts, and how it's built in scaperune/house.ts.
+// it does for its owner. Its rooms are in houseRooms.ts and its furniture in houseFurniture.ts, what
+// a save keeps of it in core/house.ts, where furniture can go in core/housePlacing.ts, and how it's
+// built in scaperune/house.ts.
 //
 // A house is shared as a short code (core/houseCode.ts), which numbers everything by `wire` or by
 // its place in a list here. Those are for good: add at the end of a list, never reorder one.
@@ -58,32 +59,99 @@ export function describeHouseNeed(need: HouseNeed): string {
 export type HouseGrade = 1 | 2 | 3;
 
 export type HousePieceDef = {
-    // For the save. Its place in the slot's list is its number in a house code.
+    // For the save. Its place in its kind's list is its number in a house code.
     id: string;
     name: string;
+    // For one, or for each tile of what's laid by the tile (isLaidByTile)
     cost: number;
-    // The scenery that goes in the slot's spots: one for all of them, or one by the spot's own id
-    // (a rug's corners, edges and middle). A spot left out stays empty.
-    locs: number | Readonly<Record<number, number>>;
+    // Its scenery, or each part's: a rug's middle, edges and corners, a hedge's ends, middle and
+    // corners, a fence's length and its two end posts, and a set's by its HousePart.part
+    locs: number | readonly number[];
     needs?: HouseNeed;
-    // How good it is, for a slot that's a comfort or part of the kitchen
+    // How good it is, for a kind that's a comfort or part of the kitchen
     grade?: HouseGrade;
     // What it draws in the shop, if not its first loc
     iconLoc?: number;
 };
 
+// One loc of a piece made of several: which of its locs, and where it goes from the piece's
+// south-west corner, unturned
+export type HousePart = {
+    part: number;
+    type: number;
+    rotation: number;
+    x: number;
+    y: number;
+    // Tiles a side
+    size: number;
+};
+
+// Where a kind of furniture goes, and the room it takes
+export type HousePlace =
+    // Stands on the floor, w by h tiles unturned. mounted: hangs on a wall, so it needs one behind
+    // it. soft: walked through.
+    | { on: "floor"; w: number; h: number; mounted?: true; soft?: true }
+    // Flat on a wall
+    | { on: "wall" }
+    // Laid over so many tiles, two each way at least
+    | { on: "rug" }
+    // Laid over so many tiles, under any rug
+    | { on: "tiles" }
+    // One tile, over whatever's laid there
+    | { on: "mat"; solid?: true }
+    // Along the side of so many tiles
+    | { on: "fence" }
+    // So many tiles in a row, joining up with what's beside it
+    | { on: "hedge" }
+    // Several locs that go together. solid: the parts that aren't walked over.
+    | { on: "set"; w: number; h: number; parts: readonly HousePart[]; solid?: readonly number[] }
+    // A garden's whole ground, under everything else in it
+    | { on: "ground"; parts: readonly HousePart[]; solid?: readonly number[] };
+
 // What using a piece does, besides a comfort: opens one of the game's own screens
 export type HouseUse = "wardrobe" | "log" | "maps" | "cook" | "feast" | "cards" | "diary";
 
-export type HouseSlotDef = {
+export type HouseGroupId =
+    | "seats"
+    | "floors"
+    | "walls"
+    | "kitchen"
+    | "bedroom"
+    | "study"
+    | "trophies"
+    | "games"
+    | "magic"
+    | "garden"
+    | "pets";
+
+export type HouseGroupDef = { id: HouseGroupId; name: string };
+
+// A kind of furniture, from its cheapest piece to its dearest
+export type HouseKindDef = {
     id: string;
     name: string;
-    // The template's own markers for it ("Chair space"), by loc id
-    spots: readonly number[];
-    pieces: readonly HousePieceDef[];
+    group: HouseGroupId;
+    // The rooms that bring it in: it's sold once any of them has been bought, for any room
+    rooms: readonly string[];
+    place: HousePlace;
     comfort?: HouseComfortId;
     use?: HouseUse;
+    pieces: readonly HousePieceDef[];
 };
+
+// A piece where it stands in its room, in the room's own tiles (0 to 7, from its south-west corner,
+// unturned): "kind.piece", its south-west tile, how it's turned, and the size of what's laid by the
+// tile. turn is quarter turns clockwise, with 4 more for one stood askew on its tile; the side of
+// the room it's on for what's on a wall; the side of its tiles for a fence; and which way a hedge
+// runs, 0 north and 1 east.
+export type PlacedPiece = readonly [
+    key: string,
+    x: number,
+    y: number,
+    turn?: number,
+    w?: number,
+    h?: number,
+];
 
 export type HouseSide = "west" | "north" | "east" | "south";
 
@@ -104,7 +172,10 @@ export type HouseRoomDef = {
     // How many of them a house can have. One, unless set.
     max?: number;
     needs?: HouseNeed;
-    slots: readonly HouseSlotDef[];
+    // The piece it's drawn as on the plan
+    icon: string;
+    // What it's furnished with, for whoever would rather have that done
+    furnished: readonly PlacedPiece[];
 };
 
 // ---- Building styles ----
@@ -283,11 +354,23 @@ export const HOUSE_PLOTS: readonly HousePlotDef[] = [
     { size: 7, cost: 150_000 },
 ];
 
+// A room's tiles a side, as OSRS's are
+export const HOUSE_ROOM_TILES = 8;
+
 // The deed: the plot, a garden and a parlour
 export const HOUSE_DEED_COST = 1_000;
 
 // The most rooms a house can have, stored ones too
 export const MAX_HOUSE_ROOMS = 40;
+
+// The most furniture in one room, and in all those on the plan, as a house code has room for
+// (MAX_HOUSE_CODE in core/houseCode.ts)
+export const MAX_ROOM_PIECES = 36;
+export const MAX_HOUSE_PIECES = 480;
+
+// And the most there can be to draw of it, in hundreds of triangles (HOUSE_DETAIL), as a visitor's
+// phone can have half a house in view. All the rooms furnished as they come are a third of it.
+export const MAX_HOUSE_DETAIL = 3_000;
 
 // ---- Rank ----
 
@@ -561,13 +644,11 @@ export const houseRoomName = (room: HouseRoomDef): string =>
     tr(`house.room.${room.id}.name`, room.name);
 export const houseRoomDescription = (room: HouseRoomDef): string =>
     tr(`house.room.${room.id}.desc`, room.description);
-export const houseSlotName = (room: HouseRoomDef, slot: HouseSlotDef): string =>
-    tr(`house.slot.${room.id}.${slot.id}`, slot.name);
-export const housePieceName = (
-    room: HouseRoomDef,
-    slot: HouseSlotDef,
-    piece: HousePieceDef,
-): string => tr(`house.piece.${room.id}.${slot.id}.${piece.id}`, piece.name);
+export const houseGroupName = (group: HouseGroupDef): string =>
+    tr(`house.group.${group.id}`, group.name);
+export const houseKindName = (kind: HouseKindDef): string => tr(`house.kind.${kind.id}`, kind.name);
+export const housePieceName = (kind: HouseKindDef, piece: HousePieceDef): string =>
+    tr(`house.piece.${kind.id}.${piece.id}`, piece.name);
 export const houseStyleName = (style: HouseStyleDef): string =>
     tr(`house.style.${style.id}`, style.name);
 export const houseLandName = (land: HouseLandDef): string => tr(`house.land.${land.id}`, land.name);

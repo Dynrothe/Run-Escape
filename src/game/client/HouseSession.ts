@@ -1,16 +1,19 @@
 import type { MapViewer } from "../../mapviewer/MapViewer";
 import type { CustomMapSquare, CustomMapSquares } from "../../rs/map/CustomMapFileLoader";
 import type { HouseUse } from "../content/house";
+import { getFurniture } from "../content/houseFurniture";
 import { HOUSE_MAP_X, HOUSE_MAP_Y, HOUSE_SQUARES } from "../content/houseMap";
 import {
     HousePlan,
+    PiecePlace,
     PlacedRoom,
     getCutOffRooms,
     getHousePlan,
-    getPiece,
+    getRoomDoors,
     roomAt,
 } from "../core/house";
 import type { SharedHouse } from "../core/houseCode";
+import { getWayTiles, turnPiece } from "../core/housePlacing";
 import type { SaveData } from "../core/save";
 import type { ArenaGrid } from "../core/world/ArenaGrid";
 import {
@@ -22,6 +25,7 @@ import {
     getCellCorner,
 } from "../scaperune/house";
 import { createBuildContext, writeSquares } from "../scaperune/squares";
+import type { HouseBuilder, HouseHandView } from "./HouseBuilder";
 import { HouseResidents } from "./HouseResidents";
 
 // Walking round a player-owned house: yours, or one from a code. GameClient runs it as it runs a
@@ -31,21 +35,25 @@ import { HouseResidents } from "./HouseResidents";
 // A window over the house. build is its owner's, visit a guest's.
 export type HouseWindow = "build" | "visit" | "feast" | "comfort";
 
-// Something being tried before it's paid for: a piece in a room's slot, a building style, or the
-// country round the house
-export type HousePreview =
-    | { kind: "piece"; x: number; y: number; slotId: string; pieceId: string }
-    | { kind: "style"; id: string }
-    | { kind: "land"; id: string };
+// Something being tried before it's paid for: a building style, or the country round the house. A
+// piece of furniture is in the builder's hand meanwhile (HouseBuilder.ts).
+export type HousePreview = { kind: "style"; id: string } | { kind: "land"; id: string };
 
 // Something in reach that does something
-export type HouseNear = { x: number; y: number; slotId: string; use?: HouseUse; comfort?: string };
+export type HouseNear = {
+    // Its room's cell of the plan, and its place in the room's furniture
+    x: number;
+    y: number;
+    piece: number;
+    use?: HouseUse;
+    comfort?: string;
+};
 
 // What the UI has of it
 export type HouseView = {
     // Someone else's
     shared?: SharedHouse;
-    // As it's drawn, a piece being tried in it
+    // As it's drawn, a style or a land being tried
     plan: HousePlan;
     window?: HouseWindow;
     preview?: HousePreview;
@@ -54,10 +62,14 @@ export type HouseView = {
     near?: HouseNear;
     // Being built again
     building: boolean;
+    // The furniture being moved, the piece that's picked, and whether there's a change to undo
+    hand?: HouseHandView;
+    picked?: PiecePlace;
+    canUndo: boolean;
 };
 
 // Tiles past a piece's edge it's in reach from
-const REACH = 1.6;
+const REACH = 1.5;
 
 // The squares in the world now: they stay when the house is left
 let installed: CustomMapSquares | undefined;
@@ -78,10 +90,11 @@ export class HouseSession {
     private stale = false;
 
     // shared: someone else's house, or yours without it. listedId: where it is on the list of open
-    // houses, if it came from there.
+    // houses, if it came from there. builder: for your own.
     constructor(
         readonly shared?: SharedHouse,
         readonly listedId?: string,
+        readonly builder?: HouseBuilder,
     ) {}
 
     get mine(): boolean {
@@ -92,27 +105,19 @@ export class HouseSession {
     getPlan(save: SaveData): HousePlan {
         const plan = this.shared?.plan ?? getHousePlan(save.house!);
         const { preview } = this;
-        if (!preview) {
-            return plan;
-        }
-        if (preview.kind !== "piece") {
-            return { ...plan, [preview.kind]: preview.id };
-        }
-        const { x, y, slotId, pieceId } = preview;
-        return {
-            ...plan,
-            rooms: plan.rooms.map((room) =>
-                room.x === x && room.y === y
-                    ? { ...room, slots: { ...room.slots, [slotId]: pieceId } }
-                    : room,
-            ),
-        };
+        return preview ? { ...plan, [preview.kind]: preview.id } : plan;
+    }
+
+    // And as it's to be built: without the piece that's in hand
+    getBuiltPlan(save: SaveData): HousePlan {
+        const plan = this.getPlan(save);
+        return this.builder?.getPlan(plan) ?? plan;
     }
 
     // Builds it and puts it in the world. The ids of the squares that came out different.
     async install(mapViewer: MapViewer, plan: HousePlan): Promise<number[]> {
         const context = createBuildContext(mapViewer.mapFileLoader, mapViewer.locTypeLoader);
-        const built = buildHouse(plan, context, { markers: this.window === "build" });
+        const built = buildHouse(plan, context);
         const squares = writeSquares(built.grid, {
             mapX: HOUSE_MAP_X,
             mapY: HOUSE_MAP_Y,
@@ -171,7 +176,10 @@ export class HouseSession {
         let nearest = REACH;
         for (const spot of this.built?.spots ?? []) {
             const does = this.getDoing(plan, spot);
-            const distance = Math.hypot(spot.x - x, spot.y - y) - spot.size / 2;
+            const distance = Math.hypot(
+                Math.max(spot.x - x, 0, x - spot.x - spot.w),
+                Math.max(spot.y - y, 0, y - spot.y - spot.h),
+            );
             if (does && distance < nearest) {
                 nearest = distance;
                 near = does;
@@ -181,37 +189,81 @@ export class HouseSession {
     }
 
     private getDoing(plan: HousePlan, spot: HouseSpot): HouseNear | undefined {
-        const { cellX: x, cellY: y, slotId } = spot;
-        const room = roomAt(plan, x, y);
-        const slot = room?.room.slots.find(({ id }) => id === slotId);
-        const piece = slot && getPiece(slot, spot.pieceId);
-        if (!room || !slot || !piece) {
+        const { cellX: x, cellY: y, piece } = spot;
+        const placed = roomAt(plan, x, y)?.pieces[piece];
+        const furniture = placed && getFurniture(placed[0]);
+        if (!furniture) {
             return undefined;
         }
-        const comfort = piece.grade ? slot.comfort : undefined;
+        const comfort = furniture.piece.grade ? furniture.kind.comfort : undefined;
         // A guest rests with a comfort, and leaves the rest alone
-        const use = this.mine ? slot.use : undefined;
-        return use || comfort ? { x, y, slotId, use, comfort } : undefined;
+        const use = this.mine ? furniture.kind.use : undefined;
+        return use || comfort ? { x, y, piece, use, comfort } : undefined;
     }
 
     // Where to stand to be in a room: by its south side, as the camera looks north
-    getStanding(x: number, y: number): { x: number; y: number } {
+    getStanding(plan: HousePlan, x: number, y: number): { x: number; y: number } {
         const corner = getCellCorner(x, y);
-        return { x: corner.x + ROOM_TILES / 2, y: corner.y + ROOM_TILES / 2 - 1 };
+        const at = { x: corner.x + ROOM_TILES / 2, y: corner.y + ROOM_TILES / 2 - 1 };
+        // One with no way in can still be furnished: GameClient.openHouseWindow sees them out of it
+        return this.getWayOut(plan, at.x, at.y, this.window === "build") ?? at;
     }
 
-    // Whether someone standing here is shut in: a room with no way back to the garden
-    isShutIn(plan: HousePlan, x: number, y: number): boolean {
+    // For someone standing where there's no way on, the nearest place there is one: furniture all
+    // round them, or a room with no way back to the garden (not while it's being built). Undefined where
+    // they can walk on.
+    getWayOut(
+        plan: HousePlan,
+        x: number,
+        y: number,
+        building = false,
+    ): { x: number; y: number } | undefined {
         const cell = getCellAt(x, y);
-        return (
-            cell !== undefined &&
-            getCutOffRooms(plan).some((room) => room.x === cell[0] && room.y === cell[1])
+        const placed = cell && roomAt(plan, cell[0], cell[1]);
+        if (!placed) {
+            return undefined;
+        }
+        if (!building && getCutOffRooms(plan).includes(placed)) {
+            return this.built?.spawn;
+        }
+        const { room, turn, pieces } = placed;
+        const corner = getCellCorner(placed.x, placed.y);
+        const isOnWay = getWayTiles(
+            getRoomDoors(room, turn),
+            pieces.map((piece) => turnPiece(piece, turn)),
+            room.outdoors,
         );
+        if (isOnWay(Math.floor(x - corner.x), Math.floor(y - corner.y))) {
+            return undefined;
+        }
+        let nearest: { x: number; y: number } | undefined;
+        let distance = Infinity;
+        for (let i = 0; i < ROOM_TILES * ROOM_TILES; i++) {
+            const [tx, ty] = [i % ROOM_TILES, Math.floor(i / ROOM_TILES)];
+            const at = { x: corner.x + tx + 0.5, y: corner.y + ty + 0.5 };
+            const away = Math.hypot(at.x - x, at.y - y);
+            if (isOnWay(tx, ty) && away < distance) {
+                nearest = at;
+                distance = away;
+            }
+        }
+        return nearest;
     }
 
     getView(plan: HousePlan, x: number, y: number): HouseView {
-        const { shared, window, preview, near, building } = this;
-        return { shared, plan, window, preview, cell: getCellAt(x, y), near, building };
+        const { shared, window, preview, near, building, builder } = this;
+        return {
+            shared,
+            plan,
+            window,
+            preview,
+            cell: getCellAt(x, y),
+            near,
+            building,
+            hand: builder?.getHandView(),
+            picked: builder?.picked,
+            canUndo: builder?.canUndo ?? false,
+        };
     }
 }
 

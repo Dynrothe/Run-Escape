@@ -6,7 +6,11 @@ import {
     HOUSE_PLOTS,
     HOUSE_SECOND_NAMES,
     HOUSE_STYLES,
+    MAX_HOUSE_DETAIL,
+    MAX_HOUSE_PIECES,
+    PlacedPiece,
 } from "../content/house";
+import { HOUSE_KINDS, getFurniture } from "../content/houseFurniture";
 import { HOUSE_ROOM_BY_WIRE } from "../content/houseRooms";
 import { CAPE_PARTS } from "../content/maxCape";
 import { PETS, isPetFound } from "../content/pets";
@@ -15,11 +19,13 @@ import {
     HousePlan,
     PlacedRoom,
     SavedHouse,
+    cleanPieces,
     getHousePlan,
     getHouseValue,
     getPlanValue,
     isOnPlot,
 } from "./house";
+import { getDetail, isLaidByTile, makePiece } from "./housePlacing";
 import type { SaveData } from "./save";
 
 // A house as a short code, to send to someone or put in the directory: everything a visitor sees of
@@ -35,9 +41,10 @@ const VERSION = 1;
 // How many of its pets a house shows, of those found
 export const MAX_HOUSE_PETS = 6;
 
-// Codes this game makes are a few hundred letters. The directory's Worker has its own limit
-// (server/cloud-saves/houses.mjs), which this has to stay within.
-export const MAX_HOUSE_CODE = 1_200;
+// Most houses' codes are a few hundred letters. This is what one takes with all the furniture a
+// house can have, no two pieces of it the same. The directory's Worker has the same limit
+// (HOUSE_CODE in server/cloud-saves/schema.mjs).
+export const MAX_HOUSE_CODE = 3_200;
 
 // Its value goes in thousands
 const VALUE_UNIT = 1_000;
@@ -203,9 +210,14 @@ const NAME_BITS = 8;
 const LIST_BITS = 6;
 const CELL_BITS = 6;
 const ROOM_BITS = 6;
-const SLOTS_BITS = 4;
-const PIECE_BITS = 5;
 const PET_BITS = 3;
+// A room's furniture goes by what it is: each kind's piece once, then where each of them is
+const GROUPS_BITS = 6;
+const KIND_BITS = 8;
+const PIECE_BITS = 5;
+const COUNT_BITS = 6;
+const TILE_BITS = 3;
+const TURN_BITS = 3;
 
 export function encodeHouse({ plan, value, character, look, pets }: SharedHouse): string {
     const bits = new BitWriter();
@@ -226,18 +238,63 @@ export function encodeHouse({ plan, value, character, look, pets }: SharedHouse)
         bits.write(hashId(pet), ID_BITS);
     }
     bits.write(plan.rooms.length, ROOM_BITS);
-    for (const { room, x, y, turn, slots } of plan.rooms) {
+    for (const { room, x, y, turn, pieces } of plan.rooms) {
         bits.write(room.wire, ROOM_BITS);
         bits.write(x + y * HOUSE_CELLS, CELL_BITS);
         bits.write(turn, 2);
-        bits.write(room.slots.length, SLOTS_BITS);
-        for (const slot of room.slots) {
-            // 0 for an empty one
-            const piece = slot.pieces.findIndex(({ id }) => id === slots[slot.id]) + 1;
-            bits.write(piece, PIECE_BITS);
-        }
+        writePieces(bits, pieces);
     }
     return bits.finish();
+}
+
+function writePieces(bits: BitWriter, pieces: readonly PlacedPiece[]): void {
+    const groups = new Map<string, PlacedPiece[]>();
+    for (const piece of pieces) {
+        groups.set(piece[0], [...(groups.get(piece[0]) ?? []), piece]);
+    }
+    bits.write(groups.size, GROUPS_BITS);
+    for (const [key, group] of groups) {
+        const { kind, piece } = getFurniture(key)!;
+        const laid = isLaidByTile(kind.place);
+        bits.write(HOUSE_KINDS.indexOf(kind), KIND_BITS);
+        bits.write(kind.pieces.indexOf(piece), PIECE_BITS);
+        bits.write(group.length - 1, COUNT_BITS);
+        // Said here, so that a game without this kind can still read past it
+        bits.write(laid ? 1 : 0, 1);
+        for (const [, x, y, turn = 0, w = 1, h = 1] of group) {
+            bits.write(x, TILE_BITS);
+            bits.write(y, TILE_BITS);
+            bits.write(turn, TURN_BITS);
+            if (laid) {
+                bits.write(w - 1, TILE_BITS);
+                bits.write(h - 1, TILE_BITS);
+            }
+        }
+    }
+}
+
+function readPieces(bits: BitReader): PlacedPiece[] {
+    const pieces: PlacedPiece[] = [];
+    for (let groups = bits.read(GROUPS_BITS); groups > 0; groups--) {
+        const kind = HOUSE_KINDS[bits.read(KIND_BITS)];
+        // Read whether there's such a kind or not (kind?.pieces[bits.read()] wouldn't)
+        const place = bits.read(PIECE_BITS);
+        const piece = kind?.pieces[place];
+        const count = bits.read(COUNT_BITS) + 1;
+        const laid = bits.read(1) === 1;
+        for (let i = 0; i < count; i++) {
+            const x = bits.read(TILE_BITS);
+            const y = bits.read(TILE_BITS);
+            const turn = bits.read(TURN_BITS);
+            const w = laid ? bits.read(TILE_BITS) + 1 : 1;
+            const h = laid ? bits.read(TILE_BITS) + 1 : 1;
+            // A newer game's is left out
+            if (piece) {
+                pieces.push(makePiece(`${kind.id}.${piece.id}`, x, y, turn, w, h));
+            }
+        }
+    }
+    return pieces;
 }
 
 function placeOf(list: readonly { id: string }[], id: string): number {
@@ -285,11 +342,13 @@ export function decodeHouse(code: string): SharedHouse | undefined {
 
     const rooms: PlacedRoom[] = [];
     const taken = new Set<number>();
+    let left = MAX_HOUSE_PIECES;
+    let detail = MAX_HOUSE_DETAIL;
     for (let i = bits.read(ROOM_BITS); i > 0; i--) {
         const room = HOUSE_ROOM_BY_WIRE.get(bits.read(ROOM_BITS));
         const cell = bits.read(CELL_BITS);
         const turn = bits.read(2);
-        const choices = Array.from({ length: bits.read(SLOTS_BITS) }, () => bits.read(PIECE_BITS));
+        const furniture = readPieces(bits);
         const x = cell % HOUSE_CELLS;
         const y = Math.floor(cell / HOUSE_CELLS);
         if (!isOnPlot(plot.size, x, y) || taken.has(cell)) {
@@ -303,14 +362,13 @@ export function decodeHouse(code: string): SharedHouse | undefined {
         if (rooms.filter((other) => other.room === room).length >= (room.max ?? 1)) {
             return undefined;
         }
-        const slots: Record<string, string> = {};
-        room.slots.forEach((slot, at) => {
-            const piece = slot.pieces[(choices[at] ?? 0) - 1];
-            if (piece) {
-                slots[slot.id] = piece.id;
-            }
+        // Only what could be put there, as in a save
+        const pieces = cleanPieces(room, furniture.slice(0, left)).pieces.filter((piece) => {
+            detail -= getDetail([piece]);
+            return detail >= 0;
         });
-        rooms.push({ room, x, y, turn, slots });
+        left -= pieces.length;
+        rooms.push({ room, x, y, turn, pieces });
     }
     // No garden, no way in
     if (bits.short || !rooms.some(({ room }) => room.id === "garden")) {

@@ -45,9 +45,9 @@ built on [rs-map-viewer](https://github.com/dennisdev/rs-map-viewer), the code b
 - **Justiciar Zachariah**, the next boss fight, in a court hung in the Hallowed Sepulchre's dark
   that's his weapon: read its statues, its floor and its fire, with Saradomin Strike, which only
   reaches him from close by.
-- **A house of your own** to spend your coins on: rooms, furniture, building styles and land from
-  OSRS's own, trophies for what you've beaten, comforts that help on every run, and other players'
-  houses to visit by a link, a code or a list.
+- **A house of your own** to spend your coins on: rooms, furniture put wherever you like, building
+  styles and land from OSRS's own, trophies for what you've beaten, comforts that help on every run,
+  and other players' houses to visit by a link, a code or a list.
 - **Endless mode** and **hard mode** for every map you've beaten, **skills** to train with the coins
   you bank on independent Melee, Ranged and Magic pages, **quests** that pay out over many runs,
   and **Combat Achievements**, challenges for solo runs in six tiers.

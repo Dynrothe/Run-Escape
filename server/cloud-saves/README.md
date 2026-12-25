@@ -200,8 +200,8 @@ the oldest version deleted), a new code about 3, and a delete, restore or new co
 one about 3 (the code's row, its index, the day's count). The default caps come to about 32,000
 rows a day at most, and each code used that day writes one more (when it was last used), which
 leaves the collector's share of the 100,000. Houses add about 14,000 rows a day at the very most
-(a house put up or changed is about 4, with its index, and a rest about 3), and take under 1 KB
-each. Most saves gzip to a few KB, one with
+(a house put up or changed is about 4, with its index, and a rest about 3), and take under 4 KB
+each, most of them under 1. Most saves gzip to a few KB, one with
 everything in the game to about 15, and none may pass 32 KB. A code keeps 6 versions, and up to 7 more for the days before, so 30 to
 65 KB for a real one: around 8,000 to 16,000 codes in D1 Free's 500 MB a database. On Workers
 Paid, these are far past what saves need; on Free, lower `KEEP_VERSIONS` or `KEEP_DAYS` before

@@ -900,7 +900,7 @@ function getRequestBody(request: BakeRequest): string {
             return request.key;
         case "loc":
             // A statue's (seqs) isn't plain scenery
-            return `loc:${request.locId}:${request.animated ? 1 : 0}${request.seqs ? ":" + request.seqs.join(",") : ""}${request.cutBelow !== undefined ? ":cut" + request.cutBelow : ""}`;
+            return `loc:${request.locId}:${request.animated ? 1 : 0}${request.seqs ? ":" + request.seqs.join(",") : ""}${request.cutBelow !== undefined ? ":cut" + request.cutBelow : ""}${request.modelType !== undefined ? ":type" + request.modelType : ""}${request.mirrored ? ":mirrored" : ""}`;
     }
 }
 
@@ -960,6 +960,8 @@ export class GameAssets {
     private readonly petBakes = new Map<string, Promise<void>>();
     // Heroes drawn as NPCs (CharacterDef.npcLook) baked or being baked, by id
     private readonly heroLookBakes = new Map<string, Promise<void>>();
+    // House furniture that's been in hand or picked, baked or being baked, by model key
+    private readonly furnitureBakes = new Set<string>();
     // Maps' props, cinematic casts and lairs' locs baked or being baked, by model key (getPropKey,
     // getLairSealKey)
     private readonly propBakes = new Map<string, Promise<void>>();
@@ -1724,6 +1726,21 @@ export class GameAssets {
         const model = this.models.get(getPetModelKey(id));
         if (!model && !this.petBakes.has(id)) {
             void this.loadPets([id]);
+        }
+        return model;
+    }
+
+    // A loc as furniture in the builder's hand (client/HouseBuilder.ts), by its loc type, or nothing
+    // yet: it's baked now, and shows up when it's ready
+    getFurniture(locId: number, modelType: number, mirrored = false): ActorModel | undefined {
+        const key = `furniture:${locId}:${modelType}${mirrored ? ":mirrored" : ""}`;
+        const model = this.models.get(key);
+        if (!model && !this.furnitureBakes.has(key)) {
+            this.furnitureBakes.add(key);
+            this.bakeInTasks(
+                [{ kind: "loc", key, locId, modelType, mirrored }],
+                this.loadBake,
+            ).catch((e) => console.error("Couldn't bake furniture", locId, e));
         }
         return model;
     }

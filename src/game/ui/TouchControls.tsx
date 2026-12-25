@@ -3,7 +3,7 @@ import { CSSProperties, memo, useCallback, useEffect, useRef } from "react";
 import { isCoarsePointer } from "../../util/DeviceUtil";
 import { GameClient } from "../client/GameClient";
 import { InventorySlotView, UiSnapshot } from "../client/GameStore";
-import { STICK_RADIUS, SharedTaps } from "../client/GameTouch";
+import { STICK_RADIUS, SharedTaps, TAP_SLOP } from "../client/GameTouch";
 import { t } from "../i18n";
 import { AbilityButton, KitButtons } from "./AbilityButton";
 import { InventoryItem } from "./InventoryItem";
@@ -95,7 +95,15 @@ type Props = {
 // The whole screen's the stick, with the buttons on top. Fingers go by pointer events on the zone,
 // so the thumb stays on the stick while another finger taps (a click wouldn't fire for that one,
 // which is why item taps finish on pointerup rather than click).
-export function TouchStick({ client }: { client: GameClient }): JSX.Element {
+// onTap: a finger put down and lifted again without moving it, in the window's pixels.
+export function TouchStick({
+    client,
+    onTap,
+}: {
+    client: GameClient;
+    onTap?: (x: number, y: number) => void;
+}): JSX.Element {
+    const press = useRef<{ id: number; x: number; y: number } | undefined>(undefined);
     const base = useRef<HTMLDivElement>(null);
     const knob = useRef<HTMLDivElement>(null);
     const stick = client.input.stick;
@@ -134,18 +142,28 @@ export function TouchStick({ client }: { client: GameClient }): JSX.Element {
                 className="ui-touch-zone"
                 onPointerDown={(e) => {
                     e.currentTarget.setPointerCapture(e.pointerId);
+                    press.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
                     stick.down(e.pointerId, e.clientX, e.clientY);
                     draw();
                 }}
                 onPointerMove={(e) => {
+                    const { current: tap } = press;
+                    if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > TAP_SLOP) {
+                        press.current = undefined;
+                    }
                     stick.move(e.pointerId, e.clientX, e.clientY);
                     draw();
                 }}
                 onPointerUp={(e) => {
                     stick.up(e.pointerId);
                     draw();
+                    if (press.current?.id === e.pointerId) {
+                        press.current = undefined;
+                        onTap?.(e.clientX, e.clientY);
+                    }
                 }}
                 onPointerCancel={(e) => {
+                    press.current = undefined;
                     stick.up(e.pointerId);
                     draw();
                 }}

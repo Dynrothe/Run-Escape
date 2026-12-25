@@ -199,17 +199,21 @@ by `scripts/cache/check-items.ts`.
 
 For the player-owned house (The player-owned house in `docs/DEVELOPMENT.md`).
 
-- **A piece** goes in its slot's `pieces` in `content/houseRooms.ts`, **at the end of the list**: its
-  place there is its number in every house code out there. `locs` is one loc for all the slot's
-  spots, or one for each spot's id (a rug's corners, edges and middle). A trophy gets `needs`.
+- **A piece** goes in its kind's `pieces` in `content/houseFurniture.ts`, **at the end of the
+  list**: its place there is its number in every house code out there. `locs` is one loc, or one for
+  each part of what's laid by the tile or made of several. A trophy gets `needs`.
+- **A kind** of furniture goes at the end of `HOUSE_KINDS`, for the same reason. `place` is how it
+  goes in a room (`HousePlace`), with its size as the cache has it, and `rooms` are those that sell
+  it: with any one of them it goes in every room.
 - **A room** goes at the end of `HOUSE_ROOMS` with the next free `wire`, its template's `chunk` (the
-  same in every style: read them with `scripts/cache/dump-square.ts`), and the sides its doorways
-  are on.
+  same in every style: read them with `scripts/cache/dump-square.ts`), the sides its doorways are
+  on, and what it's `furnished` with.
 - **A style, land or name** goes at the end of its list in `content/house.ts`. A land needs a biome in
   `LAND_BIOMES` (`scaperune/house.ts`) too.
 - **A comfort or feast** is in `content/house.ts`. Keep it small, and never coins, or it's a sink that
   pays out. Sim it with `HOUSE=`, against none.
-- Then `bun run tsx scripts/cache/check-house.ts` (does it fit its room?), `scripts/i18n/extract.ts`,
+- Then `bun run tsx scripts/cache/check-house.ts --write` (is it as big and as solid as its kind
+  says? and how much of a house it takes up, for `houseDetail.ts`), `scripts/i18n/extract.ts`,
   and look at it in the game from the play camera. `slim-house.ts` finds new pieces and rooms by
   itself.
 - Prices: the dearest of each kind is what long saves work towards, so don't undercut it.

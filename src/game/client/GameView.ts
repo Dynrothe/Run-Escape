@@ -6,6 +6,7 @@ import {
     ActorRenderer,
     NO_TINT,
 } from "../../mapviewer/webgl/actor/ActorRenderer";
+import { LocModelType } from "../../rs/config/loctype/LocModelType";
 import { OLM_WALL } from "../content/chambers";
 import { getCharacter } from "../content/characters";
 import { REVIVE_SECONDS, REVIVE_SEQ } from "../content/coop";
@@ -100,6 +101,7 @@ import {
     getShieldedModelKey,
     hasBloodLooks,
 } from "./GameAssets";
+import type { HouseGhost } from "./HouseBuilder";
 import { HOUSE_OWNER_SLOT, HouseResidents } from "./HouseResidents";
 import { Overlay, ScreenPoint } from "./Overlay";
 import { PetFollower, PetFollowers } from "./PetFollowers";
@@ -108,6 +110,16 @@ import { RootsView } from "./RootsView";
 import { getInvasionPortal } from "./invasionPortal";
 
 const FROZEN_TINT = 0xa8d8ff;
+// House furniture out of the house as it's built (HouseBuilder.getGhosts)
+const FURNITURE_LOOKS: Record<HouseGhost["look"], ActorDrawOptions> = {
+    good: { outline: 1.04 },
+    bad: { alpha: 0.6, tint: 0xff5040, flash: -0.45 },
+    placed: {},
+    picked: { outline: 1.04 },
+};
+// How far off a wall's middle what hangs on it is, and what lies on a floor's over it (tiles)
+const WALL_THICKNESS = 16 / 128;
+const FURNITURE_LIFT = 0.02;
 // How high an iron brazier's bowl is (ColdRuleDef.look), in tiles at its own size
 const BRAZIER_BOWL = 0.55;
 // A vent's puff, spread over its cloud (ColdRuleDef.vents): its middle and four round it
@@ -579,8 +591,9 @@ export class GameView {
     private readonly floor: FloorView;
     private readonly roots: RootsView;
     // The party's pets (GameClient gives them as a run starts)
-    // In a player-owned house, who's at home
+    // In a player-owned house, who's at home, and the furniture its owner has in hand or has picked
     residents?: HouseResidents;
+    furniture: readonly HouseGhost[] = [];
     readonly pets = new PetFollowers();
     // The map's opening cinematic while it plays (MapDef.cinematic; GameClient sets it)
     cinematic?: CinematicPlayer;
@@ -926,6 +939,9 @@ export class GameView {
 
         if (this.residents) {
             this.drawResidents(actors, sim, this.residents, alpha);
+        }
+        for (const ghost of this.furniture) {
+            this.drawFurniture(actors, sim, ghost);
         }
 
         if (sim.visitor) {
@@ -2965,6 +2981,50 @@ export class GameView {
                 ? { tint: BLOOD_LOOK_TINT, flash: -0.25 - 0.1 * Math.sin(sim.tick * 0.15) }
                 : undefined,
         );
+    }
+
+    // Furniture that isn't in the house as it's built: in hand, with an outline, or red where it
+    // can't go; just put down, till the house is built with it; or there already, picked
+    private drawFurniture(actors: ActorRenderer, sim: Sim, { locs, look }: HouseGhost): void {
+        const options = FURNITURE_LOOKS[look];
+        for (const { id, type, rotation, x, y, w, h } of locs) {
+            // A corner is two models, one of them mirrored, as the scene has it
+            const parts =
+                type === LocModelType.WALL_CORNER
+                    ? [
+                          { mirrored: true, turn: rotation },
+                          { mirrored: false, turn: rotation + 1 },
+                      ]
+                    : [{ mirrored: false, turn: rotation }];
+            const isAskew = type === LocModelType.NORMAL_DIAGIONAL;
+            const isOnWall = type === LocModelType.WALL_DECORATION_OUTSIDE;
+            const modelType = isAskew
+                ? LocModelType.NORMAL
+                : isOnWall
+                  ? LocModelType.WALL_DECORATION_INSIDE
+                  : type;
+            // Off the face of the wall it's on
+            const off = isOnWall ? WALL_THICKNESS : 0;
+            const cx = x + w / 2 + (rotation === 0 ? off : rotation === 2 ? -off : 0);
+            const cy = y + h / 2 + (rotation === 1 ? -off : rotation === 3 ? off : 0);
+            // What lies on a floor is just over what's there
+            const lift = type === LocModelType.FLOOR_DECORATION ? FURNITURE_LIFT : 0;
+            for (const { mirrored, turn } of parts) {
+                const model = this.assets.getFurniture(id, modelType, mirrored);
+                if (model) {
+                    actors.draw(
+                        model,
+                        model.anims[0],
+                        0,
+                        cx,
+                        this.ground(sim, cx, cy) - lift,
+                        cy,
+                        (turn * 512 + (isAskew ? 256 : 0)) & 2047,
+                        options,
+                    );
+                }
+            }
+        }
     }
 
     // Who's at home in a player-owned house: its pets, and its owner if it's someone else's

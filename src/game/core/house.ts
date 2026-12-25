@@ -10,31 +10,49 @@ import {
     HOUSE_PLOTS,
     HOUSE_REST_COST,
     HOUSE_REST_RUNS,
+    HOUSE_ROOM_TILES,
     HOUSE_SECOND_NAMES,
     HOUSE_STYLES,
     HOUSE_STYLE_BY_ID,
     HouseComfortId,
     HouseFeastDef,
     HouseGrade,
+    HouseKindDef,
     HouseName,
     HouseNeed,
-    HousePieceDef,
     HousePlotDef,
     HouseRoomDef,
     HouseSide,
-    HouseSlotDef,
+    MAX_HOUSE_DETAIL,
+    MAX_HOUSE_PIECES,
     MAX_HOUSE_ROOMS,
+    PlacedPiece,
     addHouseBonus,
     getHouseRank,
 } from "../content/house";
+import { HouseFurniture, getFurniture } from "../content/houseFurniture";
 import { HOUSE_ROOM_BY_ID } from "../content/houseRooms";
 import { CAMPAIGN_MAPS } from "../content/maps";
 import { Stats, emptyStats } from "../content/types";
+import {
+    HOUSE_SIDES,
+    HOUSE_SIDE_STEPS,
+    PlacingProblem,
+    countUnits,
+    findPlacingProblem,
+    getDetail,
+    getGardenPart,
+    getRoomExits,
+    getWayTiles,
+    makePiece,
+    turnPiece,
+} from "./housePlacing";
 import type { SaveData } from "./save";
 
 // The player-owned house as a save keeps it, and everything that's done to it: buying, moving,
 // furnishing, its comforts and feasts, and resting at someone else's. What there is to buy is in
-// content/house.ts and houseRooms.ts. Nothing here draws or runs a run; the sim only gets the
+// content/house.ts, houseRooms.ts and houseFurniture.ts, and where furniture can stand in
+// housePlacing.ts. Nothing here draws or runs a run; the sim only gets the
 // stats getHouseStats adds up.
 
 // A room owned. Its place in SavedHouse.rooms is what it's known by.
@@ -45,10 +63,8 @@ export type SavedRoom = {
     at?: [x: number, y: number];
     // Quarter turns clockwise
     turn?: number;
-    // What's on show, slot id -> piece id
-    slots?: Record<string, string>;
-    // Every piece bought for it, slot id -> piece ids
-    owned?: Record<string, string[]>;
+    // What's in it
+    pieces?: PlacedPiece[];
 };
 
 export type SavedHouse = {
@@ -60,6 +76,8 @@ export type SavedHouse = {
     lands?: string[];
     plot: HousePlotDef["size"];
     rooms: SavedRoom[];
+    // Furniture that's owned and in no room, "kind.piece" -> how many, or how many tiles of it
+    stored?: Record<string, number>;
     // The comforts picked, in the order they were: the first few that the rank has room for work
     comforts?: HouseComfortId[];
     // The last feast laid, and the runs it has left
@@ -77,8 +95,8 @@ export type PlacedRoom = {
     x: number;
     y: number;
     turn: number;
-    // Slot id -> piece id
-    slots: Readonly<Record<string, string>>;
+    // Unturned, as the save has them
+    pieces: readonly PlacedPiece[];
 };
 
 // A house as it's built: your own, or one from a code (houseCode.ts)
@@ -94,22 +112,14 @@ export type HouseComfort = { id: HouseComfortId; grade: HouseGrade };
 
 // ---- The plan ----
 
-// Clockwise from the west, as a loc's rotation goes
-const SIDES: readonly HouseSide[] = ["west", "north", "east", "south"];
-export const SIDE_STEPS: Readonly<Record<HouseSide, readonly [dx: number, dy: number]>> = {
-    west: [-1, 0],
-    north: [0, 1],
-    east: [1, 0],
-    south: [0, -1],
-};
-
-export function oppositeSide(side: HouseSide): HouseSide {
-    return SIDES[(SIDES.indexOf(side) + 2) & 3];
-}
+export const stepOver = (side: HouseSide): readonly [dx: number, dy: number] =>
+    HOUSE_SIDE_STEPS[HOUSE_SIDES.indexOf(side)];
 
 export function turnSide(side: HouseSide, turn: number): HouseSide {
-    return SIDES[(SIDES.indexOf(side) + turn) & 3];
+    return HOUSE_SIDES[(HOUSE_SIDES.indexOf(side) + turn) & 3];
 }
+
+const oppositeSide = (side: HouseSide): HouseSide => turnSide(side, 2);
 
 export function getRoomDoors(room: HouseRoomDef, turn: number): HouseSide[] {
     return room.doors.map((side) => turnSide(side, turn));
@@ -123,10 +133,10 @@ export function isOnPlot(plot: number, x: number, y: number): boolean {
 
 export function getHousePlan(house: SavedHouse): HousePlan {
     const rooms: PlacedRoom[] = [];
-    for (const { id, at, turn, slots } of house.rooms) {
+    for (const { id, at, turn, pieces } of house.rooms) {
         const room = HOUSE_ROOM_BY_ID.get(id);
         if (room && at) {
-            rooms.push({ room, x: at[0], y: at[1], turn: turn ?? 0, slots: slots ?? {} });
+            rooms.push({ room, x: at[0], y: at[1], turn: turn ?? 0, pieces: pieces ?? [] });
         }
     }
     return { name: house.name, style: house.style, land: house.land, plot: house.plot, rooms };
@@ -141,7 +151,7 @@ export function roomAt(plan: HousePlan, x: number, y: number): PlacedRoom | unde
 export type RoomSide = "open" | "door" | "wall";
 
 export function getRoomSide(plan: HousePlan, placed: PlacedRoom, side: HouseSide): RoomSide {
-    const [dx, dy] = SIDE_STEPS[side];
+    const [dx, dy] = stepOver(side);
     const next = roomAt(plan, placed.x + dx, placed.y + dy);
     if (!next) {
         return placed.room.outdoors ? "open" : "wall";
@@ -154,65 +164,103 @@ export function getRoomSide(plan: HousePlan, placed: PlacedRoom, side: HouseSide
     return placed.room.outdoors && next.room.outdoors ? "open" : "door";
 }
 
-// The rooms there's no way to on foot: from outside, through a garden, and on by the doors
-export function getCutOffRooms(plan: HousePlan): PlacedRoom[] {
-    const reached = new Set<PlacedRoom>();
-    const queue: PlacedRoom[] = [];
-    const reach = (placed: PlacedRoom | undefined) => {
-        if (placed && !reached.has(placed)) {
-            reached.add(placed);
-            queue.push(placed);
-        }
-    };
-    for (const placed of plan.rooms) {
-        const onto = SIDES.some((side) => {
-            const [dx, dy] = SIDE_STEPS[side];
-            return !roomAt(plan, placed.x + dx, placed.y + dy);
-        });
-        if (placed.room.outdoors && onto) {
-            reach(placed);
-        }
-    }
-    for (let placed = queue.pop(); placed; placed = queue.pop()) {
-        for (const side of SIDES) {
-            if (getRoomSide(plan, placed, side) !== "wall") {
-                const [dx, dy] = SIDE_STEPS[side];
-                reach(roomAt(plan, placed.x + dx, placed.y + dy));
+// Where everyone who comes to the house arrives: in its first garden, by the south side, or as near
+// there as there's an open tile with a way on from it. As it stands, in tiles of the room.
+export function getArrival(plan: HousePlan): { placed: PlacedRoom; x: number; y: number } {
+    const placed = plan.rooms.find(({ room }) => room.id === "garden") ?? plan.rooms[0];
+    const pieces = placed.pieces.map((piece) => turnPiece(piece, placed.turn));
+    const { room, turn } = placed;
+    const isOnWay = getWayTiles(getRoomDoors(room, turn), pieces, room.outdoors);
+    const middle = (HOUSE_ROOM_TILES - 1) / 2;
+    let best = { placed, x: 4, y: 1 };
+    let bestDistance = Infinity;
+    for (let y = 0; y < HOUSE_ROOM_TILES; y++) {
+        for (let x = 0; x < HOUSE_ROOM_TILES; x++) {
+            const distance = Math.abs(x - middle) + Math.abs(y - 1) * 1.5;
+            if (isOnWay(x, y) && distance < bestDistance) {
+                best = { placed, x, y };
+                bestDistance = distance;
             }
         }
     }
-    return plan.rooms.filter((placed) => !reached.has(placed));
+    return best;
+}
+
+// The rooms there's no way to on foot from there: by the doors, over what isn't fenced of a
+// garden's sides, and round the outside of the house
+export function getCutOffRooms(plan: HousePlan): PlacedRoom[] {
+    const exits = new Map(
+        plan.rooms.map((placed) => [placed, getRoomExits(placed.room, placed.turn, placed.pieces)]),
+    );
+    const parts = new Map(plan.rooms.map((placed) => [placed, new Set<number>()]));
+    const queue: [placed: PlacedRoom, part: number][] = [];
+    const reach = (placed: PlacedRoom, part: number) => {
+        const reached = parts.get(placed)!;
+        if (part >= 0 && !reached.has(part)) {
+            reached.add(part);
+            queue.push([placed, part]);
+        }
+    };
+    const { placed: first, x, y } = getArrival(plan);
+    const turned = first.pieces.map((piece) => turnPiece(piece, first.turn));
+    reach(first, first.room.outdoors ? getGardenPart(turned, x, y) : 0);
+    // Over the sides with open country past them
+    const outer = plan.rooms.flatMap((placed) =>
+        placed.room.outdoors
+            ? HOUSE_SIDES.flatMap((side, i) => {
+                  const [dx, dy] = stepOver(side);
+                  return roomAt(plan, placed.x + dx, placed.y + dy)
+                      ? []
+                      : exits.get(placed)![i].map((part) => ({ placed, part }));
+              })
+            : [],
+    );
+    let isOutside = false;
+    for (let at = queue.pop(); at; at = queue.pop()) {
+        const [placed, part] = at;
+        if (!isOutside && outer.some((way) => way.placed === placed && way.part === part)) {
+            isOutside = true;
+            outer.forEach((way) => reach(way.placed, way.part));
+        }
+        HOUSE_SIDES.forEach((side, i) => {
+            const [dx, dy] = stepOver(side);
+            const next = roomAt(plan, placed.x + dx, placed.y + dy);
+            const facing = next && exits.get(next)![(i + 2) & 3];
+            exits.get(placed)![i].forEach((from, tile) => {
+                if (next && facing && from === part) {
+                    reach(next, facing[tile]);
+                }
+            });
+        });
+    }
+    return plan.rooms.filter((placed) => parts.get(placed)!.size === 0);
 }
 
 // ---- What a house has ----
 
-export function getPiece(slot: HouseSlotDef, id: string | undefined): HousePieceDef | undefined {
-    return id === undefined ? undefined : slot.pieces.find((piece) => piece.id === id);
-}
-
-// Calls back with every piece on show
-export function forEachPiece(
-    plan: HousePlan,
-    onPiece: (piece: HousePieceDef, slot: HouseSlotDef, placed: PlacedRoom) => void,
-): void {
-    for (const placed of plan.rooms) {
-        for (const slot of placed.room.slots) {
-            const piece = getPiece(slot, placed.slots[slot.id]);
-            if (piece) {
-                onPiece(piece, slot, placed);
+// Every piece of furniture on the plan, one after another
+export function* getPlanFurniture(plan: HousePlan): Generator<HouseFurniture> {
+    for (const { pieces } of plan.rooms) {
+        for (const [key] of pieces) {
+            const furniture = getFurniture(key);
+            if (furniture) {
+                yield furniture;
             }
         }
     }
 }
 
-// The comforts its furniture gives, each at the best grade of it on show
+// The comforts its furniture gives, each at the best grade of it there is
 export function getPlanComforts(plan: HousePlan): HouseComfort[] {
     const grades = new Map<HouseComfortId, HouseGrade>();
-    forEachPiece(plan, ({ grade }, { comfort }) => {
+    for (const {
+        kind: { comfort },
+        piece: { grade },
+    } of getPlanFurniture(plan)) {
         if (comfort && grade && grade > (grades.get(comfort) ?? 0)) {
             grades.set(comfort, grade);
         }
-    });
+    }
     return [...grades].map(([id, grade]) => ({ id, grade }));
 }
 
@@ -220,13 +268,16 @@ export function getPlanComforts(plan: HousePlan): HouseComfort[] {
 export function getFeastGrade(plan: HousePlan): number {
     let stove = 0;
     let table = false;
-    forEachPiece(plan, ({ grade }, { use }) => {
+    for (const {
+        kind: { use },
+        piece: { grade },
+    } of getPlanFurniture(plan)) {
         if (use === "cook") {
             stove = Math.max(stove, grade ?? 0);
         } else if (use === "feast") {
             table = true;
         }
-    });
+    }
     return table ? stove : 0;
 }
 
@@ -242,23 +293,24 @@ export function getHouseValue(house: SavedHouse): number {
     for (const plot of HOUSE_PLOTS) {
         value += plot.size <= house.plot ? plot.cost : 0;
     }
-    house.rooms.forEach(({ id, owned }, index) => {
-        const room = HOUSE_ROOM_BY_ID.get(id);
-        if (!room) {
-            return;
-        }
+    house.rooms.forEach(({ id, pieces }, index) => {
         // The first two came with the deed
-        value += index < DEED_ROOMS.length ? 0 : room.cost;
-        for (const slot of room.slots) {
-            for (const pieceId of owned?.[slot.id] ?? []) {
-                value += getPiece(slot, pieceId)?.cost ?? 0;
-            }
-        }
+        value += index < DEED_ROOMS.length ? 0 : (HOUSE_ROOM_BY_ID.get(id)?.cost ?? 0);
+        value += getPiecesValue(pieces ?? []);
     });
+    for (const [key, units] of Object.entries(house.stored ?? {})) {
+        value += getUnitCost(key) * units;
+    }
     return value;
 }
 
-// The same for a plan, of what's on show in it: what a stranger's house is worth at least
+const getUnitCost = (key: string): number => getFurniture(key)?.piece.cost ?? 0;
+
+export function getPiecesValue(pieces: readonly PlacedPiece[]): number {
+    return pieces.reduce((sum, piece) => sum + getUnitCost(piece[0]) * countUnits(piece), 0);
+}
+
+// The same for a plan, of what's in it: what a stranger's house is worth at least
 export function getPlanValue(plan: HousePlan): number {
     let value = HOUSE_DEED_COST;
     value += HOUSE_STYLE_BY_ID.get(plan.style)?.cost ?? 0;
@@ -266,16 +318,13 @@ export function getPlanValue(plan: HousePlan): number {
     for (const { size, cost } of HOUSE_PLOTS) {
         value += size <= plan.plot ? cost : 0;
     }
-    for (const { room } of plan.rooms) {
-        value += room.cost;
+    for (const { room, pieces } of plan.rooms) {
+        value += room.cost + getPiecesValue(pieces);
     }
     // The deed's own two
     for (const { id } of DEED_ROOMS) {
         value -= plan.rooms.some(({ room }) => room.id === id) ? HOUSE_ROOM_BY_ID.get(id)!.cost : 0;
     }
-    forEachPiece(plan, ({ cost }) => {
-        value += cost;
-    });
     return value;
 }
 
@@ -392,6 +441,9 @@ export function placeRoom(house: SavedHouse, index: number, x: number, y: number
         return true;
     }
     const from = room.at;
+    if (!from && !hasRoomForPieces(house, index, other)) {
+        return false;
+    }
     if (other !== undefined) {
         if (!from && isLastGarden(house, other) && room.id !== "garden") {
             return false;
@@ -404,6 +456,13 @@ export function placeRoom(house: SavedHouse, index: number, x: number, y: number
     }
     room.at = [x, y];
     return true;
+}
+
+// Whether a room that's put away can come back with its furniture, in place of another or not
+export function hasRoomForPieces(house: SavedHouse, index: number, other?: number): boolean {
+    const pieces = house.rooms[index].pieces ?? [];
+    const old = other === undefined ? [] : (house.rooms[other].pieces ?? []);
+    return canHoldPieces(house, pieces, old);
 }
 
 // Puts a room away, furniture and all, for nothing. Not the last garden: it's the way in.
@@ -437,52 +496,289 @@ export function turnRoom(house: SavedHouse, index: number, turns = 1): boolean {
     return true;
 }
 
-export function ownsPiece(room: SavedRoom, slotId: string, pieceId: string): boolean {
-    return room.owned?.[slotId]?.includes(pieceId) ?? false;
+// ---- Furnishing ----
+
+// Whether a kind's sold yet: once any room it comes with is owned
+export function hasKind(house: SavedHouse, kind: HouseKindDef): boolean {
+    return house.rooms.some(({ id }) => kind.rooms.includes(id));
 }
 
-// Buys a piece for a room's slot, and puts it on show there
-export function buyPiece(save: SaveData, index: number, slotId: string, pieceId: string): boolean {
-    const room = save.house?.rooms[index];
-    const slot = getSlot(room, slotId);
-    const piece = slot && getPiece(slot, pieceId);
+export function countStored(house: SavedHouse, key: string): number {
+    return house.stored?.[key] ?? 0;
+}
+
+// How many pieces there are in the rooms on the plan
+export function countPieces(house: SavedHouse): number {
+    return house.rooms.reduce((sum, { at, pieces }) => sum + (at ? (pieces?.length ?? 0) : 0), 0);
+}
+
+// How much of what it can hold a house has, 0 to 1: so many pieces, or so much to draw
+export function getHouseFill(house: SavedHouse): number {
+    const detail = house.rooms.reduce(
+        (sum, { at, pieces }) => sum + (at && pieces ? getDetail(pieces) : 0),
+        0,
+    );
+    return Math.max(countPieces(house) / MAX_HOUSE_PIECES, detail / MAX_HOUSE_DETAIL);
+}
+
+// Whether there's room for more, in place of some that's there. What takes up no more than that
+// always fits, or a house that's over (what a piece counts as can change) couldn't be put right.
+export function canHoldPieces(
+    house: SavedHouse,
+    more: readonly PlacedPiece[],
+    old: readonly PlacedPiece[] = [],
+): boolean {
+    const count = more.length - old.length;
+    const detail = getDetail(more) - getDetail(old);
+    const used = house.rooms.reduce(
+        (sum, { at, pieces }) => sum + (at && pieces ? getDetail(pieces) : 0),
+        0,
+    );
+    return (
+        (count <= 0 || countPieces(house) + count <= MAX_HOUSE_PIECES) &&
+        (detail <= 0 || used + detail <= MAX_HOUSE_DETAIL)
+    );
+}
+
+// Why a piece can't be put somewhere: where it is (housePlacing.ts), or what it takes to have it
+export type FurnishProblem = PlacingProblem | "house" | "locked" | "need" | "coins";
+
+// A room's furniture with a piece put in, or moved: at is the one it's instead of
+function withPiece(room: SavedRoom, piece: PlacedPiece, at?: number): PlacedPiece[] {
+    const pieces = [...(room.pieces ?? [])];
+    if (at === undefined) {
+        pieces.push(piece);
+    } else {
+        pieces[at] = piece;
+    }
+    return pieces;
+}
+
+// Whether a garden with these pieces in it leaves a room with no way to it that had one
+function cutsOff(house: SavedHouse, index: number, pieces: PlacedPiece[]): boolean {
+    const rooms = house.rooms.map((room, i) => (i === index ? { ...room, pieces } : room));
+    const count = (of: SavedHouse) => getCutOffRooms(getHousePlan(of)).length;
+    return count({ ...house, rooms }) > count(house);
+}
+
+// What's left to pay for so much of a piece, once what's stored of it is used
+export function getPieceCost(house: SavedHouse, key: string, units: number): number {
+    return getUnitCost(key) * Math.max(units - countStored(house, key), 0);
+}
+
+// What's wrong with putting a piece in a room, in place of the one at `at` if that's given
+export function findFurnishProblem(
+    save: SaveData,
+    index: number,
+    piece: PlacedPiece,
+    at?: number,
+): FurnishProblem | undefined {
+    const house = save.house;
+    const saved = house?.rooms[index];
+    const room = saved && HOUSE_ROOM_BY_ID.get(saved.id);
+    const furniture = getFurniture(piece[0]);
+    if (!house || !room || !furniture) {
+        return "outside";
+    }
+    const old = at === undefined ? undefined : saved.pieces?.[at];
+    const isOwned = old?.[0] === piece[0] || countStored(house, piece[0]) > 0;
+    if (!isOwned && !hasKind(house, furniture.kind)) {
+        return "locked";
+    }
+    if (!isOwned && !meetsHouseNeed(save, furniture.piece.needs)) {
+        return "need";
+    }
+    const problem = findPlacingProblem(room, saved.pieces ?? [], piece, at);
+    if (problem) {
+        return problem;
+    }
+    if (room.outdoors && saved.at && cutsOff(house, index, withPiece(saved, piece, at))) {
+        return "way";
+    }
+    if (!canHoldPieces(house, [piece], old && [old])) {
+        return "house";
+    }
+    const had = old?.[0] === piece[0] ? countUnits(old) : 0;
+    return save.coins < getPieceCost(house, piece[0], countUnits(piece) - had)
+        ? "coins"
+        : undefined;
+}
+
+// Puts so much of a piece in storage, or takes it out, down to none
+function store(house: SavedHouse, key: string, units: number): void {
+    const { [key]: had = 0, ...rest } = house.stored ?? {};
+    const left = Math.max(had + units, 0);
+    house.stored = left > 0 ? { ...rest, [key]: left } : rest;
+    if (Object.keys(house.stored).length === 0) {
+        delete house.stored;
+    }
+}
+
+// Puts a piece in a room, from storage or bought, in place of the one at `at` if that's given:
+// moved, turned, made bigger or smaller, or another of its kind. What's over goes into storage.
+export function putPiece(save: SaveData, index: number, piece: PlacedPiece, at?: number): boolean {
+    if (findFurnishProblem(save, index, piece, at)) {
+        return false;
+    }
+    const house = save.house!;
+    const room = house.rooms[index];
+    const old = at === undefined ? undefined : room.pieces![at];
+    if (old) {
+        store(house, old[0], countUnits(old));
+    }
+    const units = countUnits(piece);
+    save.coins -= getPieceCost(house, piece[0], units);
+    store(house, piece[0], -units);
+    room.pieces = withPiece(room, piece, at);
+    return true;
+}
+
+// Puts a piece away
+export function storePiece(house: SavedHouse, index: number, at: number): boolean {
+    const room = house.rooms[index];
+    const piece = room?.pieces?.[at];
+    if (!piece) {
+        return false;
+    }
+    store(house, piece[0], countUnits(piece));
+    setPieces(
+        room,
+        room.pieces!.filter((_, i) => i !== at),
+    );
+    return true;
+}
+
+function setPieces(room: SavedRoom, pieces: PlacedPiece[]): void {
+    if (pieces.length > 0) {
+        room.pieces = pieces;
+    } else {
+        delete room.pieces;
+    }
+}
+
+// A piece of the house: its room's place in the house's, and its own in the room's
+export type PiecePlace = { room: number; piece: number };
+
+// What putting a piece in a room comes to, and what's wrong with it if it can't go there. from: the
+// one it's instead of, in that room or another.
+export function tryPiece(
+    save: SaveData,
+    index: number,
+    piece: PlacedPiece,
+    from?: PiecePlace,
+): { cost: number; problem?: FurnishProblem } {
+    if (!save.house) {
+        return { cost: 0, problem: "outside" };
+    }
+    // As it'd be with the old one away, on a copy
+    const house = { ...save.house, rooms: save.house.rooms.map((room) => ({ ...room })) };
+    if (from) {
+        storePiece(house, from.room, from.piece);
+    }
+    return {
+        cost: getPieceCost(house, piece[0], countUnits(piece)),
+        problem: findFurnishProblem({ ...save, house }, index, piece),
+    };
+}
+
+// Puts a piece in a room in place of one from that room or another: moved there, or swapped for it
+export function movePiece(
+    save: SaveData,
+    from: PiecePlace,
+    index: number,
+    piece: PlacedPiece,
+): boolean {
+    const house = save.house;
     if (
-        !room ||
-        !piece ||
-        ownsPiece(room, slotId, pieceId) ||
-        !meetsHouseNeed(save, piece.needs) ||
-        !pay(save, piece.cost)
+        !house?.rooms[from.room]?.pieces?.[from.piece] ||
+        tryPiece(save, index, piece, from).problem
     ) {
         return false;
     }
-    room.owned = {
-        ...room.owned,
-        [slotId]: [...(room.owned?.[slotId] ?? []), pieceId],
-    };
-    room.slots = { ...room.slots, [slotId]: pieceId };
-    return true;
+    if (from.room === index) {
+        return putPiece(save, index, piece, from.piece);
+    }
+    storePiece(house, from.room, from.piece);
+    return putPiece(save, index, piece);
 }
 
-// Puts a piece that's owned on show, or clears the slot
-export function showPiece(house: SavedHouse, index: number, slotId: string, pieceId?: string) {
+export function emptyRoom(house: SavedHouse, index: number): boolean {
     const room = house.rooms[index];
-    if (!room || !getSlot(room, slotId)) {
+    if (!room?.pieces) {
         return false;
     }
-    if (pieceId === undefined) {
-        const { [slotId]: _, ...rest } = room.slots ?? {};
-        room.slots = rest;
-        return true;
+    for (const piece of room.pieces) {
+        store(house, piece[0], countUnits(piece));
     }
-    if (!ownsPiece(room, slotId, pieceId)) {
-        return false;
-    }
-    room.slots = { ...room.slots, [slotId]: pieceId };
+    delete room.pieces;
     return true;
 }
 
-function getSlot(room: SavedRoom | undefined, slotId: string): HouseSlotDef | undefined {
-    return room && HOUSE_ROOM_BY_ID.get(room.id)?.slots.find((slot) => slot.id === slotId);
+// What it costs to have a room furnished as it comes, with what's stored used first
+export function getFurnishCost(house: SavedHouse, room: HouseRoomDef): number {
+    const units = new Map<string, number>();
+    for (const piece of room.furnished) {
+        units.set(piece[0], (units.get(piece[0]) ?? 0) + countUnits(piece));
+    }
+    return [...units].reduce((sum, [key, count]) => sum + getPieceCost(house, key, count), 0);
+}
+
+// Furnishes an empty room as it comes
+export function furnishRoom(save: SaveData, index: number): boolean {
+    const house = save.house;
+    const saved = house?.rooms[index];
+    const room = saved && HOUSE_ROOM_BY_ID.get(saved.id);
+    if (
+        !house ||
+        !room ||
+        saved.pieces ||
+        !canHoldPieces(house, room.furnished) ||
+        !pay(save, getFurnishCost(house, room))
+    ) {
+        return false;
+    }
+    for (const piece of room.furnished) {
+        store(house, piece[0], -countUnits(piece));
+    }
+    saved.pieces = [...room.furnished];
+    return true;
+}
+
+// The furniture as it is, to go back to
+export type FurnitureMark = {
+    rooms: { id: string; pieces?: readonly PlacedPiece[] }[];
+    stored?: Record<string, number>;
+    coins: number;
+};
+
+export function markFurniture({ house, coins }: SaveData): FurnitureMark {
+    return {
+        rooms: house!.rooms.map(({ id, pieces }) => ({ id, pieces })),
+        stored: house!.stored,
+        coins,
+    };
+}
+
+// Puts the furniture back as it was, for what it's cost since. spent: that, for coins that have
+// changed for other reasons as well.
+export function undoFurniture(
+    save: SaveData,
+    { rooms, stored, coins }: FurnitureMark,
+    spent = coins - save.coins,
+): boolean {
+    const house = save.house;
+    // Nothing else may have changed: a room's known by its place
+    if (!house || rooms.some(({ id }, i) => house.rooms[i]?.id !== id)) {
+        return false;
+    }
+    rooms.forEach(({ pieces }, i) => setPieces(house.rooms[i], [...(pieces ?? [])]));
+    if (stored) {
+        house.stored = stored;
+    } else {
+        delete house.stored;
+    }
+    save.coins += spent;
+    return true;
 }
 
 export function ownsStyle(house: SavedHouse, id: string): boolean {
@@ -650,6 +946,9 @@ export function useUpHouseRun(save: SaveData): void {
 
 // ---- From a save ----
 
+// As much of a piece as there's any use for
+const MAX_STORED = 9_999;
+
 // A listing's key, which the owner's game makes (client/HouseDirectory.ts)
 export const HOUSE_KEY = /^[A-Za-z0-9_-]{32}$/;
 
@@ -678,7 +977,7 @@ function known<T extends string>(raw: unknown, isKnown: (id: string) => boolean)
         : [];
 }
 
-function cleanRoom(raw: unknown): SavedRoom | undefined {
+function cleanRoom(raw: unknown): { room: SavedRoom; loose: PlacedPiece[] } | undefined {
     if (!isRecord(raw) || typeof raw.id !== "string") {
         return undefined;
     }
@@ -694,25 +993,30 @@ function cleanRoom(raw: unknown): SavedRoom | undefined {
     if (turn > 0) {
         room.turn = turn;
     }
-    const owned: Record<string, string[]> = {};
-    const slots: Record<string, string> = {};
-    for (const slot of def.slots) {
-        const pieces = known(isRecord(raw.owned) ? raw.owned[slot.id] : undefined, (id) =>
-            Boolean(getPiece(slot, id)),
-        );
-        if (pieces.length > 0) {
-            owned[slot.id] = pieces;
-            const shown = isRecord(raw.slots) ? raw.slots[slot.id] : undefined;
-            if (typeof shown === "string" && pieces.includes(shown)) {
-                slots[slot.id] = shown;
-            }
+    const { pieces, loose } = cleanPieces(def, raw.pieces);
+    setPieces(room, pieces);
+    return { room, loose };
+}
+
+// The pieces of a room that can stand where they are, and those that can't: a newer game's rules
+// can be other than this one's, and what's been paid for goes into storage rather than nowhere
+export function cleanPieces(
+    room: HouseRoomDef,
+    raw: unknown,
+): { pieces: PlacedPiece[]; loose: PlacedPiece[] } {
+    const pieces: PlacedPiece[] = [];
+    const loose: PlacedPiece[] = [];
+    for (const one of Array.isArray(raw) ? raw : []) {
+        if (!Array.isArray(one) || typeof one[0] !== "string" || !getFurniture(one[0])) {
+            continue;
         }
+        const [x = 0, y = 0, turn = 0, w = 1, h = 1] = one
+            .slice(1)
+            .map((n) => count(n, HOUSE_ROOM_TILES));
+        const piece = makePiece(one[0], x, y, turn, w, h);
+        (findPlacingProblem(room, pieces, piece) ? loose : pieces).push(piece);
     }
-    if (Object.keys(owned).length > 0) {
-        room.owned = owned;
-        room.slots = slots;
-    }
-    return room;
+    return { pieces, loose };
 }
 
 // A house as a save has it, with what this game doesn't know left out. Undefined for none, or for
@@ -752,13 +1056,14 @@ export function cleanHouse(raw: unknown): SavedHouse | undefined {
         rooms.push(room);
     };
     const saved = raw.rooms.map(cleanRoom);
+    const loose = saved.flatMap((it) => it?.loose ?? []);
     house.rooms.forEach((deed, i) => {
-        add(saved[i]?.id === deed.id ? saved[i]! : { ...deed });
+        const room = saved[i]?.room;
+        add(room?.id === deed.id ? room : { ...deed });
     });
-    for (const room of saved.slice(house.rooms.length)) {
-        const def = room && HOUSE_ROOM_BY_ID.get(room.id)!;
+    for (const { room } of saved.slice(house.rooms.length).flatMap((it) => it ?? [])) {
+        const def = HOUSE_ROOM_BY_ID.get(room.id)!;
         const holds =
-            def &&
             rooms.length < MAX_HOUSE_ROOMS &&
             rooms.filter(({ id }) => id === def.id).length < (def.max ?? 1);
         if (holds) {
@@ -766,6 +1071,12 @@ export function cleanHouse(raw: unknown): SavedHouse | undefined {
         }
     }
     house.rooms = rooms;
+    for (const [key, units] of Object.entries(isRecord(raw.stored) ? raw.stored : {})) {
+        if (getFurniture(key)) {
+            store(house, key, count(units, MAX_STORED));
+        }
+    }
+    loose.forEach((piece) => store(house, piece[0], countUnits(piece)));
     if (!rooms.some((room) => room.id === "garden" && room.at)) {
         putGardenDown(house);
     }

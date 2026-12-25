@@ -11,6 +11,7 @@ import { Coins } from "./Coins";
 import { CameraZoomSlider, Minimap } from "./GameUi";
 import "./House.css";
 import { HouseBuild } from "./HouseBuild";
+import { HouseHand } from "./HouseHand";
 import { ComfortList, FeastList, HouseToasts } from "./HouseParts";
 import { HouseGuest } from "./HouseVisit";
 import { KeyHint } from "./PadHint";
@@ -27,12 +28,24 @@ export function HouseRun({ ui, house, client }: Props): JSX.Element {
     const { save } = ui;
     const mine = house.shared === undefined;
     const value = house.shared?.value ?? (save.house ? getHouseValue(save.house) : 0);
-    const { window, near } = house;
+    const { window, near, hand } = house;
     return (
-        <div className={"ui-fill ui-run" + (window === "build" ? " ui-house-building" : "")}>
-            {isCoarsePointer && (
+        <div
+            className={
+                "ui-fill ui-run" +
+                (window === "build" ? " ui-house-building" : "") +
+                (hand ? " ui-house-carrying" : "")
+            }
+        >
+            {/* With furniture in hand, a finger's for that (client/HousePointer.ts) */}
+            {isCoarsePointer && !hand && (
                 <div className="ui-touch">
-                    <TouchStick client={client} />
+                    <TouchStick
+                        client={client}
+                        onTap={
+                            window === "build" ? (x, y) => client.pickFurniture(x, y) : undefined
+                        }
+                    />
                 </div>
             )}
             <div className="ui-house-top">
@@ -69,6 +82,7 @@ export function HouseRun({ ui, house, client }: Props): JSX.Element {
                         )}
                     </button>
                 )}
+                {hand && <HouseHand save={save} hand={hand} client={client} />}
                 <div className="ui-house-actions">
                     <button
                         className="ui-button"

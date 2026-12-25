@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getCutOffRooms, getPiece, getPlanComforts, isOnPlot } from "../core/house";
+import { cleanPieces, getCutOffRooms, getPlanComforts, isOnPlot } from "../core/house";
 import { decodeHouse, encodeHouse } from "../core/houseCode";
 import { CHARACTER_BY_ID } from "./characters";
 import { HOUSE_LAND_BY_ID, HOUSE_STYLE_BY_ID } from "./house";
@@ -15,15 +15,12 @@ describe("the show houses", () => {
             expect(HOUSE_LAND_BY_ID.has(plan.land)).toBe(true);
             expect(CHARACTER_BY_ID.has(character)).toBe(true);
             const cells = new Set<string>();
-            for (const { room, x, y, slots } of plan.rooms) {
+            for (const { room, x, y, pieces } of plan.rooms) {
                 expect(room).toBeDefined();
                 expect(isOnPlot(plan.plot, x, y)).toBe(true);
                 cells.add(`${x},${y}`);
-                for (const [slotId, pieceId] of Object.entries(slots)) {
-                    const slot = room.slots.find(({ id }) => id === slotId);
-                    expect(slot, `${room.id} ${slotId}`).toBeDefined();
-                    expect(getPiece(slot!, pieceId), `${slotId} ${pieceId}`).toBeDefined();
-                }
+                // Every piece is one there is, and can be where it is
+                expect(cleanPieces(room, pieces)).toEqual({ pieces, loose: [] });
             }
             expect(cells.size).toBe(plan.rooms.length);
             expect(getCutOffRooms(plan).map(({ room }) => room.id)).toEqual([]);
@@ -38,7 +35,12 @@ describe("the show houses", () => {
 
     it("go through a code as they are", () => {
         for (const { shared } of SHOW_HOUSES) {
-            expect(decodeHouse(encodeHouse(shared))?.plan).toEqual(shared.plan);
+            const { rooms, ...plan } = decodeHouse(encodeHouse(shared))!.plan;
+            expect(plan).toEqual({ ...shared.plan, rooms: undefined });
+            // A code has a room's pieces by what they are, so their order can change
+            const sorted = (list: typeof rooms) =>
+                list.map((room) => ({ ...room, pieces: room.pieces.map(String).sort() }));
+            expect(sorted(rooms)).toEqual(sorted(shared.plan.rooms));
         }
     });
 });

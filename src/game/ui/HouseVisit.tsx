@@ -15,10 +15,8 @@ import {
     houseLandName,
     houseName,
     houseRankName,
-    houseRoomName,
-    houseSlotName,
 } from "../content/house";
-import { getComfortSlot, getPieceIconLoc } from "../content/houseRooms";
+import { getComfortKind, getPieceIconLoc } from "../content/houseFurniture";
 import { dayKey } from "../content/periodicQuests";
 import { SHOW_HOUSES } from "../content/showHouses";
 import { getPlanComforts } from "../core/house";
@@ -33,7 +31,7 @@ import type { SaveData } from "../core/save";
 import { fmtNum, t, tp } from "../i18n";
 import { Coins } from "./Coins";
 import "./House.css";
-import { BonusLines, CoinsShort } from "./HouseParts";
+import { BonusLines, CoinsShort, describeComfortSource } from "./HouseParts";
 import { ItemIcon } from "./ItemIcon";
 import { releaseFocus } from "./menuKeys";
 
@@ -370,8 +368,7 @@ export function HouseGuest({
                 <div className="ui-house-cards">
                     {comforts.map(({ id, grade }) => {
                         const comfort = HOUSE_COMFORT_BY_ID.get(id)!;
-                        const { room, slot } = getComfortSlot(id)!;
-                        const piece = slot.pieces.find((p) => p.grade === grade)!;
+                        const piece = getComfortKind(id)!.pieces.find((p) => p.grade === grade)!;
                         const name = houseComfortName(comfort);
                         return (
                             <button
@@ -389,10 +386,7 @@ export function HouseGuest({
                                     <span className="ui-card-title">{name}</span>
                                     <BonusLines bonus={comfort.grades[grade - 1]} />
                                     <span className="ui-house-dim">
-                                        {t("ui.house.comfort_from", {
-                                            slot: houseSlotName(room, slot),
-                                            room: houseRoomName(room),
-                                        })}
+                                        {describeComfortSource(id)}
                                     </span>
                                     <Coins amount={HOUSE_REST_COST} />
                                     {!rested && <CoinsShort save={save} cost={HOUSE_REST_COST} />}

@@ -24,8 +24,8 @@ import {
     BLESSINGS as GAUNTLET_BLESSINGS,
 } from "../../src/game/content/gauntlet";
 import { HOUSE_FEASTS, HOUSE_LANDS, HOUSE_STYLES } from "../../src/game/content/house";
+import { getHouseLocIds } from "../../src/game/content/houseFurniture";
 import { HOUSE_MAP } from "../../src/game/content/houseMap";
-import { getHouseLocIds } from "../../src/game/content/houseRooms";
 import { CASKETS, GEAR, GEAR_SLOT_BY_ID, ITEMS } from "../../src/game/content/items";
 import { ALL_MAPS, getArenaRegion } from "../../src/game/content/maps";
 import { PASSIVES } from "../../src/game/content/passives";

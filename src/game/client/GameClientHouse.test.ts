@@ -4,7 +4,7 @@ import { HOUSE_MAP } from "../content/houseMap";
 import { SHOW_HOUSES } from "../content/showHouses";
 import { StatKey, emptyStats } from "../content/types";
 import { Sim, TICKS_PER_SECOND } from "../core/Sim";
-import { buyHouse, buyPiece, buyRoom, getHouseStats, toggleComfort } from "../core/house";
+import { buyHouse, buyRoom, getHouseStats, putPiece, toggleComfort } from "../core/house";
 import { SaveData, createSave } from "../core/save";
 import { makeGrid } from "../core/world/testGrid";
 import { DamageMeter } from "./DamageMeter";
@@ -21,7 +21,7 @@ function owner(): SaveData {
     save.coins = 1_000_000;
     buyHouse(save, [0, 0]);
     const room = buyRoom(save, "bedroom", [4, 3]);
-    buyPiece(save, room, "bed", "wooden");
+    putPiece(save, room, ["bed.wooden", 1, 1]);
     toggleComfort(save.house!, "bed");
     return save;
 }

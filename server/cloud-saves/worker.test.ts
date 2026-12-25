@@ -475,7 +475,7 @@ describe.skipIf(!sqlite)("cloud-save Worker with the production SQLite migration
     });
 
     it("turns away what isn't a house's code, key or id", async () => {
-        for (const code of ["", "short", "A".repeat(1201), "<b>not a code</b>", 5, undefined]) {
+        for (const code of ["", "short", "A".repeat(3201), "<b>not a code</b>", 5, undefined]) {
             expect((await request("PUT", "house", houseKey(1), { code })).status).toBe(400);
         }
         for (const key of [undefined, "nope", "k".repeat(33), "k".repeat(31) + "!"]) {

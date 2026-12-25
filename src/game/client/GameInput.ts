@@ -32,7 +32,7 @@ export class GameInput {
     }
 
     // Reads the controllers, once a frame. "run" while the player's moving,
-    // "menu" with anything over the run or no run at all.
+    // "build" while house furniture is, "menu" with anything over the run or no run at all.
     pollPads(now: number, mode: PadMode): void {
         if (mode !== this.padMode) {
             this.padMode = mode;

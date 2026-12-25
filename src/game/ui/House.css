@@ -265,6 +265,49 @@ h3.ui-house-name {
     color: var(--ui-yellow);
 }
 
+/* The furniture in hand (HouseHand.tsx), in place of the buttons under the house */
+.ui-house-carrying .ui-house-actions {
+    display: none;
+}
+
+.ui-house-hand {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px 16px;
+    max-width: calc(100% - 20px);
+    box-sizing: border-box;
+}
+
+/* As wide whatever it says, so the buttons stay put as the piece moves about */
+.ui-house-hand-what {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 250px;
+}
+
+.ui-house-hand-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.ui-house-hand-buttons .ui-button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.ui-house-size {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
 /* ---- The building panel: down the left, the house walked round beside it ---- */
 
 .ui-house-build {
@@ -338,9 +381,31 @@ h3.ui-house-name {
 }
 
 .ui-house-slot {
+    box-sizing: border-box;
     align-items: center;
     width: 100%;
     min-width: 0;
+}
+
+/* A piece in the room, with what can be done with it under it once it's picked */
+.ui-house-piece {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.ui-house-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.ui-house-price {
+    display: flex;
+    align-items: center;
+    gap: 6px;
 }
 
 /* What it needs isn't done yet: it can still be tried out, which says what that is */
@@ -348,8 +413,41 @@ h3.ui-house-name {
     color: var(--ui-text-locked);
 }
 
+.ui-house-list[hidden] {
+    display: none;
+}
+
+/* A kind of furniture in the shop, with its pieces under it while it's open */
+.ui-house-kind {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 4px 0;
+    text-align: left;
+}
+
+.ui-house-kind .ui-house-gives {
+    font-size: 14px;
+}
+
+.ui-house-kind-caret {
+    margin-left: auto;
+    border: 5px solid transparent;
+    border-top: 6px solid currentColor;
+    border-bottom: 0;
+}
+
+.ui-house-kind[aria-expanded="true"] {
+    color: var(--ui-yellow);
+}
+
+.ui-house-kind[aria-expanded="true"] .ui-house-kind-caret {
+    transform: rotate(180deg);
+}
+
 .ui-house-back {
     align-self: flex-start;
+    margin-bottom: 6px;
 }
 
 /* Always in view under the list it's picked from */
@@ -551,6 +649,15 @@ h3.ui-house-name {
         left: calc(46vw / var(--ui-scale));
     }
 
+    /* Out of the way of the furniture in hand */
+    .ui-house-carrying .ui-house-build {
+        display: none;
+    }
+
+    .ui-house-carrying .ui-house-bottom {
+        left: 0;
+    }
+
     .ui-house-bottom {
         bottom: calc(10px + var(--safe-bottom));
     }
@@ -569,5 +676,14 @@ h3.ui-house-name {
 
     .ui-house-building .ui-house-bottom {
         display: none;
+    }
+
+    .ui-house-carrying .ui-house-build {
+        display: none;
+    }
+
+    .ui-house-carrying .ui-house-bottom {
+        display: flex;
+        left: 0;
     }
 }

@@ -1,7 +1,14 @@
 import { getCutWall, isHouseWall } from "../../rs/config/loctype/LocOverrides";
-import { HOUSE_CELLS, HOUSE_STYLE_BY_ID, HouseSide } from "../content/house";
+import { HOUSE_CELLS, HOUSE_ROOM_TILES, HOUSE_STYLE_BY_ID } from "../content/house";
 import { HOUSE_MAP_X, HOUSE_MAP_Y, HOUSE_SQUARES } from "../content/houseMap";
-import { HousePlan, PlacedRoom, getPiece, getRoomSide, roomAt } from "../core/house";
+import { HousePlan, PlacedRoom, getArrival, getRoomSide, roomAt } from "../core/house";
+import {
+    HOUSE_SIDES,
+    HOUSE_SIDE_STEPS,
+    getPieceBox,
+    getRoomLocs,
+    turnPiece,
+} from "../core/housePlacing";
 import { Ground } from "./Ground";
 import { BIOMES, BiomeId } from "./biomes";
 import { getLocBlocking, getLocSize } from "./collision";
@@ -13,13 +20,13 @@ import { cutPrefab, rotatePrefab } from "./prefab";
 import type { BuildContext } from "./recipe";
 
 // Builds a player-owned house (content/house.ts) as a map of its own (content/houseMap.ts): each room cut from OSRS's
-// own room templates in the house's building style, turned, its furniture in place of the
-// template's markers, its doorways opened or walled up, and the country round it. It's built again
+// own room templates in the house's building style, turned, its doorways opened or walled up, its
+// furniture where its owner's put it, and the country round it. It's built again
 // each time something's changed (client/HouseSession.ts), so the land's scenery goes by a seed and
 // the plot's size alone, and never moves as rooms do.
 
 const SIZE = HOUSE_SQUARES * MAP_SQUARE_SIZE;
-export const ROOM_TILES = 8;
+export const ROOM_TILES = HOUSE_ROOM_TILES;
 // The plan's south-west corner, in grid tiles: it's in the middle of the middle square
 export const PLAN_X = MAP_SQUARE_SIZE + (MAP_SQUARE_SIZE - HOUSE_CELLS * ROOM_TILES) / 2;
 export const PLAN_Y = PLAN_X;
@@ -33,17 +40,17 @@ const LAND_BIOMES: Readonly<Record<string, BiomeId>> = {
     prifddinas: "elven",
 };
 
-// A slot as it's built, for picking it on screen and standing by it. World tiles.
+// A piece of furniture as it's built, for picking it on screen and standing by it. World tiles.
 export type HouseSpot = {
     cellX: number;
     cellY: number;
-    slotId: string;
-    // The piece in it, if any
-    pieceId?: string;
-    // The middle of what fills it, and the tiles across it
+    // Its place in its room's furniture
+    piece: number;
+    // Its south-west corner, and the tiles it takes
     x: number;
     y: number;
-    size: number;
+    w: number;
+    h: number;
 };
 
 export type BuiltHouse = {
@@ -55,28 +62,13 @@ export type BuiltHouse = {
     isFilled(x: number, y: number): boolean;
 };
 
-export type HouseBuildOptions = {
-    // Leaves OSRS's own ghostly markers in the empty slots, as its building mode does
-    markers?: boolean;
-};
-
 const toWorldX = (x: number) => HOUSE_MAP_X * MAP_SQUARE_SIZE + x;
 const toWorldY = (y: number) => HOUSE_MAP_Y * MAP_SQUARE_SIZE + y;
 
 const DOOR_MARKER = /^Door hotspot$/;
 const WINDOW_MARKER = /^Window( space)?$/;
-// Markers for what a house here doesn't have: stairs, a tip jar, the way between two rings
+// Its markers for furniture and stairs, a tip jar and the rest: a room comes with none of them
 const MARKER = /(space|hotspot|rack)$|^Nothing$/i;
-
-// Rotation is the side a wall stands on
-const WALL_SIDES: readonly HouseSide[] = ["west", "north", "east", "south"];
-// A tile over, on each of those sides
-const SIDE_STEPS = [
-    [-1, 0],
-    [0, 1],
-    [1, 0],
-    [0, -1],
-] as const;
 
 // The ground of the lot, in height units, with nothing under the house
 const GROUND_HEIGHT = 40;
@@ -85,23 +77,17 @@ const LAND_SEED = 6151;
 const TREES_FROM = 3;
 const HILLS_FROM = 10;
 
-type Slotted = { slotId: string; pieceId?: string };
-
-export function buildHouse(
-    plan: HousePlan,
-    context: BuildContext,
-    options: HouseBuildOptions = {},
-): BuiltHouse {
+export function buildHouse(plan: HousePlan, context: BuildContext): BuiltHouse {
     const ground = new Ground(SIZE, SIZE);
     const land = BIOMES[LAND_BIOMES[plan.land] ?? "meadow"];
     layLand(ground, land.ground);
 
     const spots: HouseSpot[] = [];
     for (const placed of plan.rooms) {
-        spots.push(...buildRoom(ground, plan, placed, context, options));
+        spots.push(...buildRoom(ground, plan, placed, context));
     }
     cutHiddenWalls(ground.grid, context);
-    const spawn = findSpawn(ground, plan);
+    const spawn = findSpawn(plan);
     settleOnLand(ground, growLand(plan, context), context);
 
     return {
@@ -123,7 +109,6 @@ function buildRoom(
     plan: HousePlan,
     placed: PlacedRoom,
     context: BuildContext,
-    { markers = false }: HouseBuildOptions,
 ): HouseSpot[] {
     const { room, turn } = placed;
     const style = HOUSE_STYLE_BY_ID.get(plan.style)!;
@@ -137,37 +122,12 @@ function buildRoom(
         { plane: style.level },
     );
 
-    // The furniture first, so that it's turned with the room by its own size
-    const slotted: (Slotted | undefined)[] = [];
-    const locs: PlacedLoc[] = [];
-    for (const loc of template.locs) {
-        // The levels over this one are other styles' rooms
-        if (loc.level !== 0) {
-            continue;
-        }
-        const slot = room.slots.find(({ spots }) => spots.includes(loc.id));
-        if (slot) {
-            const piece = getPiece(slot, placed.slots[slot.id]);
-            const id = typeof piece?.locs === "number" ? piece.locs : piece?.locs[loc.id];
-            if (id !== undefined) {
-                locs.push({ ...loc, id });
-                slotted.push({ slotId: slot.id, pieceId: piece!.id });
-            } else if (markers && !piece) {
-                locs.push(loc);
-                slotted.push({ slotId: slot.id });
-            }
-            continue;
-        }
+    // Its walls and what's in them. A garden's only its owner's, on the land's own grass.
+    template.locs = template.locs.filter((loc) => {
         const { name } = context.locs(loc.id);
-        const isOpening = DOOR_MARKER.test(name) || WINDOW_MARKER.test(name);
-        // A garden's own tufts of grass give way to the land's
-        if (isOpening ? room.outdoors : MARKER.test(name) || room.outdoors) {
-            continue;
-        }
-        locs.push(loc);
-        slotted.push(undefined);
-    }
-    template.locs = locs;
+        // The levels over this one are other styles' rooms
+        return loc.level === 0 && !room.outdoors && (isOpening(name) || !MARKER.test(name));
+    });
     const turned = rotatePrefab(template, turn, context.locs);
 
     const baseX = PLAN_X + placed.x * ROOM_TILES;
@@ -178,47 +138,29 @@ function buildRoom(
         reserve(ground, baseX, baseY);
     }
 
-    const filled = new Map<string, { pieceId?: string; tiles: [number, number][] }>();
-    turned.locs.forEach((loc, i) => {
-        const at = slotted[i];
-        const id = at ? loc.id : getOpening(loc, plan, placed, context);
-        if (id === undefined) {
-            return;
+    for (const loc of turned.locs) {
+        const id = getOpening(loc, plan, placed, context);
+        if (id !== undefined) {
+            ground.grid.locs.push({ ...loc, id, x: baseX + loc.x, y: baseY + loc.y });
         }
-        const put = { ...loc, id, x: baseX + loc.x, y: baseY + loc.y };
+    }
+    const pieces = placed.pieces.map((piece) => turnPiece(piece, turn));
+    for (const { id, type, rotation, x, y } of getRoomLocs(pieces)) {
+        const put = { id, type, rotation, level: 0, x: baseX + x, y: baseY + y };
         const info = context.locs(id);
         ground.grid.locs.push(put);
-        if (getLocBlocking(put.type, info) === "tiles") {
+        if (getLocBlocking(type, info) === "tiles") {
             ground.occupy(put, info);
         }
-        if (at) {
-            const [w, h] = getLocSize(put, info);
-            const entry = filled.get(at.slotId) ?? { pieceId: at.pieceId, tiles: [] };
-            entry.tiles.push([put.x, put.y], [put.x + w, put.y + h]);
-            filled.set(at.slotId, entry);
-        }
-    });
-
-    return [...filled].map(([slotId, { pieceId, tiles }]) => {
-        const xs = tiles.map(([x]) => x);
-        const ys = tiles.map(([, y]) => y);
-        const [x0, x1, y0, y1] = [
-            Math.min(...xs),
-            Math.max(...xs),
-            Math.min(...ys),
-            Math.max(...ys),
-        ];
-        return {
-            cellX: placed.x,
-            cellY: placed.y,
-            slotId,
-            pieceId,
-            x: toWorldX((x0 + x1) / 2),
-            y: toWorldY((y0 + y1) / 2),
-            size: Math.max(x1 - x0, y1 - y0),
-        };
+    }
+    return pieces.map((piece, i) => {
+        const { x, y, w, h } = getPieceBox(piece);
+        const at = { x: toWorldX(baseX + x), y: toWorldY(baseY + y) };
+        return { cellX: placed.x, cellY: placed.y, piece: i, ...at, w, h };
     });
 }
+
+const isOpening = (name: string) => DOOR_MARKER.test(name) || WINDOW_MARKER.test(name);
 
 // What stands where a template has a doorway or a window, by what's on the other side: nothing in
 // a doorway that leads somewhere, and no window into the next room
@@ -234,11 +176,11 @@ function getOpening(
         return loc.id;
     }
     const { wall, window } = HOUSE_STYLE_BY_ID.get(plan.style)!;
-    const side = WALL_SIDES[loc.rotation];
+    const side = HOUSE_SIDES[loc.rotation];
     if (isDoor) {
         return getRoomSide(plan, placed, side) === "wall" ? wall : undefined;
     }
-    const [dx, dy] = SIDE_STEPS[loc.rotation];
+    const [dx, dy] = HOUSE_SIDE_STEPS[loc.rotation];
     const next = roomAt(plan, placed.x + dx, placed.y + dy);
     return next && !next.room.outdoors ? wall : window;
 }
@@ -266,12 +208,12 @@ function cutHiddenWalls(grid: TileGrid, context: BuildContext): void {
         }
         const sides = sidesOf(loc);
         const outer = sides.every((side) => {
-            const [dx, dy] = SIDE_STEPS[side & 3];
+            const [dx, dy] = HOUSE_SIDE_STEPS[side & 3];
             return walls.has(keyOf(loc.x + dx, loc.y + dy, side + 2));
         });
         // Along a straight wall both ways, and off each arm of a corner
         const goesOn = (side: number, along: number) => {
-            const [dx, dy] = SIDE_STEPS[along & 3];
+            const [dx, dy] = HOUSE_SIDE_STEPS[along & 3];
             return walls.has(keyOf(loc.x + dx, loc.y + dy, side));
         };
         const { rotation } = loc;
@@ -309,24 +251,12 @@ function reserve(ground: Ground, baseX: number, baseY: number): void {
     }
 }
 
-// In the first garden, by its south side, or as near there as there's an open tile
-function findSpawn(ground: Ground, plan: HousePlan): { x: number; y: number } {
-    const garden = plan.rooms.find(({ room }) => room.id === "garden") ?? plan.rooms[0];
-    const baseX = PLAN_X + garden.x * ROOM_TILES;
-    const baseY = PLAN_Y + garden.y * ROOM_TILES;
-    const middle = (ROOM_TILES - 1) / 2;
-    let best = { x: baseX + 4, y: baseY + 1 };
-    let bestDistance = Infinity;
-    for (let y = 0; y < ROOM_TILES; y++) {
-        for (let x = 0; x < ROOM_TILES; x++) {
-            const distance = Math.abs(x - middle) + Math.abs(y - 1) * 1.5;
-            if (!ground.occupied[ground.tile(baseX + x, baseY + y)] && distance < bestDistance) {
-                best = { x: baseX + x, y: baseY + y };
-                bestDistance = distance;
-            }
-        }
-    }
-    return { x: best.x + 0.5, y: best.y + 0.5 };
+function findSpawn(plan: HousePlan): { x: number; y: number } {
+    const { placed, x, y } = getArrival(plan);
+    return {
+        x: PLAN_X + placed.x * ROOM_TILES + x + 0.5,
+        y: PLAN_Y + placed.y * ROOM_TILES + y + 0.5,
+    };
 }
 
 // ---- The country round it ----

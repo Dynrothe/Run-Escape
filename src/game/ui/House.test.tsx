@@ -4,14 +4,24 @@ import { useState } from "react";
 
 import type { GameClient } from "../client/GameClient";
 import type { UiSnapshot } from "../client/GameStore";
+import { HouseBuilder } from "../client/HouseBuilder";
 import type { HouseDirectoryView } from "../client/HouseDirectory";
-import { HousePreview, HouseSession } from "../client/HouseSession";
+import type { HousePreview, HouseView } from "../client/HouseSession";
 import { HOUSE_DEED_COST, HOUSE_REST_COST, HOUSE_STYLES, houseName } from "../content/house";
+import { HOUSE_ROOM_BY_ID } from "../content/houseRooms";
 import { SHOW_HOUSES } from "../content/showHouses";
-import { buyHouse, buyPiece, buyRoom, getHousePlan } from "../core/house";
+import {
+    buyHouse,
+    buyRoom,
+    findRoomIndex,
+    getFurnishCost,
+    getHousePlan,
+    putPiece,
+} from "../core/house";
 import { decodeHouse, encodeHouse, getSharedHouse } from "../core/houseCode";
 import { SaveData, createSave } from "../core/save";
 import { HouseBuild } from "./HouseBuild";
+import { HouseHand } from "./HouseHand";
 import { HouseScreen } from "./HouseScreen";
 import { HouseGuest } from "./HouseVisit";
 
@@ -29,7 +39,12 @@ function owner(coins = 1_000_000): SaveData {
 // The screen as the client has it: what's done to the house is in the save, and shown at once
 function setUp(
     save: SaveData,
-    show: (client: GameClient, save: SaveData, preview?: HousePreview) => JSX.Element,
+    show: (
+        client: GameClient,
+        save: SaveData,
+        builder: HouseBuilder,
+        preview?: HousePreview,
+    ) => JSX.Element,
     parts: Partial<Record<keyof GameClient, unknown>> = {},
 ) {
     const calls = {
@@ -49,7 +64,13 @@ function setUp(
             update();
             return done;
         },
-        previewPiece(next: HousePreview | undefined) {
+        furnish(act: (builder: HouseBuilder) => boolean) {
+            const done = act(builder);
+            update();
+            return done;
+        },
+        placeFurniture: () => client.furnish((builder) => builder.place()),
+        previewHouse(next: HousePreview | undefined) {
             preview = next;
             update();
         },
@@ -59,13 +80,18 @@ function setUp(
         ...calls,
         ...parts,
     } as unknown as GameClient;
+    const builder = new HouseBuilder(
+        () => save,
+        (change) => client.changeHouse(change),
+        () => {},
+    );
     function Host() {
         const [, setCount] = useState(0);
         update = () => setCount((n) => n + 1);
-        return show(client, save, preview);
+        return show(client, save, builder, preview);
     }
     render(<Host />);
-    return { client, save, redraw: () => act(() => update()), ...calls };
+    return { client, save, builder, redraw: () => act(() => update()), ...calls };
 }
 
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
@@ -101,7 +127,7 @@ describe("the House screen", () => {
         openScreen(save);
         expect(screen.queryByRole("button", { name: /^Well rested/ })).toBeNull();
         cleanup();
-        buyPiece(save, room, "bed", "wooden");
+        putPiece(save, room, ["bed.wooden", 1, 1]);
         openScreen(save);
         press(/^Well rested/);
         expect(save.house!.comforts).toEqual(["bed"]);
@@ -194,70 +220,135 @@ describe("a rest at someone's house", () => {
 
 describe("building", () => {
     function build(save: SaveData, cell: [number, number] = [3, 3]) {
-        return setUp(save, (client, save, preview) => {
-            const session = new HouseSession();
-            session.preview = preview;
-            const view = {
+        return setUp(save, (client, save, builder, preview) => {
+            const view: HouseView = {
                 plan: getHousePlan(save.house!),
                 building: false,
-                window: "build" as const,
+                window: "build",
                 preview,
                 cell,
+                hand: builder.getHandView(),
+                picked: builder.picked,
+                canUndo: builder.canUndo,
             };
-            return <HouseBuild save={save} house={view} client={client} />;
+            return (
+                <>
+                    <HouseBuild save={save} house={view} client={client} />
+                    {view.hand && <HouseHand save={save} hand={view.hand} client={client} />}
+                </>
+            );
         });
     }
 
-    it("tries a piece out before it's bought, and puts an owned one up at once", () => {
-        const save = owner();
+    // A new house's parlour, with nothing in it
+    function parlour(save: SaveData) {
         const plan = getHousePlan(save.house!);
-        const parlour = plan.rooms.find(({ room }) => room.id === "parlour")!;
-        build(save, [parlour.x, parlour.y]);
-        const slot = parlour.room.slots[0];
-        press(new RegExp(`^${slot.name}`));
-        const [first, second] = slot.pieces;
+        const { x, y } = plan.rooms.find(({ room }) => room.id === "parlour")!;
+        const index = findRoomIndex(save.house!, x, y)!;
+        return { cell: [x, y] as [number, number], pieces: () => save.house!.rooms[index].pieces };
+    }
+
+    it("sells furniture a piece at a time, as it's put down", () => {
+        const save = owner();
+        const { cell, pieces } = parlour(save);
+        const { builder } = build(save, cell);
+        press("Add furniture");
         const { coins } = save;
-        press(new RegExp(`^${second.name}`));
+        press(/^Oak chair/);
+        // In hand, and not paid for
+        expect(builder.hand!.key).toBe("chair.oak");
         expect(save.coins).toBe(coins);
-        press("Cancel");
-        expect(screen.queryByRole("button", { name: /^Buy for/ })).toBeNull();
-        for (const piece of [first, second]) {
-            press(new RegExp(`^${piece.name}`));
-            press(/^Buy for/);
-        }
-        expect(save.coins).toBe(coins - first.cost - second.cost);
-        const shown = () => save.house!.rooms.find(({ id }) => id === "parlour")!.slots![slot.id];
-        expect(shown()).toBe(second.id);
-        press(new RegExp(`^${first.name}`));
-        expect(shown()).toBe(first.id);
-        expect(save.coins).toBe(coins - first.cost - second.cost);
+        press(/^Place/);
+        expect(pieces()).toHaveLength(1);
+        expect(save.coins).toBe(coins - 400);
+        // Another, which can't go where that one is
+        expect(screen.getByRole("button", { name: /^Place/ })).toBeDisabled();
+        act(() => void builder.step(1, 0));
+        press(/^Turn/);
+        press(/^Place/);
+        expect(pieces()).toHaveLength(2);
+        expect(pieces()![1][3]).toBe(4);
+        expect(save.coins).toBe(coins - 800);
+        press(/^Cancel/);
+        expect(builder.hand).toBeUndefined();
+        expect(save.coins).toBe(coins - 800);
     });
 
-    it("leaves a piece being tried behind in its room", () => {
-        const save = owner();
-        const bedrooms = [
-            [4, 3],
-            [2, 3],
-        ] as const;
-        for (const at of bedrooms) {
-            expect(buyRoom(save, "bedroom", at)).toBeGreaterThan(0);
-        }
-        const cell: [number, number] = [...bedrooms[0]];
-        const { redraw } = build(save, cell);
-        press(/^Bed/);
-        press(/^Oak bed/);
-        expect(screen.getByRole("button", { name: /^Buy for/ })).toBeInTheDocument();
-        [cell[0], cell[1]] = bedrooms[1];
+    it("says why a piece can't go somewhere, or be had", () => {
+        const save = owner(100);
+        const { cell } = parlour(save);
+        const { builder, redraw } = build(save, cell);
+        press("Add furniture");
+        press(/^Oak chair/);
+        expect(screen.getByRole("status")).toHaveTextContent("300 coins short");
+        expect(screen.getByRole("button", { name: /^Place/ })).toBeDisabled();
+        press(/^Cancel/);
+        press(/^Crude wooden chair/);
+        // Off the house
+        act(() => builder.pointAt(0, 0));
         redraw();
-        expect(screen.queryByRole("button", { name: /^Buy for/ })).toBeNull();
-        press(/^Bed/);
-        expect(screen.queryByRole("button", { name: /^Buy for/ })).toBeNull();
+        expect(screen.getByRole("status")).toHaveTextContent("one of your rooms");
+        // Not sold until there's a room that comes with it
+        expect(screen.queryByRole("button", { name: /^Bench/ })).toBeNull();
+        expect(screen.getByText("Bench").closest(".ui-card")).toHaveTextContent(
+            /^BenchComes with: /,
+        );
+    });
+
+    it("moves, turns, swaps and puts away what's in the room, and takes it back", () => {
+        const save = owner();
+        const { cell, pieces } = parlour(save);
+        putPiece(save, 1, ["chair.oak", 1, 1]);
+        expect(pieces()).toEqual([["chair.oak", 1, 1]]);
+        const { builder } = build(save, cell);
+        press(/^Oak chair/);
+        press("Turn");
+        expect(pieces()).toEqual([["chair.oak", 1, 1, 4]]);
+        press("Move");
+        act(() => void builder.step(1, 0));
+        press(/^Place/);
+        expect(pieces()).toEqual([["chair.oak", 2, 1, 4]]);
+        const { coins } = save;
+        press("Swap");
+        press(/^Teak armchair/);
+        expect(save.coins).toBe(coins);
+        press(/^Place/);
+        expect(pieces()).toEqual([["chair.teak_armchair", 2, 1, 4]]);
+        expect(save.coins).toBe(coins - 2_500);
+        expect(save.house!.stored).toEqual({ "chair.oak": 1 });
+        press("Put away");
+        expect(pieces()).toBeUndefined();
+        for (let i = 0; i < 4; i++) {
+            press("Undo");
+        }
+        expect(pieces()).toEqual([["chair.oak", 1, 1]]);
+        expect(save.coins).toBe(coins);
+        expect(save.house!.stored).toBeUndefined();
+        expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+    });
+
+    it("furnishes an empty room for you, and clears one", () => {
+        const save = owner();
+        const { cell, pieces } = parlour(save);
+        build(save, cell);
+        const room = HOUSE_ROOM_BY_ID.get("parlour")!;
+        const { coins } = save;
+        const cost = getFurnishCost(save.house!, room);
+        press(/^Furnish it for/);
+        expect(pieces()).toEqual(room.furnished);
+        expect(save.coins).toBe(coins - cost);
+        press("Put it all away");
+        expect(pieces()).toBeUndefined();
+        // All paid for already
+        press("Furnish it");
+        expect(save.coins).toBe(coins - cost);
+        expect(pieces()).toEqual(room.furnished);
     });
 
     it("keeps the highlight by what was last pressed, for the keyboard and a controller", async () => {
         const save = owner();
         const room = buyRoom(save, "bedroom", [4, 3]);
-        build(save, [4, 3]);
+        const { builder } = build(save, [4, 3]);
         // As a key or a pad presses it: with the focus on it
         const use = async (name: string | RegExp) => {
             const button = screen.getByRole("button", { name });
@@ -265,14 +356,19 @@ describe("building", () => {
             fireEvent.click(button);
             await act(async () => {});
         };
-        await use(/^Bed/);
-        expect(document.activeElement).toHaveTextContent(/^Wooden bed/);
-        await use(/^Oak bed/);
-        await use(/^Buy for/);
-        expect(save.house!.rooms[room].slots!.bed).toBe("oak");
-        expect(document.activeElement).toHaveTextContent(/^Oak bed/);
-        await use(/^. All furniture/);
-        expect(document.activeElement).toHaveTextContent(/^Bed/);
+        await use("Add furniture");
+        expect(document.activeElement).not.toBe(document.body);
+        const chair = screen.getByRole("button", { name: /^Oak chair/ });
+        await use(/^Oak chair/);
+        // The keys are the piece's while it's in hand, and come back to the list after it
+        (document.activeElement as HTMLElement).blur();
+        press(/^Place/);
+        await act(async () => {});
+        expect(builder.hand).toBeDefined();
+        expect(document.activeElement).toBe(document.body);
+        press(/^Cancel/);
+        await act(async () => {});
+        expect(document.activeElement).toBe(chair);
         fireEvent.click(screen.getByRole("tab", { name: "Rooms" }));
         const cell = screen.getByRole("button", { name: /^Bedroom/ });
         await use(/^Bedroom/);
@@ -283,6 +379,30 @@ describe("building", () => {
         (document.activeElement as HTMLElement).blur();
         fireEvent.click(screen.getAllByRole("button", { name: /^Bedroom/ })[0], { detail: 1 });
         expect(document.activeElement).toBe(document.body);
+    });
+
+    it("sells a room empty, or with its furniture", () => {
+        const save = owner();
+        build(save);
+        fireEvent.click(screen.getByRole("tab", { name: "Rooms" }));
+        const free = () =>
+            screen
+                .getAllByRole("button", { name: "Empty plot" })
+                .filter((cell) => !(cell as HTMLButtonElement).disabled);
+        const { coins } = save;
+        const kitchen = HOUSE_ROOM_BY_ID.get("kitchen")!;
+        const cost = kitchen.cost + getFurnishCost(save.house!, kitchen);
+        fireEvent.click(free()[0]);
+        press(/^Kitchen/);
+        press(/^Furnished, /);
+        expect(save.coins).toBe(coins - cost);
+        expect(save.house!.rooms.at(-1)!.pieces).toEqual(kitchen.furnished);
+        const { coins: left } = save;
+        fireEvent.click(free()[0]);
+        press(/^Bedroom/);
+        press(/^Empty, /);
+        expect(save.coins).toBe(left - HOUSE_ROOM_BY_ID.get("bedroom")!.cost);
+        expect(save.house!.rooms.at(-1)!.pieces).toBeUndefined();
     });
 
     it("buys, turns, moves and puts away rooms on the plan", () => {
@@ -297,7 +417,7 @@ describe("building", () => {
         const { coins } = save;
         press(/^Kitchen/);
         expect(save.coins).toBe(coins);
-        press(/^Buy for/);
+        press(/^Empty, /);
         expect(save.coins).toBeLessThan(coins);
         const kitchen = () => save.house!.rooms.find(({ id }) => id === "kitchen")!;
         const at = kitchen().at;

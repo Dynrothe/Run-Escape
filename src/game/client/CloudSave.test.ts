@@ -5,11 +5,13 @@ import { ALL_CARDS } from "../content/cards";
 import { COMBAT_TASKS } from "../content/combatTasks";
 import { ENEMIES } from "../content/enemies";
 import { HOUSE_LANDS, HOUSE_PLOTS, HOUSE_STYLES } from "../content/house";
+import { HOUSE_KINDS, getPieceKey } from "../content/houseFurniture";
 import { HOUSE_ROOMS } from "../content/houseRooms";
 import { MAPS } from "../content/maps";
 import { QUESTS } from "../content/quests";
 import { TROPHIES } from "../content/trophies";
-import { createHouse } from "../core/house";
+import { countPieces, createHouse } from "../core/house";
+import { getSampleRooms } from "../core/houseSamples";
 import {
     SaveData,
     compareGameVersions,
@@ -604,12 +606,21 @@ function fullSave(): SaveData {
     house.styles = ids(HOUSE_STYLES);
     house.lands = ids(HOUSE_LANDS);
     house.plot = HOUSE_PLOTS[HOUSE_PLOTS.length - 1].size;
+    // Every room there is, one with every piece of furniture there is, and more put away
+    const rooms = getSampleRooms();
     house.rooms = HOUSE_ROOMS.flatMap((room) =>
-        Array.from({ length: room.max ?? 1 }, () => ({
-            id: room.id,
-            owned: Object.fromEntries(room.slots.map((slot) => [slot.id, ids(slot.pieces)])),
-            slots: Object.fromEntries(room.slots.map((slot) => [slot.id, slot.pieces[0].id])),
-        })),
+        Array.from({ length: room.max ?? 1 }, () => {
+            const at = rooms.findIndex((sample) => sample.room === room);
+            const [sample] = at < 0 ? [] : rooms.splice(at, 1);
+            return {
+                id: room.id,
+                pieces: sample && [...sample.pieces],
+                ...(sample && { at: [sample.x, sample.y] as [number, number], turn: 1 }),
+            };
+        }),
+    );
+    house.stored = Object.fromEntries(
+        HOUSE_KINDS.flatMap((kind) => kind.pieces.map((piece) => [getPieceKey(kind, piece), 12])),
     );
     save.house = house;
     return migrateSave(JSON.parse(JSON.stringify(save)));
@@ -618,7 +629,7 @@ function fullSave(): SaveData {
 it("a save with everything in it, a full house too, fits what the Worker takes, with room to grow", () => {
     const save = fullSave();
     expect(save.house!.rooms.length).toBeGreaterThan(20);
-    expect(Object.keys(save.house!.rooms.at(-1)!.owned!).length).toBeGreaterThan(0);
+    expect(countPieces(save.house!)).toBeGreaterThan(300);
     const text = exportSave(save, "1.0.0", 0);
     expect(readSave(text)).toBeDefined();
     expect(text.length).toBeLessThan(MAX_SAVE_BYTES * 0.6);

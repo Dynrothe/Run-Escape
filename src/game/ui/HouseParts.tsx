@@ -8,23 +8,28 @@ import {
     HOUSE_FEAST_RUNS,
     HouseBonus,
     HouseFeastDef,
+    HouseNeed,
+    describeHouseNeed,
     getHouseRank,
     getNextHouseRank,
     houseComfortName,
     houseFeastName,
+    houseKindName,
     houseRankName,
     houseRoomName,
-    houseSlotName,
 } from "../content/house";
-import { getComfortSlot, getPieceIconLoc } from "../content/houseRooms";
+import { getComfortKind, getPieceIconLoc } from "../content/houseFurniture";
+import { HOUSE_ROOM_BY_ID } from "../content/houseRooms";
 import { formatStats } from "../content/stats";
 import {
     HousePlan,
     getActiveComforts,
     getFeastGrade,
+    getHouseNeedProgress,
     getHousePlan,
     getHouseValue,
     getPlanComforts,
+    getPlanFurniture,
     layFeast,
     toggleComfort,
 } from "../core/house";
@@ -68,6 +73,31 @@ export function CoinsShort({ save, cost }: { save: SaveData; cost: number }): JS
             {t("ui.house.coins_short", { n: fmtNum(cost - save.coins) })}
         </span>
     ) : null;
+}
+
+// What has to be done before it's sold, and how far along that is
+export function NeedLine({ save, need }: { save: SaveData; need: HouseNeed }): JSX.Element {
+    const [n, total] = getHouseNeedProgress(save, need);
+    return (
+        <span className="ui-card-short">
+            {total > 1
+                ? t("ui.house.need_progress", {
+                      need: describeHouseNeed(need),
+                      n: fmtNum(n),
+                      total: fmtNum(total),
+                  })
+                : describeHouseNeed(need)}
+        </span>
+    );
+}
+
+// The furniture a comfort comes from, and the first room it's sold with
+export function describeComfortSource(comfort: string): string {
+    const kind = getComfortKind(comfort)!;
+    return t("ui.house.comfort_from", {
+        slot: houseKindName(kind),
+        room: houseRoomName(HOUSE_ROOM_BY_ID.get(kind.rooms[0])!),
+    });
 }
 
 // Its rank and worth, and how far it is to the next
@@ -138,10 +168,10 @@ export function ComfortList({
             <div className="ui-house-cards">
                 {sorted.map((comfort) => {
                     const grade = given.get(comfort.id);
-                    const from = getComfortSlot(comfort.id)!;
+                    const from = getComfortKind(comfort.id)!;
                     const inUse = active.includes(comfort.id);
                     const name = houseComfortName(comfort);
-                    const piece = from.slot.pieces.find((p) => p.grade === (grade ?? 1));
+                    const piece = from.pieces.find((p) => p.grade === (grade ?? 1));
                     const body = (
                         <>
                             <ItemIcon locId={getPieceIconLoc(piece!)} standing size={36} />
@@ -157,10 +187,7 @@ export function ComfortList({
                                 <BonusLines bonus={comfort.grades[(grade ?? 1) - 1]} />
                                 {grade === undefined && (
                                     <span className="ui-house-dim">
-                                        {t("ui.house.comfort_from", {
-                                            slot: houseSlotName(from.room, from.slot),
-                                            room: houseRoomName(from.room),
-                                        })}
+                                        {describeComfortSource(comfort.id)}
                                     </span>
                                 )}
                             </span>
@@ -196,11 +223,7 @@ export function ComfortList({
 
 // Why a feast can't be laid here, coins aside
 function getFeastBlock(plan: HousePlan, feast: HouseFeastDef): string | undefined {
-    const uses = new Set(
-        plan.rooms.flatMap(({ room, slots }) =>
-            room.slots.filter(({ id }) => slots[id] !== undefined).map(({ use }) => use),
-        ),
-    );
+    const uses = new Set([...getPlanFurniture(plan)].map(({ kind }) => kind.use));
     if (!uses.has("cook")) {
         return t("ui.house.feast_needs_stove");
     }

@@ -11,6 +11,8 @@ the version in the corner).
   rooms, hundreds of pieces of furniture, twelve building styles, six places to live and bigger
   plots of land to spend your coins on, and you walk round it as you build. Moving, turning and
   putting away what you've bought is always free.
+- Furniture goes wherever you like in it: any piece on any tile of any room, turned as you please.
+  Lay rugs and floors, fence the garden, and put a throne in the kitchen.
 - Comforts: an altar, a rejuvenation pool, a combat ring and more give a small bonus on every run.
   The more your house is worth, the higher its rank, from a cottage to a castle, and the more of
   them you can use at once.
