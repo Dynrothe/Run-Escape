@@ -254,7 +254,10 @@ describe.skipIf(!sqlite)("cloud-save Worker with the production SQLite migration
             new Request("https://saves.example/v1/health", { headers: { Origin: origin } }),
             { ALLOWED_ORIGINS: origin },
         );
-        expect(await health.json()).toEqual({ service: "run-escape-cloud-saves" });
+        expect(await health.json()).toEqual({
+            service: "run-escape-cloud-saves",
+            houses: true,
+        });
         expect(health.headers.get("Access-Control-Allow-Origin")).toBe(origin);
     });
 
@@ -336,7 +339,7 @@ describe.skipIf(!sqlite)("cloud-save Worker with the production SQLite migration
     it("stores only what compresses like a save", async () => {
         const code = await newAccount();
         // Random text barely compresses: under the text limit, over the stored one
-        const junk = Buffer.from(crypto.getRandomValues(new Uint8Array(30_000))).toString("base64");
+        const junk = Buffer.from(crypto.getRandomValues(new Uint8Array(45_000))).toString("base64");
         expect(junk.length).toBeLessThan(MAX_SAVE_BYTES);
         const refused = await put(code, 0, saveText({ junk }));
         expect(refused.status).toBe(413);
@@ -344,7 +347,7 @@ describe.skipIf(!sqlite)("cloud-save Worker with the production SQLite migration
         // A save that big that's like a real one compresses well under it
         const big = saveText({
             enemyKills: Object.fromEntries(
-                Array.from({ length: 1500 }, (_, i) => [`enemy_${i}`, i]),
+                Array.from({ length: 2500 }, (_, i) => [`enemy_${i}`, i]),
             ),
         });
         expect(big.length).toBeGreaterThan(MAX_STORED_BYTES);
@@ -419,5 +422,163 @@ describe.skipIf(!sqlite)("cloud-save Worker with the production SQLite migration
         expect((await request("POST", "account/restore", next)).status).toBe(200);
         env.ACCOUNT_LIMITER = { limit: async () => ({ success: false }) };
         expect((await request("DELETE", "account", next)).status).toBe(429);
+    });
+
+    const houseKey = (n: number) => String(n).padStart(32, "k");
+    const putHouse = (key: string, code = "A".repeat(40)) => request("PUT", "house", key, { code });
+
+    it("puts a house up by its owner's key, and gives anyone its code and id only", async () => {
+        const key = houseKey(1);
+        const { id, guests } = await (await putHouse(key)).json();
+        expect(id).toMatch(/^[0-9a-f]{24}$/);
+        expect(guests).toBe(0);
+        // As it is now, under the same id
+        expect((await (await putHouse(key, "B".repeat(50))).json()).id).toBe(id);
+        const { popular, neighbours } = await (await request("GET", "houses")).json();
+        expect(popular).toEqual([]);
+        expect(neighbours).toEqual([{ id, code: "B".repeat(50), guests: 0 }]);
+        expect(JSON.stringify(db.prepare("SELECT * FROM houses").all())).not.toContain(key);
+        // The same again writes nothing till it's a week old
+        const intake = () => db.prepare("SELECT houses FROM daily_intake").all().at(-1)!.houses;
+        expect(intake()).toBe(2);
+        await putHouse(key, "B".repeat(50));
+        expect(intake()).toBe(2);
+        clock = now + 8 * DAY;
+        await putHouse(key, "B".repeat(50));
+        expect(intake()).toBe(1);
+        expect((await request("GET", "house", houseKey(2))).status).toBe(404);
+    });
+
+    it("keeps a closed house closed, whoever has an older copy of its key", async () => {
+        const key = houseKey(1);
+        const { id } = await (await putHouse(key)).json();
+        await request("POST", "house/rest", undefined, { id });
+        // The same answer each time: one can be lost on its way
+        for (let i = 0; i < 2; i++) {
+            const shut = await request("DELETE", "house", key);
+            expect(shut.status).toBe(200);
+            expect(await shut.json()).toEqual({ closed: true, guests: 1 });
+        }
+        for (const response of [await putHouse(key), await request("GET", "house", key)]) {
+            expect(response.status).toBe(410);
+            expect(await response.json()).toMatchObject({ closed: true, guests: 1 });
+        }
+        expect(await (await request("GET", "houses")).json()).toEqual({
+            popular: [],
+            neighbours: [],
+        });
+        const rest = await request("POST", "house/rest", undefined, { id });
+        expect(await rest.json()).toEqual({ counted: false });
+        // What it was is gone, and shutting it wasn't one of the day's houses
+        expect(db.prepare("SELECT code FROM houses").all()).toEqual([{ code: "" }]);
+        expect(db.prepare("SELECT houses FROM daily_intake").all().at(-1)!.houses).toBe(1);
+    });
+
+    it("turns away what isn't a house's code, key or id", async () => {
+        for (const code of ["", "short", "A".repeat(3201), "<b>not a code</b>", 5, undefined]) {
+            expect((await request("PUT", "house", houseKey(1), { code })).status).toBe(400);
+        }
+        for (const key of [undefined, "nope", "k".repeat(33), "k".repeat(31) + "!"]) {
+            expect((await request("PUT", "house", key, { code: "A".repeat(40) })).status).toBe(401);
+        }
+        for (const id of [undefined, 4, "' OR 1=1 --", "A".repeat(24)]) {
+            expect((await request("POST", "house/rest", undefined, { id })).status).toBe(400);
+        }
+        expect(count("houses")).toBe(0);
+    });
+
+    it("counts a house's guests, so many a day, for its owner to be paid for", async () => {
+        env.MAX_GUESTS_PER_HOUSE_PER_DAY = "2";
+        const key = houseKey(1);
+        const { id } = await (await putHouse(key)).json();
+        const rest = async (house = id) =>
+            (await (await request("POST", "house/rest", undefined, { id: house })).json()).counted;
+        expect([await rest(), await rest(), await rest()]).toEqual([true, true, false]);
+        expect(await rest("0".repeat(24))).toBe(false);
+        clock = now + DAY;
+        expect(await rest()).toBe(true);
+        expect(await (await request("GET", "house", key)).json()).toEqual({ id, guests: 3 });
+        // Changed, it keeps them
+        expect(await (await putHouse(key, "C".repeat(40))).json()).toEqual({ id, guests: 3 });
+        const { popular } = await (await request("GET", "houses")).json();
+        expect(popular).toEqual([{ id, code: "C".repeat(40), guests: 3 }]);
+        // Closing it says how many there were, for the last of the tips
+        expect(await (await request("DELETE", "house", key)).json()).toEqual({
+            closed: true,
+            guests: 3,
+        });
+    });
+
+    it("lists a dozen at random and the dozen most visited", async () => {
+        for (let i = 0; i < 30; i++) {
+            const { id } = await (await putHouse(houseKey(i))).json();
+            for (let n = 0; n < i % 16; n++) {
+                await request("POST", "house/rest", undefined, { id });
+            }
+        }
+        const seen = new Set<string>();
+        for (let i = 0; i < 40; i++) {
+            const { popular, neighbours } = await (await request("GET", "houses")).json();
+            expect(popular.map((h: any) => h.guests)).toEqual(
+                [15, 14, 13, 13, 12, 12, 11, 11, 10, 10, 9, 9].slice(0, 12),
+            );
+            expect(new Set(neighbours.map((h: any) => h.id)).size).toBe(12);
+            neighbours.forEach((h: any) => seen.add(h.id));
+        }
+        expect(seen.size).toBeGreaterThan(20);
+    });
+
+    it("caps the day's houses and guests, and limits each per address", async () => {
+        env.MAX_HOUSES_PER_DAY = "2";
+        env.MAX_HOUSE_GUESTS_PER_DAY = "1";
+        const { id } = await (await putHouse(houseKey(1))).json();
+        expect((await putHouse(houseKey(2))).status).toBe(200);
+        expect((await putHouse(houseKey(3))).status).toBe(503);
+        // Nor is one that's up changed
+        expect((await putHouse(houseKey(1), "Z".repeat(40))).status).toBe(503);
+        const rest = () => request("POST", "house/rest", undefined, { id });
+        expect((await (await rest()).json()).counted).toBe(true);
+        expect((await (await rest()).json()).counted).toBe(false);
+        clock = now + DAY;
+        expect((await putHouse(houseKey(3))).status).toBe(200);
+        // On a count of their own: they don't use up the address's new sync codes
+        const keys: string[] = [];
+        env.ACCOUNT_LIMITER = {
+            limit: async ({ key }: { key: string }) => (keys.push(key), { success: false }),
+        };
+        expect((await putHouse(houseKey(4))).status).toBe(429);
+        expect((await rest()).status).toBe(429);
+        expect(keys).toEqual(["house:unknown", "rest:unknown"]);
+        // Taking a house down isn't held up
+        expect((await request("DELETE", "house", houseKey(3))).status).toBe(200);
+    });
+
+    it("takes houses nobody's sent for a month off the list, with their guests kept", async () => {
+        const { id } = await (await putHouse(houseKey(1))).json();
+        await request("POST", "house/rest", undefined, { id });
+        clock = now + 20 * DAY;
+        await putHouse(houseKey(2));
+        const listed = async () => {
+            const { popular, neighbours } = await (await request("GET", "houses")).json();
+            return [popular.length, neighbours.length];
+        };
+        expect(await listed()).toEqual([1, 2]);
+        await prune(env, now + 31 * DAY);
+        expect(await listed()).toEqual([0, 1]);
+        expect((await (await request("GET", "house", houseKey(1))).json()).guests).toBe(1);
+        // Back as it was once its owner's game sends it, though it's the same house
+        expect((await (await putHouse(houseKey(1))).json()).guests).toBe(1);
+        expect(await listed()).toEqual([1, 2]);
+        // And gone altogether after half a year
+        await prune(env, now + 202 * DAY);
+        expect(count("houses")).toBe(0);
+    });
+
+    it("can be turned off", async () => {
+        env.HOUSES = "off";
+        expect((await request("GET", "houses")).status).toBe(404);
+        expect((await putHouse(houseKey(3))).status).toBe(404);
+        const health = await (await request("GET", "health")).json();
+        expect(health.houses).toBeUndefined();
     });
 });

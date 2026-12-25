@@ -1,3 +1,5 @@
+import type { WallCut } from "./wallFaces";
+
 // Locs a ScapeRune map needs that the cache doesn't quite have. A map places a loc by id and
 // nothing more, so the only way to get a bigger pumpkin onto one is to change the type. Every
 // thread reads this, which is why it's a constant and not sent to them. Only use ids that are
@@ -26,6 +28,8 @@ export type LocOverride = {
     // its lightness if set (a pale stone burnt as dark as a darker one)
     charred?: boolean;
     charLight?: number;
+    // A wall without the faces other walls hide (a loc of our own; wallFaces.ts)
+    wallCut?: WallCut;
 };
 
 // Locs of our own, past every id the cache has. They're placed by ScapeRune maps only, so nothing
@@ -53,6 +57,34 @@ const CACHE_LOCS = 1 << 18;
 export const BROKEN_CITY_WALL: [number, number] = [DERIVED_LOCS, DERIVED_LOCS + 2];
 export const BREACH_BRICKS: [number, number] = [DERIVED_LOCS + 1, DERIVED_LOCS + 3];
 const FALADOR_STONE_BURNT = 0.18;
+// A player-owned house's walls and windows (content/house.ts), of the styles whose walls are heavy:
+// up to 1,000 triangles a tile, and a phone sees some 200 tiles of wall. Each comes without its
+// ends, its outer side, or both, for where another wall hides them (scaperune/house.ts), which is
+// most of every one: a cabin's log wall goes from 740 to 76. The plain stone, whitewashed and
+// fremennik ones are left as they are.
+const HOUSE_WALLS = [
+    13098, 13099, 13011, 10816, 13116, 13117, 40862, 40863, 39883, 39884, 27082, 27083, 37467,
+    37468, 37469, 56155, 56156, 56157, 56151, 56153,
+];
+// The wooden and the fancy ones' ends don't quite meet
+const WHOLE_ENDS = new Set([13098, 13099, 13116, 13117]);
+const HOUSE_WALL_LOCS = DERIVED_LOCS + 16;
+const WALL_CUTS: readonly WallCut[] = [
+    { ends: true },
+    { outer: true },
+    { ends: true, outer: true },
+];
+
+export function isHouseWall(id: number): boolean {
+    return HOUSE_WALLS.includes(id);
+}
+
+// A house's wall without what's hidden of it, or the wall as it is when that's nothing
+export function getCutWall(id: number, { ends = false, outer = false }: WallCut): number {
+    const wall = HOUSE_WALLS.indexOf(id);
+    const cut = (ends && !WHOLE_ENDS.has(id) ? 1 : 0) + (outer ? 2 : 0);
+    return wall < 0 || cut === 0 ? id : HOUSE_WALL_LOCS + wall * WALL_CUTS.length + cut - 1;
+}
 
 export function getCharredLoc(id: number): number {
     return CHARRED_LOCS + id;
@@ -194,6 +226,12 @@ export const LOC_OVERRIDES: Map<number, LocOverride> = new Map([
         id,
         { base: [24220, 24221][i], charred: true, charLight: FALADOR_STONE_BURNT },
     ]),
+    ...HOUSE_WALLS.flatMap((base) =>
+        WALL_CUTS.map((wallCut): [number, LocOverride] => [
+            getCutWall(base, wallCut),
+            { base, wallCut },
+        ]).filter(([id]) => id !== base),
+    ),
     ...BREACH_BRICKS.map((id, i): [number, LocOverride] => [
         id,
         { base: [24219, 24218][i], charred: true, charLight: FALADOR_STONE_BURNT, walkable: true },

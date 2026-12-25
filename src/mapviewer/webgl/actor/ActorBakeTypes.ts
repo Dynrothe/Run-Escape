@@ -65,6 +65,10 @@ export type LocBakeRequest = {
     seqs?: number[];
     // Faces wholly lower than this (model units, down from its origin) left out
     cutBelow?: number;
+    // Its model for this loc type, for one with several (a fence's corner), mirrored as a corner's
+    // other half is
+    modelType?: number;
+    mirrored?: boolean;
 };
 
 // A model made into a floor's tile (the game's FloorSkinDef): a spot animation's model (with its

@@ -75,6 +75,11 @@ export class Steps {
         this.fill(0, 0, sizeX - 1, sizeY - 1);
     }
 
+    // After every tile may have (ArenaGrid.copyFrom)
+    refreshAll(): void {
+        this.fill(0, 0, this.sizeX - 1, this.sizeY - 1);
+    }
+
     // After a tile's changed (ArenaGrid.dropTile): the straight steps into it and out of it, and
     // the diagonals that go round its corners
     refresh(tileX: number, tileY: number): void {

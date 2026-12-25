@@ -3,7 +3,7 @@ import { CSSProperties, memo, useCallback, useEffect, useRef } from "react";
 import { isCoarsePointer } from "../../util/DeviceUtil";
 import { GameClient } from "../client/GameClient";
 import { InventorySlotView, UiSnapshot } from "../client/GameStore";
-import { STICK_RADIUS, SharedTaps } from "../client/GameTouch";
+import { STICK_RADIUS, SharedTaps, TAP_SLOP } from "../client/GameTouch";
 import { t } from "../i18n";
 import { AbilityButton, KitButtons } from "./AbilityButton";
 import { InventoryItem } from "./InventoryItem";
@@ -92,15 +92,18 @@ type Props = {
     client: GameClient;
 };
 
-// What a run needs on a touch screen. The whole screen is the stick, with the
-// buttons on top. Fingers go by pointer events on the zone, so the thumb stays
-// on the stick while another finger taps (a click wouldn't fire for that one,
+// The whole screen's the stick, with the buttons on top. Fingers go by pointer events on the zone,
+// so the thumb stays on the stick while another finger taps (a click wouldn't fire for that one,
 // which is why item taps finish on pointerup rather than click).
-export const TouchControls = memo(function TouchControls({
-    inventory,
-    overlay,
+// onTap: a finger put down and lifted again without moving it, in the window's pixels.
+export function TouchStick({
     client,
-}: Props): JSX.Element {
+    onTap,
+}: {
+    client: GameClient;
+    onTap?: (x: number, y: number) => void;
+}): JSX.Element {
+    const press = useRef<{ id: number; x: number; y: number } | undefined>(undefined);
     const base = useRef<HTMLDivElement>(null);
     const knob = useRef<HTMLDivElement>(null);
     const stick = client.input.stick;
@@ -133,6 +136,55 @@ export const TouchControls = memo(function TouchControls({
         };
     }, [stick, draw]);
 
+    return (
+        <>
+            <div
+                className="ui-touch-zone"
+                onPointerDown={(e) => {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    press.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+                    stick.down(e.pointerId, e.clientX, e.clientY);
+                    draw();
+                }}
+                onPointerMove={(e) => {
+                    const { current: tap } = press;
+                    if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > TAP_SLOP) {
+                        press.current = undefined;
+                    }
+                    stick.move(e.pointerId, e.clientX, e.clientY);
+                    draw();
+                }}
+                onPointerUp={(e) => {
+                    stick.up(e.pointerId);
+                    draw();
+                    if (press.current?.id === e.pointerId) {
+                        press.current = undefined;
+                        onTap?.(e.clientX, e.clientY);
+                    }
+                }}
+                onPointerCancel={(e) => {
+                    press.current = undefined;
+                    stick.up(e.pointerId);
+                    draw();
+                }}
+            />
+            <div
+                ref={base}
+                className="ui-stick"
+                style={{ "--stick": `${STICK_RADIUS}px` } as CSSProperties}
+            >
+                <div ref={knob} className="ui-stick-knob" />
+            </div>
+        </>
+    );
+}
+
+// What a run needs on a touch screen: the stick, and the buttons on top of it
+export const TouchControls = memo(function TouchControls({
+    inventory,
+    overlay,
+    client,
+}: Props): JSX.Element {
     // Turned upright mid-run the game's behind the rotate notice, so it waits
     useEffect(() => {
         const upright = window.matchMedia(ROTATE_QUERY);
@@ -148,33 +200,7 @@ export const TouchControls = memo(function TouchControls({
 
     return (
         <div className="ui-touch">
-            <div
-                className="ui-touch-zone"
-                onPointerDown={(e) => {
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                    stick.down(e.pointerId, e.clientX, e.clientY);
-                    draw();
-                }}
-                onPointerMove={(e) => {
-                    stick.move(e.pointerId, e.clientX, e.clientY);
-                    draw();
-                }}
-                onPointerUp={(e) => {
-                    stick.up(e.pointerId);
-                    draw();
-                }}
-                onPointerCancel={(e) => {
-                    stick.up(e.pointerId);
-                    draw();
-                }}
-            />
-            <div
-                ref={base}
-                className="ui-stick"
-                style={{ "--stick": `${STICK_RADIUS}px` } as CSSProperties}
-            >
-                <div ref={knob} className="ui-stick-knob" />
-            </div>
+            <TouchStick client={client} />
             <button
                 data-silent
                 className="ui-touch-pause"

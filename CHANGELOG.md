@@ -3,6 +3,26 @@
 What's changed in Run Escape, newest first. The game shows this on its title screen too (click
 the version in the corner).
 
+## Unreleased
+
+### Added
+
+- Your own house: buy a deed on the title screen's House, then build it room by room. There are 21
+  rooms, hundreds of pieces of furniture, twelve building styles, six places to live and bigger
+  plots of land to spend your coins on, and you walk round it as you build. Moving, turning and
+  putting away what you've bought is always free.
+- Furniture goes wherever you like in it: any piece on any tile of any room, turned as you please.
+  Lay rugs and floors, fence the garden, and put a throne in the kitchen.
+- Comforts: an altar, a rejuvenation pool, a combat ring and more give a small bonus on every run.
+  The more your house is worth, the higher its rank, from a cottage to a castle, and the more of
+  them you can use at once.
+- Feasts: with a stove and a dining table, a meal helps you through your next three runs.
+- Trophies for your walls that only those who've beaten the boss can buy, and a menagerie for your
+  pets to walk about in.
+- Visiting: go round someone else's house by its link or code, or from the list of open houses, and
+  rest there once a day to borrow one of its comforts. Open yours to visitors and each guest who
+  rests leaves you 100 coins. Nothing about it needs anyone else: a few houses are always open.
+
 ## 0.44.0 - 2026-12-22
 
 ### Added

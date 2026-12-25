@@ -1,4 +1,26 @@
-import { SaveData, compareGameVersions, createSave } from "../core/save";
+import { gzipSync } from "zlib";
+
+import { MAX_SAVE_BYTES, MAX_STORED_BYTES, readSave } from "../../../server/cloud-saves/schema.mjs";
+import { ALL_CARDS } from "../content/cards";
+import { COMBAT_TASKS } from "../content/combatTasks";
+import { ENEMIES } from "../content/enemies";
+import { HOUSE_LANDS, HOUSE_PLOTS, HOUSE_STYLES } from "../content/house";
+import { HOUSE_KINDS, getPieceKey } from "../content/houseFurniture";
+import { HOUSE_ROOMS } from "../content/houseRooms";
+import { MAPS } from "../content/maps";
+import { QUESTS } from "../content/quests";
+import { TROPHIES } from "../content/trophies";
+import { countPieces, createHouse } from "../core/house";
+import { getSampleRooms } from "../core/houseSamples";
+import {
+    SaveData,
+    compareGameVersions,
+    createSave,
+    exportSave,
+    importSave,
+    migrateSave,
+} from "../core/save";
+import { unlockEverything } from "../dev/unlockAll";
 import {
     CLOUD_STATE_KEY,
     CloudHost,
@@ -561,4 +583,58 @@ it("reads the Worker's answers field by field", () => {
     for (const bad of [undefined, null, "page", {}, { revision: -1 }, { revision: 1.5 }]) {
         expect(readMeta(bad), JSON.stringify(bad)).toBeUndefined();
     }
+});
+
+// Everything in the game bought, found and beaten: the longest a save gets, but for new content
+function fullSave(): SaveData {
+    const ids = (list: readonly { id: string }[]) => list.map(({ id }) => id);
+    const save = unlockEverything(createSave());
+    Object.assign(save, { runs: 5000, coins: 9_999_999, totalCoins: 99_999_999 });
+    ids(ENEMIES).forEach((id) => (save.enemyKills[id] = 12_345));
+    save.questsDone = ids(QUESTS);
+    save.trophies = ids(TROPHIES);
+    save.combatTasks = ids(COMBAT_TASKS);
+    save.cards = Object.fromEntries(ids(ALL_CARDS).map((id) => [id, 9]));
+    save.cardFoils = Object.fromEntries(ids(ALL_CARDS).map((id) => [id, 1]));
+    for (const id of ids(MAPS)) {
+        save.mapVictories[id] = 99;
+        save.hardVictories[id] = 9;
+        save.endlessBest[id] = { round: 12, seconds: 3999.5 };
+    }
+    save.houseRest = undefined;
+    const house = createHouse([0, 0]);
+    house.styles = ids(HOUSE_STYLES);
+    house.lands = ids(HOUSE_LANDS);
+    house.plot = HOUSE_PLOTS[HOUSE_PLOTS.length - 1].size;
+    // Every room there is, one with every piece of furniture there is, and more put away
+    const rooms = getSampleRooms();
+    house.rooms = HOUSE_ROOMS.flatMap((room) =>
+        Array.from({ length: room.max ?? 1 }, () => {
+            const at = rooms.findIndex((sample) => sample.room === room);
+            const [sample] = at < 0 ? [] : rooms.splice(at, 1);
+            return {
+                id: room.id,
+                pieces: sample && [...sample.pieces],
+                ...(sample && { at: [sample.x, sample.y] as [number, number], turn: 1 }),
+            };
+        }),
+    );
+    house.stored = Object.fromEntries(
+        HOUSE_KINDS.flatMap((kind) => kind.pieces.map((piece) => [getPieceKey(kind, piece), 12])),
+    );
+    save.house = house;
+    return migrateSave(JSON.parse(JSON.stringify(save)));
+}
+
+it("a save with everything in it, a full house too, fits what the Worker takes, with room to grow", () => {
+    const save = fullSave();
+    expect(save.house!.rooms.length).toBeGreaterThan(20);
+    expect(countPieces(save.house!)).toBeGreaterThan(300);
+    const text = exportSave(save, "1.0.0", 0);
+    expect(readSave(text)).toBeDefined();
+    expect(text.length).toBeLessThan(MAX_SAVE_BYTES * 0.6);
+    expect(gzipSync(text).byteLength).toBeLessThan(MAX_STORED_BYTES * 0.6);
+    // As an older game sends it
+    expect(readSave(exportSave(save, "1.0.0"))).toBeDefined();
+    expect(importSave(text, "1.0.0")).toEqual(importSave(exportSave(save, "1.0.0"), "1.0.0"));
 });

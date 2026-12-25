@@ -24,6 +24,8 @@ export function unitId(unit: SlimUnit): string {
     switch (unit.kind) {
         case "map":
             return `map:${unit.id}`;
+        case "house":
+            return `house:${unit.style}`;
         case "bake":
             return `bake:${unit.group}:${unit.requests[0].key}`;
         case "icons":

@@ -8,9 +8,10 @@ import { LoadedCache } from "../../src/mapviewer/Caches";
 import { ActorBakeLoader } from "../../src/mapviewer/webgl/actor/ActorBakeLoader";
 import { SdMapDataLoader } from "../../src/mapviewer/webgl/loader/SdMapDataLoader";
 import { getSdTextureIds } from "../../src/mapviewer/webgl/loader/TextureIndex";
-import { ItemIconLoader } from "../../src/mapviewer/worker/ItemIconLoader";
+import { ItemIconLoader, STANDING_LOC } from "../../src/mapviewer/worker/ItemIconLoader";
 import { loadMinimapData } from "../../src/mapviewer/worker/MinimapData";
 import { NpcHeadLoader } from "../../src/mapviewer/worker/NpcHeadLoader";
+import type { RegionDataInput } from "../../src/mapviewer/worker/RegionData";
 import { RegionDataLoader } from "../../src/mapviewer/worker/RegionDataLoader";
 import { RenderDataLoader } from "../../src/mapviewer/worker/RenderDataLoader";
 import { SoundLoader } from "../../src/mapviewer/worker/SoundLoader";
@@ -34,6 +35,8 @@ import { MAP_MARGIN, getMapSquares } from "./slim-squares";
 // fingerprint instead (slim-plan.ts), so changing them, or the waves and
 // bosses they import, extracts only those maps again.
 const SQUARES = new URL("../../src/game/scaperune/squares.ts", import.meta.url).href;
+// and the player-owned house's
+const HOUSES = new URL("./slim-house.ts", import.meta.url).href;
 
 // The map loaders draw minimap images on an OffscreenCanvas, which Node
 // doesn't have. Only what they read from the cache matters here.
@@ -121,6 +124,14 @@ class SlimLoader {
         switch (unit.kind) {
             case "map":
                 return this.loadMap(unit);
+            case "house": {
+                const { loadHouses }: typeof import("./slim-house") = await import(HOUSES);
+                await loadHouses(this.state.sceneBuilder, unit.style, (mapX, mapY) =>
+                    this.loadSquare(mapX, mapY, 0),
+                );
+                // The last of them, for the rest of what a map loads
+                return this.loadRegion(unit.region, 0);
+            }
             case "bake":
                 return this.load(this.bakeLoader, {
                     requests: unit.requests,
@@ -142,6 +153,9 @@ class SlimLoader {
                 // Stackables like coins have a model per stack size
                 return this.load(new ItemIconLoader(), {
                     requests: unit.objIds.flatMap((objId) => {
+                        if (objId < 0) {
+                            return [{ objId, count: STANDING_LOC }];
+                        }
                         const counts = this.state.objTypeLoader.load(objId).countCo ?? [];
                         return [1, ...counts.filter((count) => count > 1)].map((count) => ({
                             objId,
@@ -159,25 +173,16 @@ class SlimLoader {
             }: typeof import("../../src/game/scaperune/squares") = await import(SQUARES);
             installRecipeInSceneBuilder(this.state.sceneBuilder, unit.id);
         }
-        await this.load(new RegionDataLoader(), unit.region);
+        await this.loadRegion(unit.region, MAP_MARGIN);
+    }
 
-        const { plane, firstX, firstY, lastX, lastY } = getMapSquares(unit.region);
-        for (let mapX = firstX - MAP_MARGIN; mapX <= lastX + MAP_MARGIN; mapX++) {
-            for (let mapY = firstY - MAP_MARGIN; mapY <= lastY + MAP_MARGIN; mapY++) {
-                // GameWebGLRenderer's settings: keep them the same as the renderer's
-                await quietly(() =>
-                    this.load(this.mapLoader, {
-                        mapX,
-                        mapY,
-                        minLevel: plane,
-                        maxLevel: plane,
-                        loadObjs: false,
-                        loadNpcs: false,
-                        smoothTerrain: false,
-                        minimizeDrawCalls: false,
-                        loadedTextureIds: new Set<number>(),
-                    }),
-                );
+    private async loadRegion(region: RegionDataInput, margin: number): Promise<void> {
+        await this.load(new RegionDataLoader(), region);
+
+        const { plane, firstX, firstY, lastX, lastY } = getMapSquares(region);
+        for (let mapX = firstX - margin; mapX <= lastX + margin; mapX++) {
+            for (let mapY = firstY - margin; mapY <= lastY + margin; mapY++) {
+                await this.loadSquare(mapX, mapY, plane);
             }
         }
         // The minimap's images
@@ -186,6 +191,23 @@ class SlimLoader {
                 await loadMinimapData(this.state, mapX, mapY, plane, true);
             }
         }
+    }
+
+    private async loadSquare(mapX: number, mapY: number, plane: number): Promise<void> {
+        // GameWebGLRenderer's settings: keep them the same as the renderer's
+        await quietly(() =>
+            this.load(this.mapLoader, {
+                mapX,
+                mapY,
+                minLevel: plane,
+                maxLevel: plane,
+                loadObjs: false,
+                loadNpcs: false,
+                smoothTerrain: false,
+                minimizeDrawCalls: false,
+                loadedTextureIds: new Set<number>(),
+            }),
+        );
     }
 }
 

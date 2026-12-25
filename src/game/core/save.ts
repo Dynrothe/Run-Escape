@@ -79,6 +79,7 @@ import {
 import { WEAPONS } from "../content/weapons";
 import { getStarterCards } from "./cardRuns";
 import { addPlatinum, giveStarterCards, migrateCards, migrateKodaiCard } from "./cards";
+import { HouseRest, SavedHouse, cleanHouse, cleanHouseRest } from "./house";
 import { migratePeriodRecord } from "./periodicQuests";
 
 // Progress kept between runs: banked coins, permanent upgrades, unlocks and
@@ -257,6 +258,11 @@ export type SaveData = {
     cardsOnlyPet?: string;
     // Platinum tokens held (core/cards.ts): what packs are bought with, earned in runs apart from coins
     platinum?: number;
+    // The player-owned house (core/house.ts), once its deed's bought
+    house?: SavedHouse;
+    // A comfort borrowed at someone else's house, and the day (UTC) of the last rest at one
+    houseRest?: HouseRest;
+    houseRested?: string;
 };
 
 // What a record was set with: its run's invocation points and the relics on (content/relics.ts),
@@ -762,6 +768,17 @@ export function migrateSave(raw: unknown): SaveData {
         }
     }
     giveStarterCards(save, getStarterCards(getStartingCharacter(save)));
+    const house = cleanHouse(data.house);
+    if (house) {
+        save.house = house;
+    }
+    const rest = cleanHouseRest(data.houseRest);
+    if (rest) {
+        save.houseRest = rest;
+    }
+    if (typeof data.houseRested === "string" && /^\d{4}-\d\d-\d\d$/.test(data.houseRested)) {
+        save.houseRested = data.houseRested;
+    }
     return save;
 }
 
@@ -2022,9 +2039,9 @@ export function buyArmouryUpgrade(save: SaveData, itemId: string): boolean {
 }
 
 // A save as a file, to keep or to carry to another browser, marked with the
-// game that made it
-export function exportSave(save: SaveData, gameVersion: string): string {
-    return JSON.stringify({ ...save, gameVersion }, null, 2);
+// game that made it. indent: 0 for as short as it goes (cloud save, which has a size limit).
+export function exportSave(save: SaveData, gameVersion: string, indent = 2): string {
+    return JSON.stringify({ ...save, gameVersion }, null, indent);
 }
 
 // An exported save from a newer game than this one, which can't come in until

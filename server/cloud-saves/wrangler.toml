@@ -31,6 +31,18 @@ DELETED_RETENTION_DAYS = "7"
 # save; a player back after longer turns cloud save on again.
 INACTIVE_DAYS = "25"
 
+# The houses open to visitors (houses.mjs): "off" takes the list and everything about it away, and
+# the game then doesn't offer it
+HOUSES = "on"
+# Houses put up or changed, and rests taken at them, a day at most. Each is above what one address
+# can send in a day at its rate limit.
+MAX_HOUSES_PER_DAY = "2000"
+MAX_HOUSE_GUESTS_PER_DAY = "2000"
+# Rests a house is credited with a day at most, which the game pays its owner for
+MAX_GUESTS_PER_HOUSE_PER_DAY = "20"
+# A house its owner's game hasn't sent for this long goes. The game sends it again next time.
+HOUSE_DAYS = "30"
+
 # No database_id: the first `wrangler deploy` creates the database by this name, and the d1
 # commands find it by name.
 [[d1_databases]]
@@ -47,7 +59,8 @@ namespace_id = "11503"
 simple = { limit = 60, period = 60 }
 
 # New sync codes, and deletes, restores and new codes for old ones, per address: 1,440 a day at
-# most, under MAX_ACCOUNTS_PER_DAY and MAX_ACCOUNT_CHANGES_PER_DAY
+# most, under MAX_ACCOUNTS_PER_DAY and MAX_ACCOUNT_CHANGES_PER_DAY. Houses put up, and rests at
+# them, each go by it too, on their own count.
 [[ratelimits]]
 name = "ACCOUNT_LIMITER"
 namespace_id = "11504"

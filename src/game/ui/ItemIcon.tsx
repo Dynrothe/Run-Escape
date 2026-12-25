@@ -8,6 +8,7 @@ import {
     ItemIconLoader,
     ItemIconRequest,
     MAX_ICON_SCALE,
+    STANDING_LOC,
 } from "../../mapviewer/worker/ItemIconLoader";
 import {
     HEAD_SIZE,
@@ -339,8 +340,9 @@ type Props = (
     // A sprite on its own (an empty gear slot's), or nothing if the cache
     // hasn't got it
     | { objId?: undefined; spriteId: number }
-    // A loc's model from above (a floor symbol), drawn as an item is
-    | { objId?: undefined; spriteId?: undefined; locId: number }
+    // A loc's model from above (a floor symbol), drawn as an item is, or `standing`, as you'd see it
+    // in a room
+    | { objId?: undefined; spriteId?: undefined; locId: number; standing?: boolean }
 ) & {
     // Display height in pixels (icons are 36x32)
     size?: number;
@@ -348,7 +350,7 @@ type Props = (
     // Colours repainted on the item, as pairs of from and to: the customisable max cape's
     recolors?: readonly number[];
     // Drawn from the item's model at the size it's shown (a card's picture), smooth, rather than
-    // the client's small icon blown up. Not for a sprite or a loc, which stay as they are.
+    // the client's small icon blown up. Not for a sprite or a floor symbol, which stay as they are.
     large?: boolean;
 };
 
@@ -356,14 +358,15 @@ export function ItemIcon(props: Props): JSX.Element {
     const { spriteId, size = 32, count = 1, recolors, large = false } = props;
     // A loc's icon goes through as a negative item (ItemIconLoader.renderLocIcon)
     const objId = "locId" in props ? -props.locId : props.objId;
-    const stack = objId === 995 ? coinStackCount(count) : 1;
+    const standing = "locId" in props && props.standing === true;
+    const stack = standing ? STANDING_LOC : objId === 995 ? coinStackCount(count) : 1;
     const sprite =
         spriteId !== undefined && (objId === undefined || iconCache.getSprite(spriteId) !== "")
             ? spriteId
             : undefined;
     // A large drawing's scale: enough for the screen's pixels at the size it's shown
     const scale =
-        large && sprite === undefined && objId! >= 0
+        large && sprite === undefined && (standing || objId! >= 0)
             ? Math.max(1, Math.min(MAX_ICON_SCALE, Math.ceil((size * pixelRatio) / ICON_HEIGHT)))
             : 1;
     const key =
