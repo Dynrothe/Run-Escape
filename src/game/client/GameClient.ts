@@ -2503,6 +2503,11 @@ export class GameClient implements GameFrameHandler {
         this.setDisplay({ screenFilters });
     }
 
+    // Takes hold from the next frame (update)
+    toggleHideRoofs(): void {
+        this.setDisplay({ hideRoofs: !this.display.hideRoofs });
+    }
+
     // Takes hold from the next frame (update); the URL's ?sprites goes over it
     toggleSpriteMode(): void {
         this.setDisplay({ spriteMode: !this.display.spriteMode });
@@ -4402,6 +4407,15 @@ export class GameClient implements GameFrameHandler {
             );
             this.cameraOffsetY = this.cameraLean.y + pan.y + shake.y;
         }
+        // A cinematic looks where it likes; a run's camera leans off the hero, who's still what
+        // has to be seen
+        this.renderer.updateOverhead(
+            this.display.hideRoofs,
+            cinematic?.x ?? px,
+            cinematic?.height ?? ground - 0.6,
+            cinematic?.y ?? py,
+            camera,
+        );
         const lighting = sim.lighting;
         if (lighting) {
             // Lit round the view's middle, which a cinematic takes away from the player

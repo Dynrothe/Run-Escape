@@ -234,6 +234,8 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
     cullCellSize: number = 0;
     // Dev: off draws everything in a visible square, to compare frames
     cullCells: boolean = true;
+    // Leaves out what's on the floors over the ones drawn (OverheadFloors), with a cullCellSize
+    overheadHidden: boolean = false;
 
     // Map squares come with a minimap image, for the viewer's minimap
     skipMinimap: boolean = false;
@@ -1402,7 +1404,7 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
             const map = this.mapManager.visibleMaps[i];
             const dist = map.getMapDistance(cameraMapX, cameraMapY);
 
-            map.updateBoxVisibility(camera.frustum);
+            map.updateBoxVisibility(camera.frustum, this.overheadHidden);
 
             const isInteract = this.hoveredMapIds.has(map.id);
             const isLod = dist >= this.mapViewer.lodDistance;

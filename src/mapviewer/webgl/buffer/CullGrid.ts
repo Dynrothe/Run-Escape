@@ -71,6 +71,8 @@ export class CullGrid {
     readonly perSide: number;
 
     private readonly boxes: number[] = [];
+    // 1 for each box of what's on a floor above (ModelInfo.overhead)
+    private readonly overhead: number[] = [];
     private readonly cellBoxes = new Map<number, number>();
 
     constructor(
@@ -86,24 +88,26 @@ export class CullGrid {
     }
 
     // The box of the cell a point (model units) is in. Points outside the square
-    // go to the nearest cell.
-    cellBox(x: number, z: number): number {
+    // go to the nearest cell. What's overhead has a box of its own in each cell, so
+    // that it can be hidden without the rest.
+    cellBox(x: number, z: number, overhead = false): number {
         const units = this.cellSize * 128;
         const cellX = Math.min(Math.max(Math.floor(x / units), 0), this.perSide - 1);
         const cellZ = Math.min(Math.max(Math.floor(z / units), 0), this.perSide - 1);
-        const cell = cellX * this.perSide + cellZ;
+        const cell = (cellX * this.perSide + cellZ) * 2 + (overhead ? 1 : 0);
         const box = this.cellBoxes.get(cell);
         if (box !== undefined) {
             return box;
         }
-        const added = this.newBox();
+        const added = this.newBox(overhead);
         this.cellBoxes.set(cell, added);
         return added;
     }
 
     // A box of its own, for something too big to share a cell's
-    newBox(): number {
+    newBox(overhead = false): number {
         const box = this.boxCount;
+        this.overhead.push(overhead ? 1 : 0);
         this.boxes.push(Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity);
         return box;
     }
@@ -153,7 +157,7 @@ export class CullGrid {
         }
         const units = this.cellSize * 128;
         const big = bounds.maxX - bounds.minX > units || bounds.maxZ - bounds.minZ > units;
-        const box = big ? this.newBox() : this.cellBox(x, z);
+        const box = big ? this.newBox(info.overhead) : this.cellBox(x, z, info.overhead);
         this.extend(box, minX, minY, minZ, maxX, maxY, maxZ);
         return box;
     }
@@ -183,6 +187,11 @@ export class CullGrid {
             }
         }
         return [low, high];
+    }
+
+    // Whether each box is of what's overhead, or undefined if none is
+    getOverheadBoxes(): Uint8Array | undefined {
+        return this.overhead.includes(1) ? Uint8Array.from(this.overhead) : undefined;
     }
 
     // World tiles, for testing against the camera's frustum

@@ -38,6 +38,7 @@ import {
     isModelFaceTransparent,
 } from "../buffer/SceneBuffer";
 import { LocAnimatedGroup } from "../loc/LocAnimatedGroup";
+import { createOverheadFloors } from "../loc/OverheadFloors";
 import { SceneLocEntity } from "../loc/SceneLocEntity";
 import { getLocLeftOut, getSceneLocs, isLowDetail } from "../loc/SceneLocs";
 import { addSceneryBarrierBases } from "../loc/SceneryBarriers";
@@ -219,11 +220,13 @@ function createModelGroups(
 ): void {
     for (const sceneModel of sceneModels) {
         const lowDetail = keepLowDetail && sceneModel.lowDetail;
+        const overhead = sceneModel.overhead === true;
         const key =
             Number(transparent) |
             ((lowDetail ? 1 : 0) << 1) |
             (sceneModel.level << 2) |
-            (sceneModel.priority << 4);
+            ((overhead ? 1 : 0) << 4) |
+            (sceneModel.priority << 5);
 
         const group = modelGroupMap.get(key);
         if (group) {
@@ -234,6 +237,7 @@ function createModelGroups(
                 lowDetail,
                 level: sceneModel.level,
                 priority: sceneModel.priority,
+                overhead,
                 models: [sceneModel],
             });
         }
@@ -902,6 +906,8 @@ export class SdMapDataLoader implements RenderDataLoader<SdMapLoaderInput, SdMap
             Uint16Array.from(commands, (cmd) => cmd.box ?? 0);
         const drawRangeBoxes = grid ? getBoxes(sceneBuf.drawCommands) : undefined;
         const drawRangeAlphaBoxes = grid ? getBoxes(sceneBuf.drawCommandsAlpha) : undefined;
+        const overheadBoxes = grid?.getOverheadBoxes();
+        const overheadFloors = overheadBoxes && createOverheadFloors(scene, borderSize, maxLevel);
 
         const vertices = sceneBuf.vertexBuf.byteArray();
         const indices = new Int32Array(sceneBuf.indices);
@@ -926,6 +932,8 @@ export class SdMapDataLoader implements RenderDataLoader<SdMapLoaderInput, SdMap
             ...(cullBoxes && drawRangeBoxes && drawRangeAlphaBoxes
                 ? [cullBoxes.buffer, drawRangeBoxes.buffer, drawRangeAlphaBoxes.buffer]
                 : []),
+            ...(overheadBoxes ? [overheadBoxes.buffer] : []),
+            ...(overheadFloors ? [overheadFloors.buffer] : []),
             ...scene.tileRenderFlags.flat().map((buf) => buf.buffer),
             ...scene.collisionMaps.map((map) => map.flags.buffer),
             ...Array.from(loadedTextures.values()).map((pixels) => pixels.buffer),
@@ -1010,6 +1018,8 @@ export class SdMapDataLoader implements RenderDataLoader<SdMapLoaderInput, SdMap
                 cullBoxes,
                 drawRangeBoxes,
                 drawRangeAlphaBoxes,
+                overheadBoxes,
+                overheadFloors,
 
                 locsAnimated,
                 npcs,

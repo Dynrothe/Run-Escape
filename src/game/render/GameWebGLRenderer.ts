@@ -15,6 +15,7 @@ import actorSpriteSolidFragShader from "../../mapviewer/webgl/actor/actor-sprite
 import actorSpriteFragShader from "../../mapviewer/webgl/actor/actor-sprite.frag.glsl";
 import actorSpriteVertShader from "../../mapviewer/webgl/actor/actor-sprite.vert.glsl";
 import actorVertShader from "../../mapviewer/webgl/actor/actor.vert.glsl";
+import { isNearOverheadFloor } from "../../mapviewer/webgl/loc/OverheadFloors";
 import { prependDefines } from "../../mapviewer/webgl/shaders/ShaderUtil";
 import {
     createMainProgram,
@@ -51,6 +52,11 @@ const CULL_CELL_SIZE_NO_MULTI_DRAW = 32;
 const PLAY_AREA_FADE = 6;
 // Map squares keep this much more of the world than they need, to be safe
 const KEEP_MARGIN = 2;
+
+// The floors above go this many tiles before the hero's under one, and come back this many
+// after: further, so that walking along an edge doesn't flick them on and off
+const OVERHEAD_HIDE_MARGIN = 0.75;
+const OVERHEAD_SHOW_MARGIN = 2;
 
 // How far past the play area the camera can get (tiles): behind the player,
 // which is south (a run's camera faces north), and any way round (the title
@@ -130,6 +136,30 @@ export class GameWebGLRenderer extends WebGLMapViewerRenderer {
         keep[3] = Math.ceil(y1) + side;
         this.setKeepArea(keep);
     }
+
+    // Hides the floors above (Prifddinas's walkways) while one's between the camera and what it
+    // follows, as RuneScape hides the roof you're under. x and z are world tiles, and y is too, with
+    // up negative. always is Settings' Always hide roofs. For after the camera's been placed.
+    updateOverhead(always: boolean, x: number, y: number, z: number, camera: Camera): void {
+        const margin = this.overheadHidden ? OVERHEAD_SHOW_MARGIN : OVERHEAD_HIDE_MARGIN;
+        this.overheadHidden =
+            always ||
+            (this.drawsOverhead() &&
+                isNearOverheadFloor(this.getOverheadFloors, x, y, z, camera.pos, margin));
+    }
+
+    // Most maps have nothing up there to look for
+    private drawsOverhead(): boolean {
+        for (let i = 0; i < this.mapManager.visibleMapCount; i++) {
+            if (this.mapManager.visibleMaps[i].overheadFloors) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private readonly getOverheadFloors = (mapX: number, mapY: number) =>
+        this.mapManager.getMap(mapX, mapY)?.overheadFloors;
 
     // 1 is as the game is; lower is darker. The shader's a power, so the sum's upside
     // down.

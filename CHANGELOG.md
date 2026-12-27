@@ -3,6 +3,18 @@
 What's changed in Run Escape, newest first. The game shows this on its title screen too (click
 the version in the corner).
 
+## Unreleased
+
+### Added
+
+- Always hide roofs, in Settings and the pause menu: what's overhead is never drawn, not only
+  while you're under it.
+
+### Fixed
+
+- Prifddinas's walkways, towers and giant trees no longer hide you and the monsters round you: as
+  in RuneScape, they go while you're under them, and come back once you're clear.
+
 ## 0.44.0 - 2026-12-22
 
 ### Added

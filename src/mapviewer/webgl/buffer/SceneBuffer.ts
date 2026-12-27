@@ -29,6 +29,9 @@ export type ModelInfo = {
     priority: number;
     interactType: InteractType;
     interactId: number;
+    // On a floor above the ones drawn, there only because the ground's flagged to show it, or as
+    // good as (UpperLevels): hidden while it's in the way (OverheadFloors)
+    overhead?: boolean;
 };
 
 export type DrawCommand = {
@@ -51,6 +54,7 @@ export type ModelMergeGroup = {
     lowDetail: boolean;
     level: number;
     priority: number;
+    overhead: boolean;
     models: SceneModel[];
 };
 
@@ -145,7 +149,6 @@ export class SceneBuffer {
         }
     }
 
-    // A draw per cell, per level
     private addTerrainCells(
         grid: CullGrid,
         scene: Scene,
@@ -153,55 +156,78 @@ export class SceneBuffer {
         minLevel: number,
         maxLevel: number,
     ): void {
+        for (let level = minLevel; level < scene.levels; level++) {
+            this.addTerrainLevelCells(grid, scene, borderSize, level, maxLevel, false);
+            if (level > maxLevel) {
+                this.addTerrainLevelCells(grid, scene, borderSize, level, maxLevel, true);
+            }
+        }
+    }
+
+    // A draw per cell, of the level's tiles that are overhead or of the rest
+    private addTerrainLevelCells(
+        grid: CullGrid,
+        scene: Scene,
+        borderSize: number,
+        level: number,
+        maxLevel: number,
+        overhead: boolean,
+    ): void {
         const vertexOffset = borderSize * -128;
         const size = grid.cellSize;
-        for (let level = minLevel; level < scene.levels; level++) {
-            for (let cellX = 0; cellX < grid.perSide; cellX++) {
-                for (let cellY = 0; cellY < grid.perSide; cellY++) {
-                    const indexOffset = this.indexByteOffset();
-                    const box = grid.cellBox(cellX * size * 128, cellY * size * 128);
-                    const endX = Math.min((cellX + 1) * size, Scene.MAP_SQUARE_SIZE) + borderSize;
-                    const endY = Math.min((cellY + 1) * size, Scene.MAP_SQUARE_SIZE) + borderSize;
-                    for (let x = cellX * size + borderSize; x < endX; x++) {
-                        for (let y = cellY * size + borderSize; y < endY; y++) {
-                            const tile = scene.tiles[level][x][y];
-                            if (
-                                !tile ||
-                                !isTileDrawn(scene, tile.minLevel, level, x, y, maxLevel) ||
-                                !this.keepsTile(x - borderSize, y - borderSize)
-                            ) {
-                                continue;
-                            }
-                            this.addTerrainTile(tile, vertexOffset, vertexOffset);
-                            for (const face of tile.tileModel?.faces ?? []) {
-                                for (const vertex of face.vertices) {
-                                    const vx = vertex.x + vertexOffset;
-                                    const vz = vertex.z + vertexOffset;
-                                    grid.extend(box, vx, vertex.y, vz, vx, vertex.y, vz);
+        for (let cellX = 0; cellX < grid.perSide; cellX++) {
+            for (let cellY = 0; cellY < grid.perSide; cellY++) {
+                const indexOffset = this.indexByteOffset();
+                let box = -1;
+                const endX = Math.min((cellX + 1) * size, Scene.MAP_SQUARE_SIZE) + borderSize;
+                const endY = Math.min((cellY + 1) * size, Scene.MAP_SQUARE_SIZE) + borderSize;
+                for (let x = cellX * size + borderSize; x < endX; x++) {
+                    for (let y = cellY * size + borderSize; y < endY; y++) {
+                        const tile = scene.tiles[level][x][y];
+                        if (
+                            !tile?.tileModel ||
+                            tile.minLevel > maxLevel !== overhead ||
+                            !isTileDrawn(scene, tile.minLevel, level, x, y, maxLevel) ||
+                            !this.keepsTile(x - borderSize, y - borderSize)
+                        ) {
+                            continue;
+                        }
+                        this.addTerrainTile(tile, vertexOffset, vertexOffset);
+                        for (const face of tile.tileModel.faces) {
+                            for (const vertex of face.vertices) {
+                                if (box === -1) {
+                                    box = grid.cellBox(
+                                        cellX * size * 128,
+                                        cellY * size * 128,
+                                        overhead,
+                                    );
                                 }
+                                const vx = vertex.x + vertexOffset;
+                                const vz = vertex.z + vertexOffset;
+                                grid.extend(box, vx, vertex.y, vz, vx, vertex.y, vz);
                             }
                         }
                     }
-                    const elements = (this.indexByteOffset() - indexOffset) / 4;
-                    if (elements > 0) {
-                        this.drawCommands.push({
-                            offset: indexOffset,
-                            elements,
-                            box,
-                            instances: [
-                                {
-                                    sceneX: 0,
-                                    sceneZ: 0,
-                                    heightOffset: 0,
-                                    level,
-                                    contourGround: ContourGroundType.NONE,
-                                    priority: 0,
-                                    interactType: InteractType.NONE,
-                                    interactId: 0xffff,
-                                },
-                            ],
-                        });
-                    }
+                }
+                const elements = (this.indexByteOffset() - indexOffset) / 4;
+                if (elements > 0) {
+                    this.drawCommands.push({
+                        offset: indexOffset,
+                        elements,
+                        box,
+                        instances: [
+                            {
+                                sceneX: 0,
+                                sceneZ: 0,
+                                heightOffset: 0,
+                                level,
+                                contourGround: ContourGroundType.NONE,
+                                priority: 0,
+                                interactType: InteractType.NONE,
+                                interactId: 0xffff,
+                            },
+                        ],
+                    });
                 }
             }
         }
@@ -450,7 +476,11 @@ export class SceneBuffer {
                 vertexOffset[1] = -sceneModel.heightOffset;
             }
             this.addModel(model, faces, vertexOffset, true, (i0, i1, i2, p) => {
-                const box = grid.cellBox((p[0] + p[3] + p[6]) / 3, (p[2] + p[5] + p[8]) / 3);
+                const box = grid.cellBox(
+                    (p[0] + p[3] + p[6]) / 3,
+                    (p[2] + p[5] + p[8]) / 3,
+                    group.overhead,
+                );
                 grid.extend(
                     box,
                     Math.min(p[0], p[3], p[6]),

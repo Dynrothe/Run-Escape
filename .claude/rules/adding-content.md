@@ -350,7 +350,9 @@ Add it to `MAPS` in `maps.ts` (fun maps go in `fun/maps.ts`), with its waves in 
 - `arena` is in world tiles and is what collision is built for. `spawn` must be inside it.
 - Set `plane` for dungeons above the ground floor.
 - The game draws one plane, and hides roofs. If a map's roofs are plain scenery rather than the
-  roof loc types, or something floats, see `src/mapviewer/webgl/loc/UpperLevels.ts`.
+  roof loc types, or something floats, see `src/mapviewer/webgl/loc/UpperLevels.ts`. Floors drawn
+  over the ground (Prifddinas's walkways) go while the player's under them: stand under anything
+  tall, and if it still covers them, it may need listing there (`isOverheadLoc`).
 - Campaign maps unlock in the order of `MAPS`, and are the map screen's Act I tab. A `seasonal`
   map goes after them in `MAPS`, is open from the start, has no place in the chain and is listed
   on the Fun tab under the fun maps. Rewards come from `unlock` tasks on weapons, passives, items

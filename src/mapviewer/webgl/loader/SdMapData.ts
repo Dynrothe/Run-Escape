@@ -61,6 +61,11 @@ export type SdMapData = {
     drawRangeBoxes?: Uint16Array;
     drawRangeAlphaBoxes?: Uint16Array;
 
+    // With cullCellSize, in a square that draws floors over its own: which of the boxes are of what's
+    // up there, and where those floors are (createOverheadFloors)
+    overheadBoxes?: Uint8Array;
+    overheadFloors?: Int16Array;
+
     locsAnimated: LocAnimatedData[];
     npcs: NpcData[];
 

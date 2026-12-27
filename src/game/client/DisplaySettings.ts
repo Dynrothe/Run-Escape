@@ -10,6 +10,9 @@ export type DisplaySettings = {
     screenShake: boolean;
     // A countdown pie over each power-up on the ground (GameView.drawPickupTimers)
     pickupTimers: boolean;
+    // What's overhead (Prifddinas's walkways) is never drawn, rather than only gone while you're
+    // under it (GameWebGLRenderer.updateOverhead)
+    hideRoofs: boolean;
     // The Tombs of Amascut's Scabaras room shows what to step on, as OSRS's ToA plugin does
     // (GameView.drawScabarasHelper): at Entry, and at any raid level once it's been beaten
     // (SaveData.scabarasBeaten)
@@ -80,6 +83,7 @@ export function getDefaultDisplaySettings(): DisplaySettings {
         menuSpin: !reducedMotion,
         screenShake: !reducedMotion,
         pickupTimers: true,
+        hideRoofs: false,
         puzzleHelper: true,
         pauseOnBlur: true,
         questTracker: true,
@@ -111,6 +115,9 @@ export function loadDisplaySettings(): DisplaySettings {
             }
             if (typeof data.pickupTimers === "boolean") {
                 settings.pickupTimers = data.pickupTimers;
+            }
+            if (typeof data.hideRoofs === "boolean") {
+                settings.hideRoofs = data.hideRoofs;
             }
             if (typeof data.puzzleHelper === "boolean") {
                 settings.puzzleHelper = data.puzzleHelper;
