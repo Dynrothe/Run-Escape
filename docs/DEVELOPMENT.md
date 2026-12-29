@@ -2662,7 +2662,9 @@ What it's for is in `docs/design/player-owned-house.md`, and what a player sees 
   125k triangles on a phone, and the worst that can be made about 300k (it was 500k without it).
 - **Building** is `HouseBuilder`'s. The piece in hand isn't in the house as it's built: `getGhosts`
   has `GameView.drawFurniture` draw it as an actor (`GameAssets.getFurniture`), with an outline, or red
-  where it can't go, so nothing's built again until it's put down. `HousePointer` casts the mouse
+  where it can't go, so nothing's built again until it's put down. The scene lights a loc once it's
+  turned, so each of its turns is baked, or a piece would change colour as it's put down.
+  `HousePointer` casts the mouse
   onto the ground (`castToLevel`), and a finger pushes the piece from wherever it's put. The keys and
   a controller step it by the tile (`PadMode` "build"). Undo is for the visit, and another change to
   the house (a room moved, land bought) clears it.
@@ -2672,6 +2674,10 @@ What it's for is in `docs/design/player-owned-house.md`, and what a player sees 
   with those faces clear (`hideWallFaces`), so what's left is lit just as it was. The three styles
   whose walls are a few plain faces aren't in `HOUSE_WALLS`. `ModelData.simplify` won't do here: it
   crumples brickwork.
+- **What the checks can't see.** `check-house.ts` knows a piece's size, not its looks. A piece of
+  several locs has them in its kind's order, which often isn't the cache's: a hedge's corner comes
+  before its middle there, and a themed garden's path before its edges. Look at a new one in the
+  browser, with a corner and an edge of it in view.
 - **Everything's changed through `GameClient.changeHouse`**, with a function of `core/house.ts` that
   says whether it did it: it saves, builds the house again and sends a co-op room the new loadout.
   A piece, style or land that isn't owned is only a `HousePreview`, never in the save.

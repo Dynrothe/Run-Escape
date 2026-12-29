@@ -68,7 +68,9 @@ describe("loc overrides", () => {
         expect(getCutWall(cabin, {})).toBe(cabin);
         // Its ends don't quite meet the next wall's
         expect(getCutWall(wood, { ends: true })).toBe(wood);
-        expect(getCutWall(wood, cuts[2])).toBe(getCutWall(wood, { outer: true }));
+        const woodOuter = getCutWall(wood, { outer: true });
+        expect(getCutWall(wood, cuts[2])).toBe(woodOuter);
+        expect(getLocOverride(woodOuter)).toEqual({ base: wood, wallCut: { outer: true } });
         expect(isHouseWall(stone)).toBe(false);
         expect(getCutWall(stone, cuts[2])).toBe(stone);
     });

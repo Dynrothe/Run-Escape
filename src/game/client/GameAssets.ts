@@ -900,7 +900,7 @@ function getRequestBody(request: BakeRequest): string {
             return request.key;
         case "loc":
             // A statue's (seqs) isn't plain scenery
-            return `loc:${request.locId}:${request.animated ? 1 : 0}${request.seqs ? ":" + request.seqs.join(",") : ""}${request.cutBelow !== undefined ? ":cut" + request.cutBelow : ""}${request.modelType !== undefined ? ":type" + request.modelType : ""}${request.mirrored ? ":mirrored" : ""}`;
+            return `loc:${request.locId}:${request.animated ? 1 : 0}${request.seqs ? ":" + request.seqs.join(",") : ""}${request.cutBelow !== undefined ? ":cut" + request.cutBelow : ""}${request.modelType !== undefined ? ":type" + request.modelType : ""}${request.rotation ? ":turn" + request.rotation : ""}`;
     }
 }
 
@@ -1730,17 +1730,29 @@ export class GameAssets {
         return model;
     }
 
-    // A loc as furniture in the builder's hand (client/HouseBuilder.ts), by its loc type, or nothing
-    // yet: it's baked now, and shows up when it's ready
-    getFurniture(locId: number, modelType: number, mirrored = false): ActorModel | undefined {
-        const key = `furniture:${locId}:${modelType}${mirrored ? ":mirrored" : ""}`;
-        const model = this.models.get(key);
-        if (!model && !this.furnitureBakes.has(key)) {
-            this.furnitureBakes.add(key);
-            this.bakeInTasks(
-                [{ kind: "loc", key, locId, modelType, mirrored }],
-                this.loadBake,
-            ).catch((e) => console.error("Couldn't bake furniture", locId, e));
+    // A loc as furniture in the builder's hand (client/HouseBuilder.ts), by its loc type and its
+    // rotation (LocBakeRequest), or nothing yet: it's baked now, and shows up when it's ready. The
+    // scene lights a loc as it's turned, so each turn is a model of its own, and all four are baked
+    // at once, or it'd vanish for a moment as it's turned.
+    getFurniture(locId: number, modelType: number, rotation: number): ActorModel | undefined {
+        const getKey = (turn: number) => `furniture:${locId}:${modelType}:${turn}`;
+        const model = this.models.get(getKey(rotation));
+        const half = rotation & 4;
+        const turns = `${locId}:${modelType}:${half}`;
+        if (!model && !this.furnitureBakes.has(turns)) {
+            this.furnitureBakes.add(turns);
+            const requests = [0, 1, 2, 3].map(
+                (turn): BakeRequest => ({
+                    kind: "loc",
+                    key: getKey(half + turn),
+                    locId,
+                    modelType,
+                    rotation: half + turn,
+                }),
+            );
+            this.bakeInTasks(requests, this.loadBake).catch((e) =>
+                console.error("Couldn't bake furniture", locId, e),
+            );
         }
         return model;
     }

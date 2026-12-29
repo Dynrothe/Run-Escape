@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { getLocBase } from "../../rs/config/loctype/LocOverrides";
 import { HouseRoomDef, MAX_ROOM_PIECES, PlacedPiece } from "../content/house";
 import { HOUSE_KINDS, getFurniture, getPieceKey } from "../content/houseFurniture";
 import { HOUSE_ROOMS, HOUSE_ROOM_BY_ID } from "../content/houseRooms";
@@ -223,10 +224,10 @@ describe("where furniture can go", () => {
         // As OSRS has it in the south-west of its own formal garden
         expect(brief(getRoomLocs(hedges))).toEqual(
             [
-                "6732 10 3 0,0",
-                "6731 10 3 0,1",
+                "6731 10 3 0,0",
+                "6732 10 3 0,1",
                 "6730 10 3 0,2",
-                "6731 10 2 1,0",
+                "6732 10 2 1,0",
                 "6730 10 0 2,0",
             ].sort(),
         );
@@ -243,9 +244,33 @@ describe("where furniture can go", () => {
         const planted = getRoomLocs([habitat, ["tree.oak", 5, 1]]);
         expect(planted).toHaveLength(all.length);
         expect(planted.filter(({ type }) => type === 10)).toHaveLength(1);
+        // Grass on every tile of it but the pond's, whatever's on it
+        const ground = new Set(all.map(({ x, y }) => `${x},${y}`));
+        for (let x = 0; x < 8; x++) {
+            for (let y = 0; y < 7; y++) {
+                expect(ground.has(`${x},${y}`), `${x},${y}`).toBe(true);
+            }
+        }
         const covered = getRoomLocs([habitat, ["rug.red", 0, 0, 0, 8, 8]]);
         expect(covered.filter(({ piece }) => piece === 0)).toEqual([]);
         expect(covered).toHaveLength(64);
+    });
+
+    // The cache lists a set's parts in an order of its own, and a wrong one shows only on screen
+    it("lays a ring's and a garden's parts where OSRS has them", () => {
+        const at = (piece: PlacedPiece, x: number, y: number) =>
+            getRoomLocs([piece])
+                .filter((loc) => loc.type === 22 && loc.x === x && loc.y === y)
+                .map(({ id }) => getLocBase(id));
+        const ring: PlacedPiece = ["ring.fencing", 1, 1];
+        const [corner, edge, inside] = [at(ring, 2, 2), at(ring, 3, 2), at(ring, 3, 3)];
+        expect([corner, edge, inside]).toEqual([[13135], [13134], [13136]]);
+        const zen: PlacedPiece = ["theme.zen", 0, 0];
+        // Outer corner and edge, then the path's corner and the path, then round the middle
+        expect([at(zen, 0, 0), at(zen, 1, 0)]).toEqual([[29246], [29244]]);
+        expect([at(zen, 1, 1), at(zen, 3, 1)]).toEqual([[29243], [29242]]);
+        expect(at(zen, 2, 2)).toEqual([29245]);
+        expect(at(zen, 3, 3)).toEqual([]);
     });
 
     it("has room for so many", () => {

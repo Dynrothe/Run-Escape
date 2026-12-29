@@ -23,6 +23,11 @@ the version in the corner).
   rest there once a day to borrow one of its comforts. Open yours to visitors and each guest who
   rests leaves you 100 coins. Nothing about it needs anyone else: a few houses are always open.
 
+### Fixed
+
+- Burnt Varrock's walls and scenery no longer hang just above the ground, and the Chambers of
+  Xeric's tightrope is under your feet, not across your ankles.
+
 ## 0.44.0 - 2026-12-22
 
 ### Added

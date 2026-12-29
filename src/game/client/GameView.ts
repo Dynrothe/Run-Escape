@@ -2988,15 +2988,13 @@ export class GameView {
     private drawFurniture(actors: ActorRenderer, sim: Sim, { locs, look }: HouseGhost): void {
         const options = FURNITURE_LOOKS[look];
         for (const { id, type, rotation, x, y, w, h } of locs) {
-            // A corner is two models, one of them mirrored, as the scene has it
-            const parts =
-                type === LocModelType.WALL_CORNER
-                    ? [
-                          { mirrored: true, turn: rotation },
-                          { mirrored: false, turn: rotation + 1 },
-                      ]
-                    : [{ mirrored: false, turn: rotation }];
             const isAskew = type === LocModelType.NORMAL_DIAGIONAL;
+            // As the scene asks for them (SceneBuilder.addLoc): a corner is two models, one of them
+            // mirrored
+            const turns =
+                type === LocModelType.WALL_CORNER
+                    ? [rotation + 4, (rotation + 1) & 3]
+                    : [isAskew ? rotation + 4 : rotation];
             const isOnWall = type === LocModelType.WALL_DECORATION_OUTSIDE;
             const modelType = isAskew
                 ? LocModelType.NORMAL
@@ -3009,8 +3007,8 @@ export class GameView {
             const cy = y + h / 2 + (rotation === 1 ? -off : rotation === 3 ? off : 0);
             // What lies on a floor is just over what's there
             const lift = type === LocModelType.FLOOR_DECORATION ? FURNITURE_LIFT : 0;
-            for (const { mirrored, turn } of parts) {
-                const model = this.assets.getFurniture(id, modelType, mirrored);
+            for (const turn of turns) {
+                const model = this.assets.getFurniture(id, modelType, turn);
                 if (model) {
                     actors.draw(
                         model,
@@ -3019,7 +3017,7 @@ export class GameView {
                         cx,
                         this.ground(sim, cx, cy) - lift,
                         cy,
-                        (turn * 512 + (isAskew ? 256 : 0)) & 2047,
+                        0,
                         options,
                     );
                 }

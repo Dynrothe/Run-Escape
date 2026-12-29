@@ -602,8 +602,7 @@ export class ActorBakeLoader implements RenderDataLoader<ActorBakeInput, ActorBa
                         (types && !types.includes(LocModelType.NORMAL)
                             ? types[0]
                             : LocModelType.NORMAL);
-                    // As the scene builder asks for a corner's other half
-                    const rotation = request.mirrored ? 4 : 0;
+                    const rotation = request.rotation ?? 0;
                     const getModel: ModelSource = (seqId, frame) => {
                         if (seqId !== -1) {
                             return state.locModelLoader.getModelAnimated(

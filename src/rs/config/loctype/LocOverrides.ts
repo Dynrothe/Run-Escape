@@ -226,11 +226,11 @@ export const LOC_OVERRIDES: Map<number, LocOverride> = new Map([
         id,
         { base: [24220, 24221][i], charred: true, charLight: FALADOR_STONE_BURNT },
     ]),
+    // One whose ends stay has no cut with them off: that'd be under the id of the one with them on
     ...HOUSE_WALLS.flatMap((base) =>
-        WALL_CUTS.map((wallCut): [number, LocOverride] => [
-            getCutWall(base, wallCut),
-            { base, wallCut },
-        ]).filter(([id]) => id !== base),
+        WALL_CUTS.filter(({ ends }) => !ends || !WHOLE_ENDS.has(base)).map(
+            (wallCut): [number, LocOverride] => [getCutWall(base, wallCut), { base, wallCut }],
+        ),
     ),
     ...BREACH_BRICKS.map((id, i): [number, LocOverride] => [
         id,

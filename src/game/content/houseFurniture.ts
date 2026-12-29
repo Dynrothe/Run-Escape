@@ -56,9 +56,11 @@ const PET_ARENA = parts(`
 // The left half and the right
 const BENCH = parts("0 10 2 1,0; 1 10 2 0,0");
 
-// The water or whatever's in it, and the ground: inside, along the edges and in the corners
+// The water or whatever's in it, and the ground: inside, along the edges and in the corners. OSRS
+// leaves the pet arena's two mats out of it, but here that can stand anywhere, or not at all.
 const HABITAT = parts(`
     0 10 0 4,1 2; 1 22 0 1,1; 1 22 3 1,2; 1 22 0 1,3; 1 22 3 1,4; 1 22 0 1,5; 1 22 1 2,1; 1 22 2 2,4;
+    1 22 1 2,2; 1 22 3 2,3;
     1 22 1 2,5; 1 22 2 3,1; 1 22 2 3,2; 1 22 1 3,3; 1 22 1 3,4; 1 22 2 3,5; 1 22 3 4,1; 1 22 0 4,2;
     1 22 2 4,3; 1 22 0 4,4; 1 22 3 4,5; 1 22 2 5,1; 1 22 1 5,2; 1 22 3 5,3; 1 22 3 5,4; 1 22 0 5,5;
     1 22 3 6,1; 1 22 1 6,2; 1 22 0 6,3; 1 22 2 6,4; 1 22 1 6,5; 2 22 3 0,1; 2 22 3 0,2; 2 22 3 0,3;
@@ -67,6 +69,8 @@ const HABITAT = parts(`
     2 22 1 7,3; 2 22 1 7,4; 2 22 1 7,5; 3 22 3 0,0; 3 22 0 0,6; 3 22 2 7,0; 3 22 1 7,6
 `);
 
+// Its grass or the like: the outer corners, the corners round the middle, and the edges. Then the
+// path through it: three straight stretches in turn, and its corners. Last, what stands in it.
 const THEME = parts(`
     0 22 2 0,0; 0 22 3 0,7; 0 22 1 7,0; 0 22 0 7,7; 1 22 0 2,2; 1 22 1 2,5; 1 22 3 5,2; 1 22 2 5,5;
     2 22 3 0,1; 2 22 3 0,2; 2 22 3 0,3; 2 22 3 0,4; 2 22 3 0,5; 2 22 3 0,6; 2 22 2 1,0; 2 22 0 1,7;
@@ -948,7 +952,7 @@ export const HOUSE_KINDS: readonly HouseKindDef[] = [
             piece("boxing", "Boxing ring", 8_000, [WALKABLE_LOCS + 13129, 13128, 13126, 13127], {
                 grade: 1,
             }),
-            piece("fencing", "Fencing ring", 35_000, [WALKABLE_LOCS + 13133, 13135, 13134, 13136], {
+            piece("fencing", "Fencing ring", 35_000, [WALKABLE_LOCS + 13133, 13134, 13135, 13136], {
                 grade: 2,
             }),
             piece("combat", "Combat ring", 100_000, [WALKABLE_LOCS + 13137, 13139, 13138, 13140], {
@@ -1276,14 +1280,15 @@ export const HOUSE_KINDS: readonly HouseKindDef[] = [
         group: "garden",
         rooms: ["formal_garden"],
         place: { on: "hedge" },
+        // An end, a middle and a corner. The cache has the corner before the middle.
         pieces: [
-            piece("thorny", "Thorny hedge", 50, [6727, 6728, 6729]),
-            piece("nice", "Nice hedge", 150, [6730, 6731, 6732]),
-            piece("box", "Small box hedge", 300, [6733, 6734, 6735]),
-            piece("topiary", "Topiary hedge", 600, [6736, 6737, 6738]),
-            piece("fancy", "Fancy hedge", 1_000, [6739, 6740, 6741]),
-            piece("tall_fancy", "Tall fancy hedge", 1_750, [6742, 6743, 6744]),
-            piece("tall_box", "Tall box hedge", 3_000, [6745, 6746, 6747]),
+            piece("thorny", "Thorny hedge", 50, [6727, 6729, 6728]),
+            piece("nice", "Nice hedge", 150, [6730, 6732, 6731]),
+            piece("box", "Small box hedge", 300, [6733, 6735, 6734]),
+            piece("topiary", "Topiary hedge", 600, [6736, 6738, 6737]),
+            piece("fancy", "Fancy hedge", 1_000, [6739, 6741, 6740]),
+            piece("tall_fancy", "Tall fancy hedge", 1_750, [6742, 6744, 6743]),
+            piece("tall_box", "Tall box hedge", 3_000, [6745, 6747, 6746]),
         ],
     },
     {
@@ -1354,19 +1359,19 @@ export const HOUSE_KINDS: readonly HouseKindDef[] = [
                 "zen",
                 "Zen garden",
                 40_000,
-                [29242, 29243, 29244, 29245, 29245, 29245, 29246, 29247],
+                [29246, 29245, 29244, 29242, 29242, 29242, 29243, 29247],
             ),
             piece(
                 "otherworldly",
                 "Otherworldly garden",
                 90_000,
-                [29248, 29249, 29250, 29251, 29251, 29251, 29252, 29253],
+                [29252, 29251, 29250, 29248, 29248, 29248, 29249, 29253],
             ),
             piece(
                 "volcanic",
                 "Volcanic garden",
                 160_000,
-                [29254, 29255, 29256, 29257, 29258, 29259, 29260, 29261],
+                [29260, 29259, 29258, 29254, 29255, 29256, 29257, 29261],
             ),
         ],
     },
