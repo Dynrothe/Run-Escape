@@ -9,6 +9,9 @@
 //   UNLOCKS=none bun run tsx scripts/game/simulate-run.ts    # nothing from map tasks (all by default)
 //   META=max bun run tsx scripts/game/simulate-run.ts        # every shop upgrade bought (none by default)
 //   ARMOURY=max bun run tsx scripts/game/simulate-run.ts     # all gear upgraded in the Armoury (none by default)
+//   HOUSE=max bun run tsx scripts/game/simulate-run.ts       # what a player-owned house gives at
+//                                          # its best for a fight (none by default); HOUSE=ring:2,bed:1,stew
+//                                          # for some comforts (at a grade) and a feast
 //   ENDLESS=1 bun run tsx scripts/game/simulate-run.ts       # an endless run (up to 90 minutes)
 //   HARD=1 bun run tsx scripts/game/simulate-run.ts          # on hard mode
 //   FAST=1 bun run tsx scripts/game/simulate-run.ts          # fast mode (content/fast.ts)
@@ -72,6 +75,11 @@ import {
     GAUNTLET_FIGHTS,
     GauntletFightOptions,
 } from "../../src/game/content/gauntlet";
+import {
+    HOUSE_COMFORT_BY_ID,
+    HOUSE_FEAST_BY_ID,
+    addHouseBonus,
+} from "../../src/game/content/house";
 import { INVOCATIONS, RUN_INVOCATIONS } from "../../src/game/content/invocations";
 import { CASKET_GEAR, getGear } from "../../src/game/content/items";
 import { getMap, getRetryLair } from "../../src/game/content/maps";
@@ -157,6 +165,20 @@ if (process.env.META === "max") {
     for (const upgrade of SHOP_UPGRADES) {
         metaStats[upgrade.stat] += upgrade.perRank * upgrade.maxRank;
     }
+}
+// A player-owned house's: a Castle's three comforts, a banquet and a rest at another's (the
+// lectern's) at most
+const houseStats = emptyStats();
+const house =
+    process.env.HOUSE === "max" ? "ring:3,throne:3,pool:3,lectern:3,banquet" : process.env.HOUSE;
+for (const part of (house ?? "").split(",").filter(Boolean)) {
+    const [id, grade] = part.split(":");
+    const bonus =
+        HOUSE_FEAST_BY_ID.get(id)?.bonus ?? HOUSE_COMFORT_BY_ID.get(id)?.grades[Number(grade) - 1];
+    if (!bonus) {
+        throw new Error(`No comfort or feast ${part}`);
+    }
+    addHouseBonus(houseStats, bonus);
 }
 // The Armoury's upgrades: none, or every piece as far as it goes
 const armoury =
@@ -332,6 +354,7 @@ function runOnce(characterId: string, seed: number, gauntlet?: GauntletFightOpti
         grid,
         characterId,
         metaStats,
+        houseStats,
         seed,
         mapId: map.id,
         spawnX: START.x,
@@ -1031,6 +1054,7 @@ function runParty(characterId: string, seed: number) {
             name: "bot" + (i + 1),
             characterId,
             metaStats,
+            houseStats,
             unlockedItems,
             armoury,
             pet,

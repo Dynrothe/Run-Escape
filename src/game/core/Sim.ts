@@ -73,6 +73,7 @@ import {
     HARD_XP,
     getHardScale,
 } from "../content/hard";
+import { HOUSE_MAP } from "../content/houseMap";
 import { INVADER_BY_ID, PocketKind } from "../content/invaders";
 import {
     INVASION,
@@ -1033,6 +1034,9 @@ export type SimOptions = {
     characterId: string;
     // Permanent bonuses from the shop
     metaStats: Stats;
+    // What the player-owned house gives (core/house.ts, getHouseStats): its comforts, the feast
+    // laid at it and a rest at another's. None when unset.
+    houseStats?: Stats;
     seed: number;
     // Where the player starts (the nearest free spot to it)
     spawnX: number;
@@ -1284,9 +1288,10 @@ export type Hero = {
     tombsDowns: number;
     name: string;
     characterId: string;
-    // Permanent bonuses from their shop, their map tasks' items, and their
+    // Permanent bonuses from their shop, their house, their map tasks' items, and their
     // Armoury (see SimOptions)
     metaStats: Stats;
+    houseStats: Stats | undefined;
     unlockedItems: ReadonlySet<string> | undefined;
     // A Card collection only run's cards, their own (SimOptions.cardCaps)
     cardCaps: CardCaps | undefined;
@@ -1519,6 +1524,7 @@ export type HeroOptions = {
     name: string;
     characterId: string;
     metaStats: Stats;
+    houseStats?: Stats;
     unlockedItems?: ReadonlySet<string>;
     // A Card collection only run's cards, each player's own (SimOptions.cardCaps)
     cardCaps?: CardCaps;
@@ -2993,6 +2999,7 @@ export class Sim {
                 name: "",
                 characterId: options.characterId,
                 metaStats: options.metaStats,
+                houseStats: options.houseStats,
                 unlockedItems: options.unlockedItems,
                 cardCaps: options.cardCaps,
                 trophiesFound: options.trophiesFound,
@@ -3105,6 +3112,7 @@ export class Sim {
             name: options.name,
             characterId: options.characterId,
             metaStats: options.metaStats,
+            houseStats: options.houseStats,
             unlockedItems: options.unlockedItems,
             cardCaps: options.cardCaps,
             trophiesFound: options.trophiesFound,
@@ -3674,6 +3682,11 @@ export class Sim {
         add(character.bonus, () => ({ kind: "adventurer", name: character.name }));
         // The shop's upgrades have no icon of their own, so they wear the coins that pay for them
         add(this.metaStats, () => ({ kind: "shop", name: "Shop upgrades", iconObjId: 995 }));
+        add(this.hero.houseStats ?? {}, () => ({
+            kind: "house",
+            name: "Your house",
+            iconObjId: HOUSE_MAP.iconObjId,
+        }));
         // A boss fight's own (MapDef.fight.stats)
         add(this.map.fight?.stats ?? {}, () => ({ kind: "map", name: this.map.name }));
         for (const passive of this.passives) {

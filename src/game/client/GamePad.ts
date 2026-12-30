@@ -173,6 +173,20 @@ const MENU_KEYS: Partial<Record<PadButton, string>> = {
     north: "KeyX",
 };
 
+const BUILD_KEYS: Partial<Record<PadButton, string>> = {
+    south: "Enter",
+    east: "Escape",
+    west: "KeyR",
+    north: "KeyX",
+    leftBumper: "KeyQ",
+    rightBumper: "KeyE",
+    leftTrigger: "KeyZ",
+    rightTrigger: "KeyC",
+    start: "KeyP",
+};
+
+const PAD_KEYS = { run: RUN_KEYS, menu: MENU_KEYS, build: BUILD_KEYS };
+
 // A worn stick rests a little off centre, so more dead zone than a thumb on
 // glass gets (STICK_DEAD_ZONE)
 export const PAD_DEAD_ZONE = 0.25;
@@ -264,6 +278,16 @@ function focusables(root: ParentNode): HTMLElement[] {
     });
 }
 
+// Where the highlight starts: the main button, or a panel that's open over the game (the house's
+// building one, which isn't a window: the house can still be pressed)
+function firstOf(items: readonly HTMLElement[]): HTMLElement | undefined {
+    return (
+        items.find((el) => el.classList.contains("ui-button-go")) ??
+        items.find((el) => el.closest("[data-pad-start]")) ??
+        items[0]
+    );
+}
+
 // The option before or after the chosen one, stopping at the ends, told as a change the way a
 // player's pick is (React's onChange listens for it)
 function stepSelect(select: HTMLSelectElement, by: number): void {
@@ -302,7 +326,8 @@ function focusOn(el: HTMLElement): void {
     el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 }
 
-export type PadMode = "run" | "menu";
+// "build" with a piece of house furniture in hand (client/HouseBuilder.ts): the stick moves it
+export type PadMode = "run" | "menu" | "build";
 
 // Which pad's buttons the hints show (see PadHint.tsx): the pad in use while
 // the player's on it, and only if its buttons work
@@ -432,7 +457,7 @@ export class GamePads {
             showHints(standard ? this.info.kind : undefined);
         }
 
-        if (mode === "run") {
+        if (mode !== "menu") {
             this.nav = undefined;
             if (dpad.x !== 0 || dpad.y !== 0) {
                 padToMove(dpad.x, dpad.y, this.move, 0);
@@ -452,7 +477,7 @@ export class GamePads {
         if (!standard) {
             return;
         }
-        const keys = mode === "run" ? RUN_KEYS : MENU_KEYS;
+        const keys = PAD_KEYS[mode];
         for (const button of Object.keys(PAD) as PadButton[]) {
             const down = pressed(button);
             if (down && !this.held.has(button)) {
@@ -499,8 +524,7 @@ export class GamePads {
         }
         this.onKeyDown?.("Enter");
         this.onKeyUp?.("Enter");
-        const items = focusables(layer);
-        const main = items.find((el) => el.classList.contains("ui-button-go")) ?? items[0];
+        const main = firstOf(focusables(layer));
         if (main && main.isConnected) {
             focusOn(main);
         }
@@ -536,7 +560,7 @@ export class GamePads {
         const focused = document.activeElement;
         const at = focused instanceof HTMLElement ? items.indexOf(focused) : -1;
         if (at < 0) {
-            focusOn(items.find((el) => el.classList.contains("ui-button-go")) ?? items[0]);
+            focusOn(firstOf(items)!);
             return;
         }
         // A dropdown can't be opened from a pad (a click doesn't), so left and right step

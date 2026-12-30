@@ -184,6 +184,18 @@ describe("GamePads", () => {
         expect(clicked).toHaveBeenCalledTimes(1);
     });
 
+    test("the highlight starts in a panel that's open over the game", () => {
+        const { p } = pads();
+        document.body.innerHTML = `<button id="a">A</button><div data-pad-start><button id="b">B</button></div>`;
+        for (const el of document.querySelectorAll("button")) {
+            el.getBoundingClientRect = () =>
+                ({ left: 0, top: 0, width: 10, height: 10 }) as DOMRect;
+        }
+        pad = fakePad([PAD.down]);
+        p.poll(0, "menu");
+        expect(document.activeElement?.id).toBe("b");
+    });
+
     test("in a menu, start presses the main button wherever the highlight is, else it's P", () => {
         const { p, keys } = pads();
         document.body.innerHTML = `<button id="a">A</button><button id="go" class="ui-button-go">Go</button>`;

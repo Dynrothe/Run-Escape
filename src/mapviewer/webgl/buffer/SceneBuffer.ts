@@ -1,5 +1,6 @@
 import { vec3 } from "gl-matrix";
 
+import { getLocBase } from "../../../rs/config/loctype/LocOverrides";
 import { Model, computeTextureCoords } from "../../../rs/model/Model";
 import { Scene } from "../../../rs/scene/Scene";
 import { SceneTile } from "../../../rs/scene/SceneTile";
@@ -864,14 +865,20 @@ export function createModelInfoTextureData(drawCommands: DrawCommand[]): Uint16A
 
         const height = data.heightOffset;
 
+        // There's room for 17 bits of an id, which every one of the cache's fits in. One of our own
+        // locs (LocOverrides.ts) goes by the cache's it's made from: past those bits is the height,
+        // and an id that ran into it would lift its model off the ground.
+        const id =
+            data.interactType === InteractType.LOC ? getLocBase(data.interactId) : data.interactId;
+
         textureData[offset++] = data.sceneX | (data.level << 14);
         textureData[offset++] = data.sceneZ | (contourGround << 14);
         textureData[offset++] =
             (data.priority & 0x7) |
-            ((data.interactId >> 16) << 3) |
+            (((id >> 16) & 0x1) << 3) |
             (data.interactType << 4) |
             (Math.round(height / 8) << 6);
-        textureData[offset++] = data.interactId;
+        textureData[offset++] = id;
     });
 
     return textureData;

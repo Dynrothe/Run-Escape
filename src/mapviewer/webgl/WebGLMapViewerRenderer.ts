@@ -895,6 +895,9 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
         }
 
         const frameCount = this.stats.frameCount;
+        // One that takes a loaded square's place (MapManager.reloadMap) is drawn at once, and doesn't
+        // fade in from black again: a house would go dark at every piece put down in it
+        const replaced = this.mapManager.getMap(mapX, mapY);
         const square = WebGLMapSquare.load(
             this.mapViewer,
             this.app,
@@ -905,8 +908,8 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
             textureMaterials,
             sceneUniformBuffer,
             mapData,
-            time,
-            frameCount,
+            replaced?.timeLoaded ?? time,
+            replaced?.frameLoaded ?? frameCount,
             this.lightMap,
         );
         // A twin's drawn where the square it's the twin of is

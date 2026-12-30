@@ -9,6 +9,26 @@ export function getGroundReach(pitch: number, distance: number): number {
     return Math.abs(Math.cos(pitch * RS_TO_RADIANS)) * distance;
 }
 
+// The spot on a level plane that's at a point of the screen, x and y from -1 to 1 with y up, as the
+// camera last drew it. level is in tiles with up negative, and so are the spot's x and y with y
+// north. Undefined where the plane's behind the camera.
+export function castToLevel(
+    camera: Camera,
+    x: number,
+    y: number,
+    level: number,
+): { x: number; y: number } | undefined {
+    const { projectionMatrix: projection, cameraMatrix: turned, pos } = camera;
+    const right = x / projection[0];
+    const up = y / projection[5];
+    // The way through it in the camera's own space, where it looks down -z, turned to the world's
+    const along = (row: number) => turned[row] * right + turned[row + 4] * up - turned[row + 8];
+    const reach = (level - pos[1]) / along(1);
+    return reach > 0 && Number.isFinite(reach)
+        ? { x: pos[0] + along(0) * reach, y: pos[2] + along(2) * reach }
+        : undefined;
+}
+
 // A fixed top-down camera that keeps a target point in the middle of the screen.
 export class CameraRig {
     // RS angle units (2048 per turn): pitch -512 looks straight down, yaw 0 faces north

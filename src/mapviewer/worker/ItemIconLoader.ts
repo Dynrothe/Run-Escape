@@ -18,13 +18,16 @@ export const ICON_HEIGHT = 32;
 // screen that shows what's on the ground (renderLocIcon). recolors: colours repainted on the
 // item, as pairs of from and to (the customisable max cape's, ObjModelLoader.getModel).
 // `scale` draws an item's model that many times the icon's size, for a picture shown large (a
-// card's), smooth rather than a small icon blown up; 1 unless set. A loc's is always 1.
+// card's), smooth rather than a small icon blown up; 1 unless set. A floor symbol's is always 1.
+// A loc with a count of STANDING_LOC is drawn as it stands instead, whole: furniture, for a shop.
 export type ItemIconRequest = {
     objId: number;
     count: number;
     recolors?: number[];
     scale?: number;
 };
+
+export const STANDING_LOC = 0;
 
 export type ItemIconInput = { requests: ItemIconRequest[] };
 
@@ -306,6 +309,71 @@ export function renderLocIcon(state: WorkerState, locId: number): Int32Array {
     return pixels;
 }
 
+// How a standing loc's seen: from in front, a little to one side and over it
+const STANDING_PITCH = 200;
+const STANDING_YAW = 1880;
+// A wall and what hangs on one face out of it, a quarter turn from that
+const WALL_YAW = STANDING_YAW + 512;
+// Measured at this many times its size, as screen positions are whole pixels
+const MEASURE_SCALE = 32;
+
+// A loc's model as it stands, however big it is, filling the icon
+export function renderStandingLoc(state: WorkerState, locId: number, scale: number): Int32Array {
+    const width = ICON_WIDTH * scale;
+    const height = ICON_HEIGHT * scale;
+    const pixels = new Int32Array(width * height);
+    const locType = state.locTypeLoader.load(locId);
+    const type = locType.types?.[0] ?? LocModelType.NORMAL;
+    const yaw = type <= LocModelType.WALL_DECORATION_DIAGONAL_DOUBLE ? WALL_YAW : STANDING_YAW;
+    let model = state.locModelLoader.getModel(locType, type, 0);
+    if (model instanceof ModelData) {
+        model = model.light(state.textureLoader, model.ambient, model.contrast, -50, -10, -50);
+    }
+    if (!model) {
+        return pixels;
+    }
+    Rasterizer2D.setRaster(pixels, width, height);
+    Rasterizer2D.setClip(0, 0, width, height);
+    Rasterizer3D.setClip();
+    Rasterizer3D.rasterGouraudLowRes = false;
+    Rasterizer3D.rasterAlpha = 0;
+    model.calculateBoundsCylinder();
+    const away = Math.max(model.radius, 64) * 8;
+    const project = (centerX: number, centerY: number, fit: number) => {
+        Rasterizer3D.setViewport(centerX, centerY);
+        const sin = (SINE[STANDING_PITCH] * away) >> 16;
+        const cos = (COSINE[STANDING_PITCH] * away) >> 16;
+        return projectModel(model as Model, yaw, 0, STANDING_PITCH, 0, sin, cos, fit);
+    };
+    if (!project(0, 0, MEASURE_SCALE)) {
+        return pixels;
+    }
+    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < model.verticesCount; i++) {
+        x0 = Math.min(x0, screenX[i]);
+        x1 = Math.max(x1, screenX[i]);
+        y0 = Math.min(y0, screenY[i]);
+        y1 = Math.max(y1, screenY[i]);
+    }
+    // A pixel's room all round, for the outline
+    const fit = Math.min((width - 4) / Math.max(1, x1 - x0), (height - 4) / Math.max(1, y1 - y0));
+    project(
+        Math.round(width / 2 - ((x0 + x1) / 2) * fit),
+        Math.round(height / 2 - ((y0 + y1) / 2) * fit),
+        MEASURE_SCALE * fit,
+    );
+    drawModel(model, (id) => state.textureLoader.getAverageHsl(id));
+    if (scale === 1) {
+        outlineAndShadow(pixels, width, height);
+    }
+    for (let i = 0; i < pixels.length; i++) {
+        if (pixels[i] !== 0) {
+            pixels[i] |= 0xff000000;
+        }
+    }
+    return pixels;
+}
+
 // The largest scale an icon's drawn at (a card's picture on a sharp phone screen)
 export const MAX_ICON_SCALE = 6;
 
@@ -316,10 +384,12 @@ export function renderItemIcon(
     scale = 1,
     recolors?: readonly number[],
 ): Int32Array {
-    if (objId < 0) {
-        return renderLocIcon(state, -objId);
-    }
     scale = Math.max(1, Math.min(MAX_ICON_SCALE, Math.round(scale)));
+    if (objId < 0) {
+        return count === STANDING_LOC
+            ? renderStandingLoc(state, -objId, scale)
+            : renderLocIcon(state, -objId);
+    }
     // The client centers item models at (16, 16) in a 36 × 32 sprite. Only an icon at its own
     // size gets the client's outline and shadow; a large one keeps its smooth edges.
     return renderItemModel(
@@ -405,8 +475,9 @@ export class ItemIconLoader implements RenderDataLoader<ItemIconInput, ItemIcon[
 
     async load(state: WorkerState, input: ItemIconInput): Promise<RenderDataResult<ItemIcon[]>> {
         const icons = input.requests.map(({ objId, count, recolors, scale = 1 }) => {
-            // A loc's is only drawn at its own size
-            scale = objId < 0 ? 1 : Math.max(1, Math.min(MAX_ICON_SCALE, Math.round(scale)));
+            // A floor symbol's is only drawn at its own size
+            const flat = objId < 0 && count !== STANDING_LOC;
+            scale = flat ? 1 : Math.max(1, Math.min(MAX_ICON_SCALE, Math.round(scale)));
             let pixels: Int32Array;
             try {
                 pixels = renderItemIcon(state, objId, count, scale, recolors);

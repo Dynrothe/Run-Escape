@@ -25,6 +25,7 @@ export const SPAWN_CLEAR = 7;
 export const SETTLE_SLOPE = 0.8;
 
 export const LOC_WALL = 0;
+export const LOC_WALL_CORNER = 2;
 
 export const LOC_NORMAL = 10;
 

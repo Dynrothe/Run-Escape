@@ -49,6 +49,7 @@ import {
 import { ENEMY_BY_ID, getEnemy } from "./enemies";
 import { FUN_MAPS } from "./fun/maps";
 import { GHORROCK_COLD, GHORROCK_EVENTS, GHORROCK_WAVES } from "./ghorrock";
+import { HOUSE_MAP } from "./houseMap";
 import { LASSAR_EVENTS, LASSAR_REALM, LASSAR_WAVES } from "./lassar";
 import {
     AWAKENED_LEVIATHAN_ID,
@@ -1073,7 +1074,10 @@ export const DEV_MAPS: MapDef[] = showDevMaps ? SCAPERUNE_DEV_MAPS.map(createDev
 // Every map, the campaign's, the raids and the fun ones
 export const ALL_MAPS: MapDef[] = [...MAPS, ...RAID_MAPS, ...FUN_MAPS, ...DEV_MAPS];
 
-export const MAP_BY_ID: Map<string, MapDef> = new Map(ALL_MAPS.map((m) => [m.id, m]));
+// By id, and the player-owned house's, which is in no list as nothing's played on it
+export const MAP_BY_ID: Map<string, MapDef> = new Map(
+    [...ALL_MAPS, HOUSE_MAP].map((m) => [m.id, m]),
+);
 
 // The map generator's latest map (scaperune/MapGeneratorScreen.tsx). A new object
 // each time, which is how the minimap knows it's another map.

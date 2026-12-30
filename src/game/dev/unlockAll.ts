@@ -4,6 +4,7 @@
 // the dev server doesn't lose a save's progress (what's earned while it's on goes with it). It
 // goes through GameClient's own save path (DevHost.setSave), as every change to the save has to.
 import { CHARACTERS } from "../content/characters";
+import { HOUSE_MAP_ID } from "../content/houseMap";
 import { MAP_BY_ID } from "../content/maps";
 import { LOCKABLE_ITEM_BY_ID } from "../content/unlocks";
 import { type SaveData, exportSave, importSave } from "../core/save";
@@ -14,6 +15,9 @@ export const BACKUP_KEY = "run-escape-dev-unlock-backup";
 export function unlockEverything(save: SaveData): SaveData {
     const unlocked = structuredClone(save);
     for (const id of MAP_BY_ID.keys()) {
+        if (id === HOUSE_MAP_ID) {
+            continue;
+        }
         unlocked.mapVictories[id] = Math.max(unlocked.mapVictories[id] ?? 0, 1);
     }
     for (const character of CHARACTERS) {
