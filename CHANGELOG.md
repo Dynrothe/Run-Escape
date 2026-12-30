@@ -3,7 +3,7 @@
 What's changed in Run Escape, newest first. The game shows this on its title screen too (click
 the version in the corner).
 
-## Unreleased
+## 0.45.0 - 2026-12-30
 
 ### Added
 
@@ -22,9 +22,10 @@ the version in the corner).
 - Feasts: with a stove and a dining table, a meal helps you through your next three runs.
 - Trophies for your walls that only those who've beaten the boss can buy, and a menagerie for your
   pets to walk about in.
-- Visiting: go round someone else's house by its link or code, or from the list of open houses, and
-  rest there once a day to borrow one of its comforts. Open yours to visitors and each guest who
-  rests leaves you 100 coins. Nothing about it needs anyone else: a few houses are always open.
+- Visiting: go round someone else's house by its link or code, or from the list of open houses. Rest
+  there once a day, for 250 coins, to borrow one of its comforts for your next three runs. Open
+  yours to visitors and each guest who rests leaves you 100 coins. Nothing about it needs anyone
+  else: a few houses are always open.
 
 ### Fixed
 
