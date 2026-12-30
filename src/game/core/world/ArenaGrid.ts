@@ -143,6 +143,20 @@ export class ArenaGrid {
         this.dropped = new Uint8Array(this.sizeX * this.sizeY);
     }
 
+    // Becomes another grid of the same rectangle, for a map that's changed under whoever's on it (a
+    // player-owned house as it's furnished): what holds this one needn't be told.
+    copyFrom(other: ArenaGrid): void {
+        const { heights, bridgeHeights, tileFlags, overlays } = other.data;
+        this.data.heights.set(heights);
+        this.data.bridgeHeights.set(bridgeHeights);
+        this.data.tileFlags.set(tileFlags);
+        this.data.overlays.set(overlays);
+        this.flags.set(other.flags);
+        this.boxes.set(other.boxes);
+        this.steps.refreshAll();
+        this.version++;
+    }
+
     // Replace the run's objects without changing the map's scenery or fallen floor.
     setObjects(boxes: readonly Box[]): void {
         const previous = this.objects;

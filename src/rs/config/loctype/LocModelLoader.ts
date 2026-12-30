@@ -11,6 +11,7 @@ import { LocModelType } from "./LocModelType";
 import { MODEL_SIMPLIFY } from "./LocOverrides";
 import { LocType } from "./LocType";
 import { LocTypeLoader } from "./LocTypeLoader";
+import { hideWallFaces } from "./wallFaces";
 
 export type ContourGroundInfo = {
     type: number;
@@ -202,6 +203,10 @@ export class LocModelLoader {
             !locType.recolorFrom && !locType.charred,
             false,
         );
+
+        if (locType.wallCut) {
+            hideWallFaces(copy, locType.wallCut);
+        }
 
         if (type === LocModelType.WALL_DECORATION_INSIDE && rotation > 3) {
             copy.rotate(256);

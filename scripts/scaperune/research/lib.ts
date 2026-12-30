@@ -12,6 +12,7 @@ import { CacheSystem } from "../../../src/rs/cache/CacheSystem";
 import { getCacheLoaderFactory } from "../../../src/rs/cache/loader/CacheLoaderFactory";
 import { MODEL_SIMPLIFY } from "../../../src/rs/config/loctype/LocOverrides";
 import type { LocTypeLoader } from "../../../src/rs/config/loctype/LocTypeLoader";
+import { hideWallFaces } from "../../../src/rs/config/loctype/wallFaces";
 import { loadGameCache } from "../../cache/scene-util";
 
 export type LocMeta = {
@@ -168,7 +169,11 @@ export function createShapes(w: World): (id: number, locType: number) => Shape {
             if (!model) continue;
             const simplify = MODEL_SIMPLIFY.get(modelId);
             if (simplify) model.simplify(simplify.keep, simplify.seams);
+            if (type.wallCut) hideWallFaces(model, type.wallCut);
             shape.tris += model.faceCount;
+            if (type.wallCut) {
+                shape.tris -= model.faceAlphas.filter((alpha) => alpha === -1).length;
+            }
             for (let v = 0; v < model.verticesCount; v++) {
                 const up = -model.verticesY[v] * scaleY;
                 shape.top = Math.max(shape.top, up / 128);

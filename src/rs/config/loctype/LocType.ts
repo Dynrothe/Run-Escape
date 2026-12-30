@@ -6,6 +6,7 @@ import { VarManager } from "../vartype/VarManager";
 import { LocModelType } from "./LocModelType";
 import { CHARRED_LOCS, getLocOverride } from "./LocOverrides";
 import { LocTypeLoader } from "./LocTypeLoader";
+import type { WallCut } from "./wallFaces";
 
 export class LocType extends Type {
     static readonly DEFAULT_DECOR_DISPLACEMENT: number = 16;
@@ -97,6 +98,8 @@ export class LocType extends Type {
     charred = false;
     // A burnt loc's lightness, of what it was (LocOverride.charLight; LocModelLoader's own if unset)
     charLight?: number;
+    // What's hidden of a house's wall (LocOverride.wallCut), which LocModelLoader leaves out
+    wallCut?: WallCut;
 
     constructor(id: number, cacheInfo: CacheInfo) {
         super(id, cacheInfo);
@@ -601,6 +604,7 @@ export class LocType extends Type {
                 this.seqId = override.seq;
                 this.randomSeqIds = undefined;
             }
+            this.wallCut = override.wallCut;
             if (override.charred) {
                 this.charred = true;
                 this.charLight = override.charLight;

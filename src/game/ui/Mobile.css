@@ -614,11 +614,12 @@
         gap: 4px;
     }
 
-    /* Wide enough for every tile in one row (the Monster diary made it eight), down to a 640px
-       phone */
+    /* Wide enough for every tile in one row (the House made it nine), down to a 640px phone, and
+       never narrower than they are */
     .ui-title-menu {
         gap: 6px;
-        width: min(460px, 62vw);
+        width: min(500px, 66vw);
+        min-width: min-content;
         padding: 6px 8px;
     }
 
@@ -628,7 +629,7 @@
 
     /* As wide as the menu, and kept to two lines or so */
     .ui-export-reminder {
-        width: min(460px, 60vw);
+        width: min(500px, 66vw);
         padding: 2px 6px;
     }
 
@@ -644,13 +645,13 @@
     }
 
     .ui-title-tiles {
-        gap: 3px;
+        gap: 2px;
     }
 
     .ui-title-tile {
         min-height: 48px;
         padding: 2px 0;
-        font-size: 13px;
+        font-size: 12px;
     }
 
     .ui-title-stats {

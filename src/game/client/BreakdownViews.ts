@@ -162,6 +162,17 @@ export function getRealDamageLines(
     return lines;
 }
 
+// Names the sim writes in English, for what isn't an item, passive or adventurer
+function sourceName({ kind, name }: StatSource): string {
+    return kind === "shop"
+        ? t("pause.breakdown.shop")
+        : kind === "house"
+          ? t("ui.house.breakdown")
+          : kind === "level"
+            ? t("pause.breakdown.hero_level")
+            : tl(name);
+}
+
 // A bonus's sources as icons, once each (a passive with a pick for each level is one icon), the
 // ones that have one
 function iconsOf(sources: readonly StatSource[] | undefined): BreakdownIcon[] {
@@ -170,8 +181,7 @@ function iconsOf(sources: readonly StatSource[] | undefined): BreakdownIcon[] {
             source.iconObjId !== undefined || source.iconSpriteId !== undefined
                 ? [
                       {
-                          name:
-                              source.kind === "shop" ? t("pause.breakdown.shop") : tl(source.name),
+                          name: sourceName(source),
                           objId: source.iconObjId,
                           spriteId: source.iconSpriteId,
                       },
@@ -364,13 +374,7 @@ export function getStatBreakdown(
                 : formatStatValue(key, source.value),
             color: colour(source.quality ?? source.rarity),
         };
-        // Names the sim writes in English, for what isn't an item, passive or adventurer
-        const name =
-            source.kind === "shop"
-                ? t("pause.breakdown.shop")
-                : source.kind === "level"
-                  ? t("pause.breakdown.hero_level")
-                  : tl(source.name);
+        const name = sourceName(source);
         const same = lines.find((line) => line.label === name && source.kind === "passive");
         if (same) {
             // A passive with a pick for each level is a list: a row for each

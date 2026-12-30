@@ -3,6 +3,35 @@
 What's changed in Run Escape, newest first. The game shows this on its title screen too (click
 the version in the corner).
 
+## 0.45.0 - 2026-12-30
+
+### Added
+
+- Your own house: buy a deed on the title screen's House, then build it room by room. There are 21
+  rooms, hundreds of pieces of furniture, twelve building styles, six places to live and bigger
+  plots of land to spend your coins on, and you walk round it as you build. Moving, turning and
+  putting away what you've bought is always free.
+- Furniture goes wherever you like in it: any piece on any tile of any room, turned as you please,
+  and all of it's on sale whatever rooms you have. Lay rugs and floors, fence the garden, and put a
+  throne in the kitchen. Drag what's there with the mouse to move it.
+- See it before you buy it: furniture, whole rooms, building styles and land all stand in your house
+  as they would, and cost nothing till you say so.
+- Comforts: an altar, a rejuvenation pool, a combat ring and more give a small bonus on every run.
+  The more your house is worth, the higher its rank, from a cottage to a castle, and the more of
+  them you can use at once.
+- Feasts: with a stove and a dining table, a meal helps you through your next three runs.
+- Trophies for your walls that only those who've beaten the boss can buy, and a menagerie for your
+  pets to walk about in.
+- Visiting: go round someone else's house by its link or code, or from the list of open houses. Rest
+  there once a day, for 250 coins, to borrow one of its comforts for your next three runs. Open
+  yours to visitors and each guest who rests leaves you 100 coins. Nothing about it needs anyone
+  else: a few houses are always open.
+
+### Fixed
+
+- Burnt Varrock's walls and scenery no longer hang just above the ground, and the Chambers of
+  Xeric's tightrope is under your feet, not across your ankles.
+
 ## 0.44.1 - 2026-12-28
 
 ### Added

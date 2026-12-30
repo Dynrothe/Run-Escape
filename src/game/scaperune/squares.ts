@@ -5,7 +5,7 @@ import { addCustomMapSquares } from "../../rs/map/CustomMapFileLoader";
 import { getMapSquareId } from "../../rs/map/MapFileIndex";
 import type { MapFileLoader } from "../../rs/map/MapFileLoader";
 import type { SceneBuilder } from "../../rs/scene/SceneBuilder";
-import { MAP_SQUARE_SIZE, PlacedLoc, writeLocs, writeTerrain } from "./format";
+import { MAP_SQUARE_SIZE, PlacedLoc, TileGrid, writeLocs, writeTerrain } from "./format";
 import { SCAPERUNE_DEV_MAPS } from "./maps/devMaps";
 import { SCAPERUNE_MAPS } from "./maps/shippedMaps";
 import type { BuildContext, MapRecipe } from "./recipe";
@@ -40,7 +40,13 @@ export function createBuildContext(maps: MapFileLoader, locTypes: LocTypeLoader)
 
 // Builds a recipe and writes it in the cache's formats, square by square
 export function buildRecipeSquares(recipe: MapRecipe, context: BuildContext): CustomMapSquares {
-    const grid = recipe.build(context);
+    return writeSquares(recipe.build(context), recipe);
+}
+
+export function writeSquares(
+    grid: TileGrid,
+    recipe: Pick<MapRecipe, "mapX" | "mapY" | "squaresX" | "squaresY">,
+): CustomMapSquares {
     const bySquare = new Map<number, PlacedLoc[]>();
     for (const loc of grid.locs) {
         const key = (loc.x >> 6) * recipe.squaresY + (loc.y >> 6);
