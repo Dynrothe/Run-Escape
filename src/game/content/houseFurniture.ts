@@ -3,8 +3,8 @@ import type { HouseGroupDef, HouseKindDef, HouseNeed, HousePart, HousePieceDef }
 
 // The player-owned house's furniture: kinds of thing, each with the pieces that come of it, from the
 // cheapest up. Every piece of a kind takes the same room, so one can be swapped for another where
-// it stands. Any of them can go in any room (core/housePlacing.ts has the rules), once one of the
-// rooms it comes with has been bought. scripts/cache/check-house.ts holds every one to the cache.
+// it stands. Any of them can go in any room (core/housePlacing.ts has the rules), whatever rooms the
+// house has. scripts/cache/check-house.ts holds every one to the cache.
 //
 // A kind goes in a house code by its place in this list, and a piece by its place in its kind's, so
 // add at the end of one, and never reorder or remove (houseCode.test.ts holds them to that).

@@ -36,15 +36,26 @@ import { ItemIcon } from "./ItemIcon";
 import { releaseFocus } from "./menuKeys";
 
 // Other players' houses: the ways to one (a code or a link, the show houses, the directory), and
-// what there is to do at it
+// what there is to do at it. And yours, for them.
 
 type Props = { ui: UiSnapshot; client: GameClient };
 
-export function HouseVisit({ ui, client }: Props): JSX.Element {
+// The list of open houses can't be had, or changed
+function ListProblem({ ui }: { ui: UiSnapshot }): JSX.Element | null {
+    return ui.houses?.problem ? (
+        <p className="ui-house-warning" role="alert">
+            {t(ui.houses.problem === "busy" ? "ui.house.list_busy" : "ui.house.list_offline")}
+        </p>
+    ) : null;
+}
+
+// How others get to yours
+export function HouseShare({ ui, client }: Props): JSX.Element {
     return (
         <>
-            {ui.save.house && <YourCode client={client} />}
-            {ui.save.house && ui.houses?.available && client.houses && (
+            <YourCode client={client} />
+            <ListProblem ui={ui} />
+            {ui.houses?.available && client.houses && (
                 <OpenHouse
                     save={ui.save}
                     houses={ui.houses}
@@ -52,16 +63,15 @@ export function HouseVisit({ ui, client }: Props): JSX.Element {
                     saving={!ui.saveBlock}
                 />
             )}
-            {ui.houses?.problem && (
-                <p className="ui-house-warning" role="alert">
-                    {t(
-                        ui.houses.problem === "busy"
-                            ? "ui.house.list_busy"
-                            : "ui.house.list_offline",
-                    )}
-                </p>
-            )}
+        </>
+    );
+}
+
+export function HouseVisit({ ui, client }: Props): JSX.Element {
+    return (
+        <>
             <VisitByCode client={client} />
+            <ListProblem ui={ui} />
             {ui.houses?.available && client.houses && (
                 <Listed houses={ui.houses} directory={client.houses} client={client} />
             )}

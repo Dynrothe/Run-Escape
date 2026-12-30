@@ -33,9 +33,13 @@ player's plan out of those, live, as map squares of its own, the way the client 
   put away is kept, and goes down again for nothing.
 - **Building styles** change every wall, door and window, and **the land** is the country it stands
   in: Rimmington, or the desert, the snow and so on. One that's bought can be gone back to.
-- **Everything's tried out first**: a piece in hand stands in the house as it would, a style or a
-  place that isn't owned changes the house as it would, and a bar asks for the coins. Building is
-  done from a panel beside the house, so you can walk about in it meanwhile.
+- **Everything's tried out first**: a piece in hand stands in the house as it would, a room stands on
+  its square with its furniture, a style, a place or more land changes the house as it would, and a
+  bar asks for the coins. Building is done from a panel beside the house, so you can walk about in it
+  meanwhile.
+- **Few steps to anything**: the panel opens on what goes with the room you're in, a piece is one press
+  from being in hand, and what's in the house is dragged where it's wanted. The panel only chooses,
+  and one bar under the house has every button for what's chosen.
 - **Doors** open where two rooms' doors meet, and are walled up everywhere else. A room no door
   leads to is allowed, and the plan says so.
 
@@ -44,9 +48,10 @@ player's plan out of those, live, as map squares of its own, the way the client 
 Rooms first had OSRS's own spaces for furniture, a list of pieces to each. The maintainer asked for
 any piece on any tile instead, turned as you like, with rooms keeping their walls and doors.
 
-- **Any piece in any room.** A throne in the kitchen is the point. What a room still does is sell its
-  own kinds: a stove is sold once you've a kitchen, and then goes anywhere. Without that there'd be
-  no reason to buy most rooms.
+- **Any piece in any room, whatever rooms you have.** A throne in the kitchen is the point, and it
+  needs no throne room. Rooms sold their own kinds at first (a stove once you'd a kitchen), and the
+  maintainer took that off. So a room is bought for its shape, its walls and doors, the space in it
+  (36 pieces) and the furniture it can come with, and a comfort costs only its own piece.
 - **Each one's paid for.** Ten chairs cost ten times one, which is what makes a full house a sink.
 - **A comfort counts once**, by the best there is of it in the house, wherever it stands. A second
   altar is for looks.

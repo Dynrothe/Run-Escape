@@ -11,7 +11,6 @@ import { Coins } from "./Coins";
 import { CameraZoomSlider, Minimap } from "./GameUi";
 import "./House.css";
 import { HouseBuild } from "./HouseBuild";
-import { HouseHand } from "./HouseHand";
 import { ComfortList, FeastList, HouseToasts } from "./HouseParts";
 import { HouseGuest } from "./HouseVisit";
 import { KeyHint } from "./PadHint";
@@ -66,43 +65,43 @@ export function HouseRun({ ui, house, client }: Props): JSX.Element {
                     {isCoarsePointer && <CameraZoomSlider client={client} disabled={false} />}
                 </div>
             </div>
-            <div className="ui-house-bottom">
-                {near && !window && (
-                    <button
-                        className="ui-button ui-button-go ui-house-act"
-                        onClick={() => client.useHouse()}
-                    >
-                        {describeNear(near, mine)}
-                        {!isCoarsePointer && (
-                            <KeyHint
-                                keyLabel={t("controls.key.space")}
-                                pad="south"
-                                className="ui-house-key"
-                            />
-                        )}
-                    </button>
-                )}
-                {hand && <HouseHand save={save} hand={hand} client={client} />}
-                <div className="ui-house-actions">
-                    <button
-                        className="ui-button"
-                        onClick={() =>
-                            client.openHouseWindow(window ? undefined : mine ? "build" : "visit")
-                        }
-                    >
-                        {t(
-                            window === "build"
-                                ? "ui.house.done"
-                                : mine
-                                  ? "ui.house.build"
-                                  : "ui.house.about",
-                        )}
-                    </button>
-                    <button className="ui-button" onClick={() => client.leaveHouse()}>
-                        {t("ui.house.leave")}
-                    </button>
+            {window !== "build" && (
+                <div className="ui-house-bottom">
+                    {near && !window && (
+                        <button
+                            className="ui-button ui-button-go ui-house-act"
+                            onClick={() => client.useHouse()}
+                        >
+                            {describeNear(near, mine)}
+                            {!isCoarsePointer && (
+                                <KeyHint
+                                    keyLabel={t("controls.key.space")}
+                                    pad="south"
+                                    className="ui-house-key"
+                                />
+                            )}
+                        </button>
+                    )}
+                    <div className="ui-house-actions">
+                        <button
+                            className="ui-button ui-house-act"
+                            onClick={() =>
+                                client.openHouseWindow(
+                                    window ? undefined : mine ? "build" : "visit",
+                                )
+                            }
+                        >
+                            {t(mine ? "ui.house.build" : "ui.house.about")}
+                            {!isCoarsePointer && (
+                                <KeyHint keyLabel="B" pad="start" className="ui-house-key" />
+                            )}
+                        </button>
+                        <button className="ui-button" onClick={() => client.leaveHouse()}>
+                            {t("ui.house.leave")}
+                        </button>
+                    </div>
                 </div>
-            </div>
+            )}
             {window === "build" && <HouseBuild save={save} house={house} client={client} />}
             {window === "feast" && (
                 <HouseWindow client={client}>

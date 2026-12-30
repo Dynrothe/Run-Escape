@@ -6,14 +6,16 @@ import type { GameClient } from "../client/GameClient";
 import type { UiSnapshot } from "../client/GameStore";
 import { HouseBuilder } from "../client/HouseBuilder";
 import type { HouseDirectoryView } from "../client/HouseDirectory";
-import type { HousePreview, HouseView } from "../client/HouseSession";
+import { HousePreview, HouseView, withPreview } from "../client/HouseSession";
 import { HOUSE_DEED_COST, HOUSE_REST_COST, HOUSE_STYLES, houseName } from "../content/house";
+import { HOUSE_GROUPS, HOUSE_KINDS, getPieceKey } from "../content/houseFurniture";
 import { HOUSE_ROOM_BY_ID } from "../content/houseRooms";
 import { SHOW_HOUSES } from "../content/showHouses";
 import {
     buyHouse,
     buyRoom,
     findRoomIndex,
+    getCutOffRooms,
     getFurnishCost,
     getHousePlan,
     putPiece,
@@ -21,7 +23,6 @@ import {
 import { decodeHouse, encodeHouse, getSharedHouse } from "../core/houseCode";
 import { SaveData, createSave } from "../core/save";
 import { HouseBuild } from "./HouseBuild";
-import { HouseHand } from "./HouseHand";
 import { HouseScreen } from "./HouseScreen";
 import { HouseGuest } from "./HouseVisit";
 
@@ -137,6 +138,23 @@ describe("the House screen", () => {
         expect(save.house!.comforts ?? []).toEqual([]);
     });
 
+    it("keeps the comforts there are yet to have out of the way till they're asked for", () => {
+        openScreen(owner());
+        expect(screen.queryByText("Blessed")).toBeNull();
+        press(/^See \d+ more/);
+        expect(screen.getByText("Blessed").closest(".ui-card")).toHaveTextContent("Altar");
+        press("Show fewer");
+        expect(screen.queryByText("Blessed")).toBeNull();
+        // No stove or table: that's said once, and not for every feast
+        expect(screen.getByText("Needs a stove")).toBeInTheDocument();
+        expect(screen.queryByText("Stew")).toBeNull();
+    });
+
+    it("has nothing to share without a house", () => {
+        openScreen(createSave());
+        expect(screen.queryByRole("tab", { name: "Share yours" })).toBeNull();
+    });
+
     it("visits a house by its code or a link to it, and says when it's neither", () => {
         const { enterHouse } = openScreen(owner(), { visitTab: true });
         const input = screen.getByRole("textbox", { name: "Visit with a code" });
@@ -152,7 +170,8 @@ describe("the House screen", () => {
     });
 
     it("has no link to give in the apps, but a code", () => {
-        openScreen(owner(), { visitTab: true, getHouseLink: () => undefined });
+        openScreen(owner(), { getHouseLink: () => undefined });
+        fireEvent.click(screen.getByRole("tab", { name: "Share yours" }));
         expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
         expect(screen.getByRole("button", { name: "Copy code" })).toBeInTheDocument();
     });
@@ -179,18 +198,22 @@ describe("the House screen", () => {
         expect(within(popular).getByText("7 guests")).toBeInTheDocument();
         fireEvent.click(within(popular).getByRole("button"));
         expect(enterHouse).toHaveBeenCalledWith(SHOW_HOUSES[0].shared, undefined, "a");
+        const share = () => fireEvent.click(screen.getByRole("tab", { name: "Share yours" }));
+        share();
         press("Open to visitors");
         expect(directory.list).toHaveBeenCalledTimes(1);
         cleanup();
 
         save.house!.listed = { key: "k".repeat(32), tips: 3 };
         openScreen(save, parts, { houses: { ...houses, guests: 3 } });
+        share();
         expect(screen.getByText("3 guests")).toBeInTheDocument();
         press("Close to visitors");
         expect(directory.unlist).toHaveBeenCalledTimes(1);
         cleanup();
         // Nothing to keep the key in
         openScreen(save, parts, { houses, saveBlock: "otherTab" as never });
+        share();
         expect(screen.getByRole("button", { name: "Close to visitors" })).toBeDisabled();
     });
 });
@@ -219,25 +242,29 @@ describe("a rest at someone's house", () => {
 });
 
 describe("building", () => {
-    function build(save: SaveData, cell: [number, number] = [3, 3]) {
-        return setUp(save, (client, save, builder, preview) => {
-            const view: HouseView = {
-                plan: getHousePlan(save.house!),
-                building: false,
-                window: "build",
-                preview,
-                cell,
-                hand: builder.getHandView(),
-                picked: builder.picked,
-                canUndo: builder.canUndo,
-            };
-            return (
-                <>
-                    <HouseBuild save={save} house={view} client={client} />
-                    {view.hand && <HouseHand save={save} hand={view.hand} client={client} />}
-                </>
-            );
+    // start: the cell of the plan you're in to begin with
+    function build(save: SaveData, start: [number, number] = [3, 3]) {
+        let cell = start;
+        const goToRoom = vi.fn((x: number, y: number) => {
+            cell = [x, y];
         });
+        return setUp(
+            save,
+            (client, save, builder, preview) => {
+                const view: HouseView = {
+                    plan: withPreview(getHousePlan(save.house!), preview),
+                    building: false,
+                    window: "build",
+                    preview,
+                    cell,
+                    hand: builder.getHandView(),
+                    picked: builder.picked,
+                    canUndo: builder.canUndo,
+                };
+                return <HouseBuild save={save} house={view} client={client} />;
+            },
+            { goToRoom },
+        );
     }
 
     // A new house's parlour, with nothing in it
@@ -248,13 +275,27 @@ describe("building", () => {
         return { cell: [x, y] as [number, number], pieces: () => save.house!.rooms[index].pieces };
     }
 
+    const openTab = (name: string) => fireEvent.click(screen.getByRole("tab", { name }));
+    const cellAt = (x: number, y: number) =>
+        document.querySelector<HTMLButtonElement>(`[data-place="cell:${x},${y}"]`)!;
+
+    it("starts on the furniture that goes with the room you're in", () => {
+        const save = owner();
+        buyRoom(save, "kitchen", [4, 3]);
+        build(save, [4, 3]);
+        expect(screen.getByRole("button", { name: "Kitchen" })).toHaveAttribute(
+            "aria-pressed",
+            "true",
+        );
+    });
+
     it("sells furniture a piece at a time, as it's put down", () => {
         const save = owner();
         const { cell, pieces } = parlour(save);
         const { builder } = build(save, cell);
-        press("Add furniture");
+        press("Seats and tables");
         const { coins } = save;
-        press(/^Oak chair/);
+        press(/^Oak chair, 400 coins/);
         // In hand, and not paid for
         expect(builder.hand!.key).toBe("chair.oak");
         expect(save.coins).toBe(coins);
@@ -278,7 +319,7 @@ describe("building", () => {
         const save = owner(100);
         const { cell } = parlour(save);
         const { builder, redraw } = build(save, cell);
-        press("Add furniture");
+        press("Seats and tables");
         press(/^Oak chair/);
         expect(screen.getByRole("status")).toHaveTextContent("300 coins short");
         expect(screen.getByRole("button", { name: /^Place/ })).toBeDisabled();
@@ -288,21 +329,54 @@ describe("building", () => {
         act(() => builder.pointAt(0, 0));
         redraw();
         expect(screen.getByRole("status")).toHaveTextContent("one of your rooms");
-        // Not sold until there's a room that comes with it
-        expect(screen.queryByRole("button", { name: /^Bench/ })).toBeNull();
-        expect(screen.getByText("Bench").closest(".ui-card")).toHaveTextContent(
-            /^BenchComes with: /,
-        );
+    });
+
+    it("says more about a piece that's pointed at", () => {
+        const save = owner();
+        buyRoom(save, "bedroom", [4, 3]);
+        build(save, [4, 3]);
+        press("Bedroom and storage");
+        fireEvent.pointerEnter(screen.getByRole("button", { name: /^Oak bed/ }));
+        const info = document.querySelector(".ui-house-info")!;
+        expect(info).toHaveTextContent(/^Oak bed.*Gives Well rested/);
+        fireEvent.pointerLeave(screen.getByRole("button", { name: /^Oak bed/ }));
+        expect(info).not.toHaveTextContent("Oak bed");
+    });
+
+    it("has all the furniture there is, whatever rooms the house has", () => {
+        const save = owner();
+        const { cell, pieces } = parlour(save);
+        // A garden and a parlour, and nothing else
+        expect(save.house!.rooms).toHaveLength(2);
+        build(save, cell);
+        const groups = within(screen.getByRole("group", { name: "Kinds of furniture" }));
+        const seen = new Set<string>();
+        for (const group of HOUSE_GROUPS) {
+            fireEvent.click(groups.getByRole("button", { name: group.name }));
+            for (const tile of document.querySelectorAll<HTMLElement>('[data-place^="take:"]')) {
+                seen.add(tile.dataset.place!.slice("take:".length));
+            }
+        }
+        const all = HOUSE_KINDS.flatMap((kind) => kind.pieces.map((it) => getPieceKey(kind, it)));
+        expect([...seen].sort()).toEqual(all.sort());
+        // A dining room's bench, in the parlour
+        press("Seats and tables");
+        const { coins } = save;
+        const [bench] = HOUSE_KINDS.find(({ id }) => id === "bench")!.pieces;
+        press(new RegExp(`^${bench.name}, `));
+        press(/^Place/);
+        expect(pieces()).toHaveLength(1);
+        expect(save.coins).toBe(coins - bench.cost);
     });
 
     it("moves, turns, swaps and puts away what's in the room, and takes it back", () => {
         const save = owner();
         const { cell, pieces } = parlour(save);
         putPiece(save, 1, ["chair.oak", 1, 1]);
-        expect(pieces()).toEqual([["chair.oak", 1, 1]]);
         const { builder } = build(save, cell);
+        press("In this room");
         press(/^Oak chair/);
-        press("Turn");
+        press(/^Turn/);
         expect(pieces()).toEqual([["chair.oak", 1, 1, 4]]);
         press("Move");
         act(() => void builder.step(1, 0));
@@ -310,21 +384,23 @@ describe("building", () => {
         expect(pieces()).toEqual([["chair.oak", 2, 1, 4]]);
         const { coins } = save;
         press("Swap");
+        // One and then another, before it's paid for
+        press(/^Rocking chair/);
         press(/^Teak armchair/);
         expect(save.coins).toBe(coins);
         press(/^Place/);
         expect(pieces()).toEqual([["chair.teak_armchair", 2, 1, 4]]);
         expect(save.coins).toBe(coins - 2_500);
         expect(save.house!.stored).toEqual({ "chair.oak": 1 });
-        press("Put away");
+        press("Put away X");
         expect(pieces()).toBeUndefined();
         for (let i = 0; i < 4; i++) {
-            press("Undo");
+            press(/^Undo/);
         }
         expect(pieces()).toEqual([["chair.oak", 1, 1]]);
         expect(save.coins).toBe(coins);
         expect(save.house!.stored).toBeUndefined();
-        expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+        expect(screen.getByRole("button", { name: /^Undo/ })).toBeDisabled();
     });
 
     it("furnishes an empty room for you, and clears one", () => {
@@ -337,6 +413,7 @@ describe("building", () => {
         press(/^Furnish it for/);
         expect(pieces()).toEqual(room.furnished);
         expect(save.coins).toBe(coins - cost);
+        press("In this room");
         press("Put it all away");
         expect(pieces()).toBeUndefined();
         // All paid for already
@@ -356,7 +433,7 @@ describe("building", () => {
             fireEvent.click(button);
             await act(async () => {});
         };
-        await use("Add furniture");
+        await use("Seats and tables");
         expect(document.activeElement).not.toBe(document.body);
         const chair = screen.getByRole("button", { name: /^Oak chair/ });
         await use(/^Oak chair/);
@@ -366,88 +443,106 @@ describe("building", () => {
         await act(async () => {});
         expect(builder.hand).toBeDefined();
         expect(document.activeElement).toBe(document.body);
+        // The bar's own buttons go with the piece
         press(/^Cancel/);
         await act(async () => {});
         expect(document.activeElement).toBe(chair);
-        fireEvent.click(screen.getByRole("tab", { name: "Rooms" }));
-        const cell = screen.getByRole("button", { name: /^Bedroom/ });
+        openTab("Rooms");
         await use(/^Bedroom/);
         await use("Put away");
         expect(save.house!.rooms[room].at).toBeUndefined();
-        expect(document.activeElement).toBe(cell);
+        expect(document.activeElement).toBe(cellAt(4, 3));
         // A click leaves nothing highlighted
         (document.activeElement as HTMLElement).blur();
-        fireEvent.click(screen.getAllByRole("button", { name: /^Bedroom/ })[0], { detail: 1 });
+        fireEvent.click(cellAt(3, 3), { detail: 1 });
         expect(document.activeElement).toBe(document.body);
     });
 
-    it("sells a room empty, or with its furniture", () => {
+    it("tries a room out on the plan, and sells it empty or with its furniture", () => {
         const save = owner();
         build(save);
-        fireEvent.click(screen.getByRole("tab", { name: "Rooms" }));
-        const free = () =>
-            screen
-                .getAllByRole("button", { name: "Empty plot" })
-                .filter((cell) => !(cell as HTMLButtonElement).disabled);
+        openTab("Rooms");
         const { coins } = save;
         const kitchen = HOUSE_ROOM_BY_ID.get("kitchen")!;
         const cost = kitchen.cost + getFurnishCost(save.house!, kitchen);
-        fireEvent.click(free()[0]);
+        fireEvent.click(cellAt(4, 3));
+        press(/^Kitchen/);
+        expect(cellAt(4, 3)).toHaveAccessibleName(/^Kitchen/);
+        expect(save.coins).toBe(coins);
+        expect(save.house!.rooms).toHaveLength(2);
+        press(/^Cancel/);
+        expect(cellAt(4, 3)).toHaveAccessibleName(/^Empty plot/);
         press(/^Kitchen/);
         press(/^Furnished, /);
         expect(save.coins).toBe(coins - cost);
         expect(save.house!.rooms.at(-1)!.pieces).toEqual(kitchen.furnished);
         const { coins: left } = save;
-        fireEvent.click(free()[0]);
+        fireEvent.click(cellAt(2, 3));
         press(/^Bedroom/);
         press(/^Empty, /);
         expect(save.coins).toBe(left - HOUSE_ROOM_BY_ID.get("bedroom")!.cost);
         expect(save.house!.rooms.at(-1)!.pieces).toBeUndefined();
+        // Each turned to the parlour's doorway
+        expect(getCutOffRooms(getHousePlan(save.house!))).toEqual([]);
     });
 
-    it("buys, turns, moves and puts away rooms on the plan", () => {
+    it("says when no doorway leads in where a room's tried out", () => {
         const save = owner();
         build(save);
-        fireEvent.click(screen.getByRole("tab", { name: "Rooms" }));
-        const free = () =>
-            screen
-                .getAllByRole("button", { name: "Empty plot" })
-                .filter((cell) => !(cell as HTMLButtonElement).disabled);
-        fireEvent.click(free()[0]);
-        const { coins } = save;
+        openTab("Rooms");
+        // The parlour has none on its north side
+        fireEvent.click(cellAt(3, 4));
         press(/^Kitchen/);
-        expect(save.coins).toBe(coins);
-        press(/^Empty, /);
-        expect(save.coins).toBeLessThan(coins);
+        expect(screen.getByRole("status")).toHaveTextContent("No doorway leads into it here");
+    });
+
+    it("turns, moves and puts away rooms on the plan", () => {
+        const save = owner();
+        buyRoom(save, "kitchen", [4, 3], 2);
+        build(save, [4, 3]);
+        openTab("Rooms");
         const kitchen = () => save.house!.rooms.find(({ id }) => id === "kitchen")!;
-        const at = kitchen().at;
-        expect(at).toBeDefined();
         press("Turn");
-        expect(kitchen().turn).toBe(1);
+        expect(kitchen().turn).toBe(3);
         press("Move");
-        fireEvent.click(free()[0]);
-        expect(kitchen().at).not.toEqual(at);
+        fireEvent.click(cellAt(2, 3));
+        expect(kitchen().at).toEqual([2, 3]);
+        expect(getCutOffRooms(getHousePlan(save.house!))).toEqual([]);
         press("Put away");
         expect(kitchen().at).toBeUndefined();
         expect(screen.getByText("Put away", { selector: "h3" })).toBeInTheDocument();
+        // And back again, for nothing
+        const { coins } = save;
+        press("Kitchen");
+        expect(kitchen().at).toEqual([2, 3]);
+        expect(save.coins).toBe(coins);
     });
 
     it("asks before it buys land, a style or a place", () => {
         const save = owner();
         build(save);
-        fireEvent.click(screen.getByRole("tab", { name: "House" }));
+        openTab("Rooms");
         let { coins } = save;
         press(/^Extend it to 5/);
+        // Shown on the plan, but not yours to build on
+        expect(cellAt(1, 1)).toBeDisabled();
         expect(save.house!.plot).toBe(3);
-        press("Cancel");
+        press(/^Cancel/);
+        expect(cellAt(1, 1)).toBeNull();
         press(/^Extend it to 5/);
         press("Buy for 25,000");
         expect(save.house!.plot).toBe(5);
+        expect(cellAt(1, 1)).not.toBeDisabled();
         expect(save.coins).toBe(coins - 25_000);
         coins = save.coins;
+        openTab("House");
         const [wood, stone] = HOUSE_STYLES;
         press(new RegExp(`^${stone.name}`));
         expect(save.house!.style).toBe(wood.id);
+        // Back to the one that's there, which gives it up
+        press(new RegExp(`^${wood.name}`));
+        expect(screen.queryByRole("button", { name: /^Buy for/ })).toBeNull();
+        press(new RegExp(`^${stone.name}`));
         press(/^Buy for/);
         expect(save.house!.style).toBe(stone.id);
         expect(save.coins).toBeLessThan(coins);

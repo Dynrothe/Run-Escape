@@ -7,6 +7,7 @@ import { Sim, TICKS_PER_SECOND } from "../core/Sim";
 import { buyHouse, buyRoom, getHouseStats, putPiece, toggleComfort } from "../core/house";
 import { SaveData, createSave } from "../core/save";
 import { makeGrid } from "../core/world/testGrid";
+import { getCellCorner } from "../scaperune/house";
 import { DamageMeter } from "./DamageMeter";
 import { getDefaultDisplaySettings } from "./DisplaySettings";
 import { GameClient, cleanLoadout } from "./GameClient";
@@ -193,6 +194,78 @@ describe("the house in the client", () => {
         expect(openHouseWindow).toHaveBeenCalledWith("build");
         press("Escape");
         expect(leaveHouse).toHaveBeenCalledTimes(1);
+    });
+
+    it("goes from room to room, undoes, and gives up a try-out with the keys, while building", () => {
+        const save = owner();
+        const { client } = createClient(save);
+        const house = new HouseSession();
+        const [goToRoom, furnish, openHouseWindow] = [vi.fn(), vi.fn(), vi.fn()];
+        const previewHouse = vi.fn(() => {
+            house.preview = undefined;
+        });
+        const player = { x: 0, y: 0 };
+        const stand = (x: number, y: number) => {
+            const corner = getCellCorner(x, y);
+            Object.assign(player, { x: corner.x + 4, y: corner.y + 4 });
+        };
+        Object.assign(client, {
+            house,
+            sim: { player },
+            goToRoom,
+            furnish,
+            openHouseWindow,
+            previewHouse,
+        });
+        const press = (code: string) =>
+            (client as unknown as Record<string, (...args: unknown[]) => void>).onHouseKey(
+                house,
+                code,
+            );
+        // The garden (3,2), the parlour (3,3) and the bedroom (4,3)
+        stand(3, 3);
+        press("KeyE");
+        expect(goToRoom).not.toHaveBeenCalled();
+        house.window = "build";
+        press("KeyE");
+        expect(goToRoom).toHaveBeenLastCalledWith(4, 3);
+        press("KeyQ");
+        expect(goToRoom).toHaveBeenLastCalledWith(3, 2);
+        // Round to the first from the last
+        stand(4, 3);
+        press("KeyE");
+        expect(goToRoom).toHaveBeenLastCalledWith(3, 2);
+        // From outside, the first or the last
+        stand(0, 0);
+        press("KeyE");
+        expect(goToRoom).toHaveBeenLastCalledWith(3, 2);
+        press("KeyQ");
+        expect(goToRoom).toHaveBeenLastCalledWith(4, 3);
+        furnish.mockClear();
+        press("KeyZ");
+        const undo = vi.fn();
+        furnish.mock.calls[0][0]({ undo });
+        expect(undo).toHaveBeenCalledTimes(1);
+        // What's tried out goes before the panel does
+        house.preview = { kind: "style", id: "stone" };
+        press("Escape");
+        expect(previewHouse).toHaveBeenCalledWith(undefined);
+        expect(openHouseWindow).not.toHaveBeenCalled();
+        press("Escape");
+        expect(openHouseWindow).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows a room or more land that's being tried, and leaves the save as it is", () => {
+        const save = owner();
+        const house = new HouseSession();
+        const before = JSON.stringify(save.house);
+        house.preview = { kind: "room", id: "kitchen", x: 2, y: 3, turn: 1 };
+        const kitchen = house.getPlan(save).rooms.find(({ room }) => room.id === "kitchen")!;
+        expect(kitchen).toMatchObject({ x: 2, y: 3, turn: 1 });
+        expect(kitchen.pieces.length).toBeGreaterThan(0);
+        house.preview = { kind: "plot", id: 5 };
+        expect(house.getPlan(save).plot).toBe(5);
+        expect(JSON.stringify(save.house)).toBe(before);
     });
 
     it("gives a link to a house on the website, with nothing else of the page's address", () => {

@@ -131,7 +131,7 @@ export type HouseKindDef = {
     id: string;
     name: string;
     group: HouseGroupId;
-    // The rooms that bring it in: it's sold once any of them has been bought, for any room
+    // The rooms it suits: the building panel opens on what suits the one you're in
     rooms: readonly string[];
     place: HousePlace;
     comfort?: HouseComfortId;

@@ -265,30 +265,27 @@ h3.ui-house-name {
     color: var(--ui-yellow);
 }
 
-/* The furniture in hand (HouseHand.tsx), in place of the buttons under the house */
-.ui-house-carrying .ui-house-actions {
-    display: none;
-}
-
-.ui-house-hand {
+/* The bar under the house while it's built (HouseBar.tsx) */
+.ui-house-tray {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
     gap: 8px 16px;
     max-width: calc(100% - 20px);
+    padding: 10px 14px;
     box-sizing: border-box;
 }
 
-/* As wide whatever it says, so the buttons stay put as the piece moves about */
-.ui-house-hand-what {
+/* As wide whatever it says, so the buttons stay put as a piece moves about */
+.ui-house-tray-what {
     display: flex;
     align-items: center;
     gap: 8px;
     width: 250px;
 }
 
-.ui-house-hand-buttons {
+.ui-house-tray-buttons {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -296,10 +293,22 @@ h3.ui-house-name {
     gap: 6px;
 }
 
-.ui-house-hand-buttons .ui-button {
+.ui-house-tray-buttons .ui-button {
     display: flex;
     align-items: center;
     gap: 6px;
+}
+
+.ui-house-stepper {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* As wide whichever room it is, so the arrows can be pressed again and again */
+.ui-house-stepper .ui-house-name {
+    width: 170px;
+    text-align: center;
 }
 
 .ui-house-size {
@@ -316,6 +325,7 @@ h3.ui-house-name {
     left: calc(10px + var(--safe-left, 0px));
     bottom: calc(14px + var(--safe-bottom, 0px));
     width: 340px;
+    padding: 10px 12px;
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
@@ -325,25 +335,6 @@ h3.ui-house-name {
 /* What's under the house is to the panel's right */
 .ui-house-building .ui-house-bottom {
     left: 360px;
-}
-
-.ui-house-build-head {
-    display: flex;
-    align-items: flex-start;
-    gap: 6px;
-    flex-shrink: 0;
-}
-
-.ui-house-build-head > :first-child {
-    flex: 1;
-    min-width: 0;
-}
-
-/* As tall as the tabs beside it */
-.ui-house-close {
-    margin-top: 4px;
-    padding: 4px 6px;
-    min-width: 32px;
 }
 
 .ui-house-build-page {
@@ -365,118 +356,100 @@ h3.ui-house-name {
     margin: 4px 0;
 }
 
-.ui-house-room-head {
+/* What there is to look at: a picture for each group, and its name under them once it's open */
+.ui-house-views {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 3px;
+}
+
+.ui-house-view {
+    justify-content: center;
+    min-width: 0;
+    height: 38px;
+    padding: 0;
+}
+
+/* What there is to pick (HouseTiles.tsx) */
+.ui-house-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(66px, 1fr));
+    gap: 4px;
+}
+
+.ui-house-tiles-named {
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+}
+
+.ui-house-tile {
+    position: relative;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 2px;
+    min-width: 0;
+    min-height: 62px;
+    padding: 5px 3px;
+    text-align: center;
+    line-height: 1;
+}
+
+/* Its name in the middle of what's left, however many lines the ones beside it take */
+.ui-house-tile-name {
     display: flex;
+    align-items: center;
+    flex: 1;
+    color: var(--ui-orange);
+}
+
+.ui-house-tile-named:disabled {
+    opacity: 0.6;
+}
+
+/* One of those that give a comfort: a green corner */
+.ui-house-tile-gives::after {
+    content: "";
+    position: absolute;
+    right: 2px;
+    top: 2px;
+    border: 5px solid transparent;
+    border-top-color: var(--ui-green-text);
+    border-right-color: var(--ui-green-text);
+}
+
+/* The panel's foot, about the tile that's pointed at: always as tall, so nothing over it moves */
+.ui-house-info {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    height: 74px;
+    margin-top: 8px;
+    padding-top: 6px;
+    overflow: hidden;
+    border-top: 1px solid var(--ui-edge);
+}
+
+.ui-house-aside {
+    align-self: flex-start;
+    margin-top: 8px;
+}
+
+/* An empty room, to be had with its furniture in it */
+.ui-house-offer {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    margin-bottom: 6px;
-    text-align: center;
-}
-
-.ui-house-list {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-}
-
-.ui-house-slot {
-    box-sizing: border-box;
-    align-items: center;
-    width: 100%;
-    min-width: 0;
-}
-
-/* A piece in the room, with what can be done with it under it once it's picked */
-.ui-house-piece {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-}
-
-.ui-house-empty {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
-    margin-top: 6px;
-}
-
-.ui-house-price {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
-
-/* What it needs isn't done yet: it can still be tried out, which says what that is */
-.ui-house-unmet .ui-card-title {
-    color: var(--ui-text-locked);
-}
-
-.ui-house-list[hidden] {
-    display: none;
-}
-
-/* A kind of furniture in the shop, with its pieces under it while it's open */
-.ui-house-kind {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 4px 0;
-    text-align: left;
-}
-
-.ui-house-kind .ui-house-gives {
-    font-size: 14px;
-}
-
-.ui-house-kind-caret {
-    margin-left: auto;
-    border: 5px solid transparent;
-    border-top: 6px solid currentColor;
-    border-bottom: 0;
-}
-
-.ui-house-kind[aria-expanded="true"] {
-    color: var(--ui-yellow);
-}
-
-.ui-house-kind[aria-expanded="true"] .ui-house-kind-caret {
-    transform: rotate(180deg);
-}
-
-.ui-house-back {
-    align-self: flex-start;
-    margin-bottom: 6px;
-}
-
-/* Always in view under the list it's picked from */
-.ui-house-buy {
-    position: sticky;
-    bottom: -4px;
-    margin-top: 6px;
-    padding: 8px;
-    background: #2e261c;
-    border: 1px solid #000;
-    box-shadow: inset 0 0 0 1px var(--ui-edge-light);
-}
-
-.ui-house-buy-what {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
+    padding: 6px 8px;
+    background: rgba(0, 0, 0, 0.25);
+    border: 1px solid var(--ui-edge);
 }
 
 .ui-house-confirm {
     color: var(--ui-green);
-}
-
-.ui-house-buy-buttons {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 6px;
 }
 
 .ui-house-names {
@@ -500,7 +473,10 @@ h3.ui-house-name {
     display: grid;
     grid-template-columns: repeat(var(--house-cells), 1fr);
     gap: 1px;
+    width: min(100%, calc(var(--house-cells) * 66px));
+    margin: 0 auto;
     padding: 4px;
+    box-sizing: border-box;
     background: #14100b;
     border: 1px solid #000;
 }
@@ -536,6 +512,31 @@ h3.ui-house-name {
 
 .ui-house-cell-cut {
     background: #6b2f26;
+}
+
+/* Where a room that's being tried out would go */
+.ui-house-cell-offered {
+    box-shadow: inset 0 0 0 2px var(--ui-green);
+}
+
+.ui-house-plus {
+    font-family: "OSRS Bold", sans-serif;
+    font-size: 20px;
+    color: rgba(255, 255, 255, 0.25);
+}
+
+/* A room put here can be walked into */
+.ui-house-plus-doorway {
+    color: var(--ui-orange);
+}
+
+.ui-house-cell:hover .ui-house-plus {
+    color: var(--ui-yellow);
+}
+
+.ui-house-land {
+    justify-content: space-between;
+    margin-top: 10px;
 }
 
 .ui-house-cell-target {
@@ -629,24 +630,74 @@ h3.ui-house-name {
     gap: 6px;
 }
 
-/* A phone, on its side: the panel's narrower and as tall as the screen */
+.ui-house-more {
+    margin-top: 6px;
+}
+
+/* A phone, on its side: the panel's narrower and as tall as the screen, and the bar says what a
+   tile is once it's pressed */
 @media (pointer: coarse) and (max-height: 520px) {
     .ui-house-build {
         top: calc(6px + var(--safe-top));
         bottom: calc(6px + var(--safe-bottom));
         width: min(300px, calc(46vw / var(--ui-scale)));
+        padding: 6px 8px;
     }
 
-    .ui-house-building .ui-house-title {
+    .ui-house-info {
         display: none;
     }
 
+    /* No wider than the names need, on the smallest phones */
+    .ui-house-build .ui-tabs .ui-button {
+        flex: 1 1 auto;
+        width: auto;
+        padding-left: 4px;
+        padding-right: 4px;
+        letter-spacing: 0;
+    }
+
+    /* Small enough to have what can go on a cell under it */
+    .ui-house-plan {
+        width: min(100%, calc(var(--house-cells) * 44px));
+    }
+
+    /* The groups in a row to slide along */
+    .ui-house-views {
+        display: flex;
+        overflow-x: auto;
+    }
+
+    .ui-house-view {
+        flex: 0 0 44px;
+        height: 40px;
+    }
+
+    /* Only the coins, past the panel */
     .ui-house-building .ui-house-top {
-        justify-content: flex-end;
+        left: calc(min(300px, 46vw / var(--ui-scale)) + 20px + var(--safe-left));
+    }
+
+    .ui-house-building .ui-house-title > :not(.ui-coins, .ui-house-busy) {
+        display: none;
     }
 
     .ui-house-building .ui-house-bottom {
-        left: calc(46vw / var(--ui-scale));
+        left: calc(min(300px, 46vw / var(--ui-scale)) + 10px + var(--safe-left));
+    }
+
+    .ui-house-tray {
+        gap: 4px 10px;
+        padding: 6px 8px;
+    }
+
+    .ui-house-building:not(.ui-house-carrying) .ui-house-tray-what {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .ui-house-stepper .ui-house-name {
+        width: 120px;
     }
 
     /* Out of the way of the furniture in hand */
@@ -663,11 +714,11 @@ h3.ui-house-name {
     }
 }
 
-/* A window narrower than it's tall: a sheet over the bottom half, the house above it. Not phones,
-   which are asked to turn on their side. */
+/* A window narrower than it's tall: a sheet over the bottom half, the house and the bar above it.
+   Not phones, which are asked to turn on their side. */
 @media (max-width: 700px) and (orientation: portrait) {
     .ui-house-build {
-        top: 46%;
+        top: 52%;
         left: calc(6px + var(--safe-left, 0px));
         right: calc(6px + var(--safe-right, 0px));
         bottom: calc(6px + var(--safe-bottom, 0px));
@@ -675,7 +726,12 @@ h3.ui-house-name {
     }
 
     .ui-house-building .ui-house-bottom {
-        display: none;
+        left: 0;
+        bottom: calc(48% + 6px);
+    }
+
+    .ui-house-views {
+        grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
     }
 
     .ui-house-carrying .ui-house-build {
@@ -683,7 +739,6 @@ h3.ui-house-name {
     }
 
     .ui-house-carrying .ui-house-bottom {
-        display: flex;
-        left: 0;
+        bottom: calc(10px + var(--safe-bottom, 0px));
     }
 }

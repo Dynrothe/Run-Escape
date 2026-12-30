@@ -2613,7 +2613,7 @@ What it's for is in `docs/design/player-owned-house.md`, and what a player sees 
 | File                                      | What                                                                    |
 | ----------------------------------------- | ----------------------------------------------------------------------- |
 | `content/house.ts`                        | Styles, lands, plots, ranks, comforts, feasts, names, what a rest costs |
-| `content/houseFurniture.ts`               | Every kind of furniture: its pieces, where it goes, what sells it       |
+| `content/houseFurniture.ts`               | Every kind of furniture: its pieces, where it goes, the rooms it suits  |
 | `content/houseRooms.ts`                   | Every room, and what it's furnished with if it's bought that way        |
 | `content/houseDetail.ts`                  | How much there is to draw of each piece (`check-house.ts --write`)      |
 | `content/houseMap.ts`                     | Its `MapDef` (`HOUSE_MAP`) and the map squares it's built on            |
@@ -2629,9 +2629,13 @@ What it's for is in `docs/design/player-owned-house.md`, and what a player sees 
 | `client/HouseResidents.ts`                | The pets and the owner, for show only                                   |
 | `client/HouseDirectory.ts`                | The list of open houses, and guests' tips                               |
 | `server/cloud-saves/houses.mjs`           | The list's Worker side (`server/cloud-saves/README.md`, Houses)         |
-| `ui/HouseScreen.tsx`, `ui/HouseVisit.tsx` | The House screen's two tabs                                             |
-| `ui/HouseHud.tsx`, `ui/HouseBuild.tsx`    | The HUD in a house, and building                                        |
-| `ui/HouseFurnish.tsx`, `ui/HouseHand.tsx` | Building's Furnish tab, and the bar for the piece in hand               |
+| `ui/HouseScreen.tsx`, `ui/HouseVisit.tsx` | The House screen's tabs: your house, visiting, sharing yours            |
+| `ui/HouseHud.tsx`                         | The HUD in a house                                                      |
+| `ui/HouseBuild.tsx`                       | Building: the panel's tabs, and its House tab (name, style, land)       |
+| `ui/HouseFurnish.tsx`                     | Its Furniture tab: the groups, what's in the room, and what's put away  |
+| `ui/HouseRooms.tsx`                       | Its Rooms tab: the plan, a room's buttons, new rooms and more land      |
+| `ui/HouseBar.tsx`                         | The bar under the house: whatever's in hand, tried out or picked        |
+| `ui/HouseTiles.tsx`                       | A tile of the panel's lists                                             |
 
 - **It's a map.** The cache has every room of OSRS's houses as an 8 by 8 tile template, in every
   building style (map squares 29 to 31 by 110 and 111, a style to each square and level), with a
@@ -2668,6 +2672,17 @@ What it's for is in `docs/design/player-owned-house.md`, and what a player sees 
   onto the ground (`castToLevel`), and a finger pushes the piece from wherever it's put. The keys and
   a controller step it by the tile (`PadMode` "build"). Undo is for the visit, and another change to
   the house (a room moved, land bought) clears it.
+- **The panel's for choosing and the bar's for doing.** `HouseBuild` draws both. The panel is tiles:
+  the group that goes with the room you're in first, and what a tile is in a line under them
+  (`onInfo`), since a tile only has room for its icon and price. Everything that acts on one thing
+  (Place, Turn, Swap, Buy, Undo) is on the bar, so it's always in the same place. Put a new action
+  there and not in the panel. On a phone the panel goes while a piece is in hand.
+- **Dragging** is the mouse's alone, in `HousePointer`: pressed on a piece and moved, it's in hand
+  till the button's let go, and it stays in hand where it can't go. A finger picks a piece with a tap,
+  and its drag pushes what's in hand. Z undoes, and Q and E go from room to room with nothing in hand
+  (`BUILD_KEYS` in `GameClient.ts`). Escape gives up a try-out before it shuts the panel.
+- **A room's turned to a doorway** as it's tried out or moved (`findFacing`, `moveRoom`), where one
+  leads to its square, and the bar says so where none does. `turnRoom` is still the player's.
 - **Its walls are cut back.** Each room brings its own, so most stand back to back with the next
   room's, and drawn whole they were most of a big house's triangles. `cutHiddenWalls` gives a wall
   whose back or ends are covered a derived loc (`getCutWall` in `LocOverrides.ts`): the same model
@@ -2680,7 +2695,8 @@ What it's for is in `docs/design/player-owned-house.md`, and what a player sees 
   browser, with a corner and an edge of it in view.
 - **Everything's changed through `GameClient.changeHouse`**, with a function of `core/house.ts` that
   says whether it did it: it saves, builds the house again and sends a co-op room the new loadout.
-  A piece, style or land that isn't owned is only a `HousePreview`, never in the save.
+  A room, style, place or plot that's being tried out is only a `HousePreview`, which `withPreview`
+  puts in the plan that's drawn, and never in the save.
 - **Its bonuses** are `getHouseStats(save)`, given to the run as `houseStats` (a hero's own in
   `SimOptions`), and none in the Vault or the gauntlet. In co-op they go in the `Loadout` as `house`,
   and `cleanLoadout` holds each to `HOUSE_BONUS_MAX`. `finishRun` uses up a feast and a rest

@@ -103,6 +103,33 @@ describe("furnishing a house", () => {
         expect(builder.canUndo).toBe(false);
     });
 
+    it("takes hold of what's pointed at, and has nothing to undo if it goes back there", () => {
+        const { builder, cell, at, pieces } = start();
+        builder.take("chair.oak", ...cell);
+        builder.pointAt(...at(2, 5));
+        builder.place();
+        builder.drop();
+        builder.undo();
+        expect(builder.canUndo).toBe(false);
+        builder.take("chair.oak", ...cell);
+        builder.pointAt(...at(2, 5));
+        builder.place();
+        builder.drop();
+        expect(builder.grab(builder.findPiece(() => ({ x: at(2, 5)[0], y: at(2, 5)[1] }))!)).toBe(
+            true,
+        );
+        expect(builder.getHandView()).toMatchObject({ moving: true });
+        builder.pointAt(...at(4, 4));
+        builder.pointAt(...at(2, 5));
+        builder.place();
+        expect(builder.hand).toBeUndefined();
+        expect(pieces()).toEqual([["chair.oak", 2, 5]]);
+        // Only the chair itself is left to undo
+        builder.undo();
+        expect(pieces()).toEqual([]);
+        expect(builder.canUndo).toBe(false);
+    });
+
     it("carries a piece into the next room, in that room's own turn", () => {
         const { save, builder, cell, at } = start();
         buyPlot(save);

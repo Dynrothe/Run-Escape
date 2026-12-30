@@ -1326,16 +1326,18 @@ version and how to run it.
   Durial321) keep their own look. It's looks only, and in co-op everyone sees each other's.
 - The **House** (on the title screen) is a home of your own, walked round as you walk a map.
     - **Building.** A deed (1,000 coins) comes with a garden and a parlour on a plot of 3 by 3 rooms.
-      More rooms go beside them where doorways meet, bought empty or furnished. Land for 5 by 5
+      More rooms go beside them where doorways meet: pick a square on the plan and a room to see it
+      standing there, turned to a doorway, then buy it empty or furnished. Land for 5 by 5
       rooms costs 25,000 and 7 by 7 another 150,000. Building styles cost up to 150,000, and the country round it up to 50,000.
       Nothing bought is ever lost: rooms and furniture can be moved, turned and put away for free.
     - **Furniture goes anywhere.** Pick a piece, from a crude chair for a few coins to a demonic
       throne, and put it on any tile of any room or garden, turned as you like, with the mouse, a
-      finger, the keys or a controller. Each one is paid for. What hangs goes on any wall, and rugs,
-      floors, fences and hedges are laid by the tile. A kind is sold once you've a room it comes with
-      (a stove with the kitchen), and then goes in all of them. What would shut off the way through a
-      room can't be put there. Mounted heads, boss displays and other trophies ask for something done
-      first, such as a boss beaten. A room holds 36 pieces, and a house as much as a phone can draw.
+      finger, the keys or a controller. What's already there can be dragged about with the mouse, or
+      picked to be moved, turned, swapped or put away. Each one is paid for. What hangs goes on any
+      wall, and rugs, floors, fences and hedges are laid by the tile. All of it's on sale whatever
+      rooms you have: a stove needs no kitchen. What would shut off the way through a room can't be
+      put there. Mounted heads, boss displays and other trophies ask for something done first, such
+      as a boss beaten. A room holds 36 pieces, and a house as much as a phone can draw.
     - **Comforts.** The altar, rejuvenation pool, combat ring, lectern, workbench, bed, portal nexus,
       jewellery box, games, menagerie and throne each give a small bonus on every run, in three
       grades. The best one of each counts, wherever it stands. How many work at once goes by the house's rank, which goes by what it's worth: one for a

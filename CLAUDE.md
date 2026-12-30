@@ -141,11 +141,12 @@ request.
 | The Customisable max cape: its parts and presets       | `content/maxCape.ts`, `PlayerAppearance.recolors`, `recolorAtOnce`     |
 | The player-owned house: prices, comforts, feasts       | `content/house.ts`, `houseRooms.ts`, `docs/DEVELOPMENT.md`             |
 | Its furniture, and where a piece can go in a room      | `content/houseFurniture.ts`, `core/housePlacing.ts`                    |
-| Putting furniture down: the piece in hand, the pointer | `client/HouseBuilder.ts`, `HousePointer.ts`, `ui/HouseFurnish.tsx`     |
+| Putting furniture down: the piece in hand, the pointer | `client/HouseBuilder.ts`, `HousePointer.ts`, `ui/HouseBar.tsx`         |
 | How a house is built, and walked round                 | `scaperune/house.ts`, `client/HouseSession.ts`, `core/house.ts`        |
 | House codes (`?house=`), and their fixed numbers       | `core/houseCode.ts`, `content/showHouses.ts`                           |
 | The list of open houses, and guests' tips              | `client/HouseDirectory.ts`, `server/cloud-saves/houses.mjs`            |
-| The house's screens, its HUD and building              | `ui/HouseScreen.tsx`, `HouseVisit`, `HouseHud`, `HouseBuild`           |
+| The house's screens, its HUD                           | `ui/HouseScreen.tsx`, `HouseVisit`, `HouseHud`                         |
+| Building a house: its panel's tabs, and its bar        | `ui/HouseBuild.tsx`, `HouseFurnish`, `HouseRooms`, `HouseBar`          |
 | The house's design, and what a sim made of it          | `docs/design/player-owned-house.md`                                    |
 | Collection log drops, sources and map rewards          | `src/game/content/trophies.ts`, `src/game/core/Sim.ts`                 |
 | The Collection log's tabs, entries and its screen      | `content/collectionLog.ts`, `ui/CollectionLogScreen.tsx`               |

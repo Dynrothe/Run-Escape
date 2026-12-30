@@ -393,6 +393,12 @@ const PICKED_KEYS: typeof HAND_KEYS = {
     KeyX: (builder) => builder.putAway(),
     Delete: (builder) => builder.putAway(),
 };
+// And with nothing in hand while building
+const BUILD_KEYS: Record<string, (client: GameClient) => void> = {
+    KeyZ: (client) => client.furnish((builder) => builder.undo()),
+    KeyQ: (client) => client.stepRoom(-1),
+    KeyE: (client) => client.stepRoom(1),
+};
 // The menus a house's furniture opens (HouseUse)
 const HOUSE_USE_SCREENS = {
     wardrobe: "wardrobe",
@@ -3869,6 +3875,21 @@ export class GameClient implements GameFrameHandler {
         }
     }
 
+    // On to the next room of yours, or back to the last, while building
+    stepRoom(by: number): void {
+        const { house } = this;
+        if (!house?.mine || !this.sim || !this.save.house) {
+            return;
+        }
+        const { rooms } = getHousePlan(this.save.house);
+        const cell = getCellAt(this.sim.player.x, this.sim.player.y);
+        const at = rooms.findIndex(({ x, y }) => x === cell?.[0] && y === cell[1]);
+        const from = at < 0 && by < 0 ? 0 : at;
+        const next = rooms[(from + by + rooms.length) % rooms.length];
+        this.furnish((builder) => builder.pick(undefined));
+        this.goToRoom(next.x, next.y);
+    }
+
     // What the furniture in reach does: a menu, or a window over the house
     useHouse(): void {
         const near = this.house?.near;
@@ -4059,7 +4080,8 @@ export class GameClient implements GameFrameHandler {
     }
 
     // Escape shuts the window that's open, and with none leaves; P and B (a pad's Start) open
-    // the house's own. With furniture in hand or picked they're its keys first.
+    // the house's own. With furniture in hand or picked they're its keys first, and Escape gives up
+    // what's being tried out before it shuts the building.
     private onHouseKey(house: HouseSession, code: string): void {
         if (
             this.isKeyTaken(code) ||
@@ -4067,8 +4089,13 @@ export class GameClient implements GameFrameHandler {
         ) {
             return;
         }
-        if (code === "Escape") {
-            if (house.window) {
+        const act = house.window === "build" ? BUILD_KEYS[code] : undefined;
+        if (act) {
+            act(this);
+        } else if (code === "Escape") {
+            if (house.preview) {
+                this.previewHouse(undefined);
+            } else if (house.window) {
                 this.openHouseWindow(undefined);
             } else {
                 this.leaveHouse();

@@ -231,13 +231,12 @@ const comforts = new Map(HOUSE_COMFORTS.map(({ id }) => [id as string, 0]));
 for (const kind of HOUSE_KINDS) {
     if (kind.comfort) {
         const best = Math.min(...kind.pieces.filter((it) => it.grade === 3).map((it) => it.cost));
-        const rooms = kind.rooms.map((id) => HOUSE_ROOMS.find((room) => room.id === id)!.cost);
-        comforts.set(kind.comfort, best + Math.min(...rooms));
+        comforts.set(kind.comfort, best);
     }
 }
 console.log(`${HOUSE_ROOMS.length} rooms ${roomsCost}, ${pieces} pieces ${furniture}`);
 console.log(`styles ${sum(HOUSE_STYLES)}, lands ${sum(HOUSE_LANDS)}, plots ${sum(HOUSE_PLOTS)}`);
-console.log("a comfort at its best, room and all:", Object.fromEntries(comforts));
+console.log("a comfort at its best:", Object.fromEntries(comforts));
 for (const problem of problems) {
     console.log(problem);
 }

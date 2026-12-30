@@ -27,6 +27,9 @@ import {
     countPieces,
     countStored,
     emptyRoom,
+    faceRoom,
+    findFacing,
+    findFreeCell,
     findFurnishProblem,
     findRoomIndex,
     furnishRoom,
@@ -41,9 +44,11 @@ import {
     getPlanComforts,
     getPlanValue,
     getRoomSide,
+    hasDoorwayTo,
     layFeast,
     markFurniture,
     movePiece,
+    moveRoom,
     placeRoom,
     putPiece,
     restAtHouse,
@@ -206,6 +211,57 @@ describe("buying a house", () => {
         expect(getRoomSide(plan(), roomAt(plan(), 3, 3)!, "east")).toBe("wall");
         expect(getCutOffRooms(plan()).map(({ room }) => room.id)).toEqual(["kitchen"]);
     });
+
+    it("turns a room to a doorway, and leaves one that has a way in as it is", () => {
+        const save = rich();
+        const plan = () => getHousePlan(save.house);
+        const room = HOUSE_ROOM_BY_ID.get("kitchen")!;
+        const on = (x: number, y: number, turn: number) => ({ room, x, y, turn, pieces: [] });
+        // The parlour's doorways are west, south and east
+        expect(hasDoorwayTo(plan(), 4, 3)).toBe(true);
+        expect(hasDoorwayTo(plan(), 3, 4)).toBe(false);
+        expect(findFacing(plan(), on(4, 3, 0))).toBe(0);
+        const turned = findFacing(plan(), on(4, 3, 2));
+        expect(turned).not.toBe(2);
+        const kitchen = buyRoom(save, "kitchen", [4, 3], turned);
+        expect(save.house.rooms[kitchen].turn ?? 0).toBe(turned);
+        expect(getCutOffRooms(plan())).toEqual([]);
+        // With no doorway to turn to it stays as it was asked for
+        expect(findFacing(plan(), on(3, 4, 2))).toBe(2);
+        // One that's facing the wrong way already
+        while (getCutOffRooms(plan()).length === 0) {
+            turnRoom(save.house, kitchen);
+        }
+        faceRoom(save.house, kitchen);
+        expect(getCutOffRooms(plan())).toEqual([]);
+    });
+
+    it("moves a room and turns both that changed places to a doorway", () => {
+        const save = rich();
+        const kitchen = buyRoom(save, "kitchen", [4, 3]);
+        const bedroom = buyRoom(save, "bedroom", [2, 3]);
+        faceRoom(save.house, bedroom);
+        expect(moveRoom(save.house, kitchen, 2, 3)).toBe(true);
+        expect(save.house.rooms[bedroom].at).toEqual([4, 3]);
+        expect(getCutOffRooms(getHousePlan(save.house))).toEqual([]);
+        expect(moveRoom(save.house, kitchen, 0, 0)).toBe(false);
+    });
+
+    it("finds an empty square a doorway leads to, while there's one", () => {
+        const save = rich();
+        const plan = () => getHousePlan(save.house);
+        const room = HOUSE_ROOM_BY_ID.get("bedroom")!;
+        const cell = findFreeCell(plan(), room)!;
+        expect(hasDoorwayTo(plan(), ...cell)).toBe(true);
+        expect(roomAt(plan(), ...cell)).toBeUndefined();
+        // Gardens on every square that's left
+        for (let i = 0; i < 7; i++) {
+            const next = findFreeCell(plan(), room);
+            expect(next).toBeDefined();
+            save.house.rooms.push({ id: "garden", at: [...next!] });
+        }
+        expect(findFreeCell(plan(), room)).toBeUndefined();
+    });
 });
 
 describe("furnishing", () => {
@@ -234,10 +290,16 @@ describe("furnishing", () => {
         expect(getCutOffRooms(plan()).map(({ room }) => room.id)).toEqual(["garden"]);
     });
 
-    it("sells a kind once a room it comes with is owned, for any room, and each one by itself", () => {
+    it("sells every kind whatever rooms there are, for any of them, and each one by itself", () => {
         const save = rich();
+        // Nothing's out of reach of a new house but what has to be won first
+        for (const kind of HOUSE_KINDS) {
+            for (const piece of kind.pieces.filter(({ needs }) => !needs)) {
+                const problem = findFurnishProblem(save, 1, [getPieceKey(kind, piece), 0, 0]);
+                expect(["need", "coins"], getPieceKey(kind, piece)).not.toContain(problem);
+            }
+        }
         const throne: PlacedPiece = ["throne.oak", 3, 6, 2];
-        expect(findFurnishProblem(save, 1, throne)).toBe("locked");
         const hall = buyRoom(save, "throne");
         const before = save.coins;
         expect(putPiece(save, 1, throne)).toBe(true);

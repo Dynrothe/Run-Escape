@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import type { GameClient } from "../client/GameClient";
 import type { UiSnapshot } from "../client/GameStore";
 import {
@@ -8,6 +10,7 @@ import {
     HOUSE_FEAST_RUNS,
     HouseBonus,
     HouseFeastDef,
+    HouseKindDef,
     HouseNeed,
     describeHouseNeed,
     getHouseRank,
@@ -16,10 +19,8 @@ import {
     houseFeastName,
     houseKindName,
     houseRankName,
-    houseRoomName,
 } from "../content/house";
 import { getComfortKind, getPieceIconLoc } from "../content/houseFurniture";
-import { HOUSE_ROOM_BY_ID } from "../content/houseRooms";
 import { formatStats } from "../content/stats";
 import {
     HousePlan,
@@ -91,14 +92,19 @@ export function NeedLine({ save, need }: { save: SaveData; need: HouseNeed }): J
     );
 }
 
-// The furniture a comfort comes from, and the first room it's sold with
-export function describeComfortSource(comfort: string): string {
-    const kind = getComfortKind(comfort)!;
-    return t("ui.house.comfort_from", {
-        slot: houseKindName(kind),
-        room: houseRoomName(HOUSE_ROOM_BY_ID.get(kind.rooms[0])!),
-    });
+// The comfort a kind of furniture gives, if it gives one
+export function Gives({ kind }: { kind: HouseKindDef }): JSX.Element | null {
+    const comfort = kind.comfort && HOUSE_COMFORT_BY_ID.get(kind.comfort);
+    return comfort ? (
+        <span className="ui-house-gives">
+            {t("ui.house.gives", { name: houseComfortName(comfort) })}
+        </span>
+    ) : null;
 }
+
+// The furniture a comfort comes from
+export const describeComfortSource = (comfort: string): string =>
+    houseKindName(getComfortKind(comfort)!);
 
 // Its rank and worth, and how far it is to the next
 export function RankProgress({ value }: { value: number }): JSX.Element {
@@ -136,7 +142,7 @@ export function RankProgress({ value }: { value: number }): JSX.Element {
     );
 }
 
-// Your comforts: those the furniture gives, to pick from, then where the rest come from
+// Your comforts: those the furniture gives, to pick from, and the rest of them once they're asked for
 export function ComfortList({
     save,
     client,
@@ -147,15 +153,15 @@ export function ComfortList({
     titleId?: string;
 }): JSX.Element | null {
     const { house } = save;
+    const [all, setAll] = useState(false);
     if (!house) {
         return null;
     }
     const given = new Map(getPlanComforts(getHousePlan(house)).map(({ id, grade }) => [id, grade]));
     const active = getActiveComforts(house).map(({ id }) => id);
     const max = getHouseRank(getHouseValue(house)).comforts;
-    const sorted = [...HOUSE_COMFORTS].sort(
-        (a, b) => Number(given.has(b.id)) - Number(given.has(a.id)),
-    );
+    const others = HOUSE_COMFORTS.filter(({ id }) => !given.has(id));
+    const shown = [...HOUSE_COMFORTS.filter(({ id }) => given.has(id)), ...(all ? others : [])];
     return (
         <section className="ui-house-section">
             <h3 id={titleId} className="ui-house-heading">
@@ -164,9 +170,11 @@ export function ComfortList({
                     {t("ui.house.comforts_in_use", { n: active.length, max })}
                 </span>
             </h3>
-            <p className="ui-house-dim">{t("ui.house.comforts_about")}</p>
+            <p className="ui-house-dim">
+                {t(given.size > 0 ? "ui.house.comforts_about" : "ui.house.comforts_none")}
+            </p>
             <div className="ui-house-cards">
-                {sorted.map((comfort) => {
+                {shown.map((comfort) => {
                     const grade = given.get(comfort.id);
                     const from = getComfortKind(comfort.id)!;
                     const inUse = active.includes(comfort.id);
@@ -217,21 +225,36 @@ export function ComfortList({
                     );
                 })}
             </div>
+            {others.length > 0 && (
+                <button
+                    className="ui-button ui-button-small ui-house-more"
+                    aria-expanded={all}
+                    onClick={(e) => {
+                        setAll(!all);
+                        releaseFocus(e);
+                    }}
+                >
+                    {all
+                        ? t("ui.house.comforts_less")
+                        : tp("ui.house.comforts_more", others.length)}
+                </button>
+            )}
         </section>
     );
 }
 
-// Why a feast can't be laid here, coins aside
-function getFeastBlock(plan: HousePlan, feast: HouseFeastDef): string | undefined {
+// What the house has to have before any feast can be laid in it
+function getMissingForFeasts(plan: HousePlan): string[] {
     const uses = new Set([...getPlanFurniture(plan)].map(({ kind }) => kind.use));
-    if (!uses.has("cook")) {
-        return t("ui.house.feast_needs_stove");
-    }
-    if (!uses.has("feast")) {
-        return t("ui.house.feast_needs_table");
-    }
-    return getFeastGrade(plan) < feast.grade ? t("ui.house.feast_needs_better") : undefined;
+    return [
+        ...(uses.has("cook") ? [] : [t("ui.house.feast_needs_stove")]),
+        ...(uses.has("feast") ? [] : [t("ui.house.feast_needs_table")]),
+    ];
 }
+
+// Why a feast can't be laid here, coins aside
+const getFeastBlock = (plan: HousePlan, feast: HouseFeastDef): string | undefined =>
+    getFeastGrade(plan) < feast.grade ? t("ui.house.feast_needs_better") : undefined;
 
 export function FeastList({
     save,
@@ -247,6 +270,8 @@ export function FeastList({
         return null;
     }
     const plan = getHousePlan(house);
+    // With no stove or no table there are none to pick from, only that to say
+    const missing = getMissingForFeasts(plan);
     const laid = house.feast && HOUSE_FEAST_BY_ID.get(house.feast.id);
     return (
         <section className="ui-house-section">
@@ -271,8 +296,13 @@ export function FeastList({
                     })}
                 </p>
             )}
+            {missing.map((line) => (
+                <p key={line} className="ui-card-short">
+                    {line}
+                </p>
+            ))}
             <div className="ui-house-cards">
-                {HOUSE_FEASTS.map((feast) => {
+                {(missing.length > 0 ? [] : HOUSE_FEASTS).map((feast) => {
                     const block = getFeastBlock(plan, feast);
                     const name = houseFeastName(feast);
                     return (

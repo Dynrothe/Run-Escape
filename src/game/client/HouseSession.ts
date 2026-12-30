@@ -1,8 +1,9 @@
 import type { MapViewer } from "../../mapviewer/MapViewer";
 import type { CustomMapSquare, CustomMapSquares } from "../../rs/map/CustomMapFileLoader";
-import type { HouseUse } from "../content/house";
+import type { HousePlotDef, HouseUse } from "../content/house";
 import { getFurniture } from "../content/houseFurniture";
 import { HOUSE_MAP_X, HOUSE_MAP_Y, HOUSE_SQUARES } from "../content/houseMap";
+import { HOUSE_ROOM_BY_ID } from "../content/houseRooms";
 import {
     HousePlan,
     PiecePlace,
@@ -35,9 +36,24 @@ import { HouseResidents } from "./HouseResidents";
 // A window over the house. build is its owner's, visit a guest's.
 export type HouseWindow = "build" | "visit" | "feast" | "comfort";
 
-// Something being tried before it's paid for: a building style, or the country round the house. A
-// piece of furniture is in the builder's hand meanwhile (HouseBuilder.ts).
-export type HousePreview = { kind: "style"; id: string } | { kind: "land"; id: string };
+// Something being tried before it's paid for: a building style, the country round the house, more
+// land, or a room on an empty cell, with its furniture. A piece of furniture is in the builder's
+// hand meanwhile (HouseBuilder.ts).
+export type HousePreview =
+    | { kind: "style"; id: string }
+    | { kind: "land"; id: string }
+    | { kind: "plot"; id: HousePlotDef["size"] }
+    | { kind: "room"; id: string; x: number; y: number; turn: number };
+
+// A house with what's being tried in it
+export function withPreview(plan: HousePlan, preview: HousePreview | undefined): HousePlan {
+    if (preview?.kind !== "room") {
+        return preview ? { ...plan, [preview.kind]: preview.id } : plan;
+    }
+    const { id, x, y, turn } = preview;
+    const room = HOUSE_ROOM_BY_ID.get(id)!;
+    return { ...plan, rooms: [...plan.rooms, { room, x, y, turn, pieces: room.furnished }] };
+}
 
 // Something in reach that does something
 export type HouseNear = {
@@ -53,7 +69,7 @@ export type HouseNear = {
 export type HouseView = {
     // Someone else's
     shared?: SharedHouse;
-    // As it's drawn, a style or a land being tried
+    // As it's drawn, with what's being tried
     plan: HousePlan;
     window?: HouseWindow;
     preview?: HousePreview;
@@ -104,8 +120,7 @@ export class HouseSession {
     // The house as it's to be drawn
     getPlan(save: SaveData): HousePlan {
         const plan = this.shared?.plan ?? getHousePlan(save.house!);
-        const { preview } = this;
-        return preview ? { ...plan, [preview.kind]: preview.id } : plan;
+        return withPreview(plan, this.preview);
     }
 
     // And as it's to be built: without the piece that's in hand

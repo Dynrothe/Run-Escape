@@ -17,7 +17,6 @@ import {
     HouseComfortId,
     HouseFeastDef,
     HouseGrade,
-    HouseKindDef,
     HouseName,
     HouseNeed,
     HousePlotDef,
@@ -400,9 +399,83 @@ export function canHoldRoom(house: SavedHouse, room: HouseRoomDef): boolean {
     return house.rooms.length < MAX_HOUSE_ROOMS && countRooms(house, room.id) < (room.max ?? 1);
 }
 
+// Whether a doorway of a room beside it leads onto a cell, or a garden does
+export const hasDoorwayTo = (plan: HousePlan, x: number, y: number): boolean =>
+    HOUSE_SIDES.some((side) => {
+        const [dx, dy] = stepOver(side);
+        const beside = roomAt(plan, x + dx, y + dy);
+        return (
+            beside !== undefined &&
+            getRoomDoors(beside.room, beside.turn).includes(oppositeSide(side))
+        );
+    });
+
+// How to turn a room for there to be a way into it: as it is if there's one already, or else the
+// first quarter turn on that has one and cuts the fewest others off. As it is if none has.
+export function findFacing(plan: HousePlan, placed: PlacedRoom): number {
+    const isHere = ({ x, y }: PlacedRoom) => x === placed.x && y === placed.y;
+    let best = placed.turn;
+    let fewest = Infinity;
+    for (let i = 0; i < 4; i++) {
+        const turned = { ...placed, turn: (placed.turn + i) & 3 };
+        const rooms = plan.rooms.some(isHere)
+            ? plan.rooms.map((room) => (isHere(room) ? turned : room))
+            : [...plan.rooms, turned];
+        const cutOff = getCutOffRooms({ ...plan, rooms });
+        if (cutOff.includes(turned)) {
+            continue;
+        }
+        if (i === 0) {
+            return turned.turn;
+        }
+        if (cutOff.length < fewest) {
+            best = turned.turn;
+            fewest = cutOff.length;
+        }
+    }
+    return best;
+}
+
+// Turns a room there's no way into so that there is one, where that can be done
+export function faceRoom(house: SavedHouse, index: number): void {
+    const at = house.rooms[index]?.at;
+    const plan = getHousePlan(house);
+    const placed = at && roomAt(plan, at[0], at[1]);
+    if (placed) {
+        turnRoom(house, index, findFacing(plan, placed) - placed.turn);
+    }
+}
+
+// The empty cell for another room: the nearest to the plot's middle that there'd be a way into it
+// on, or the nearest there is. Undefined with every cell built on.
+export function findFreeCell(
+    plan: HousePlan,
+    room: HouseRoomDef,
+): readonly [x: number, y: number] | undefined {
+    const middle = (HOUSE_CELLS - 1) / 2;
+    const away = ([x, y]: readonly [number, number]) => (x - middle) ** 2 + (y - middle) ** 2;
+    const free = Array.from(
+        { length: HOUSE_CELLS ** 2 },
+        (_, i) => [i % HOUSE_CELLS, Math.floor(i / HOUSE_CELLS)] as const,
+    )
+        .filter(([x, y]) => isOnPlot(plan.plot, x, y) && !roomAt(plan, x, y))
+        .sort((a, b) => away(a) - away(b));
+    const leadsIn = ([x, y]: readonly [number, number]) => {
+        const placed: PlacedRoom = { room, x, y, turn: 0, pieces: [] };
+        const turned = { ...placed, turn: findFacing(plan, placed) };
+        return !getCutOffRooms({ ...plan, rooms: [...plan.rooms, turned] }).includes(turned);
+    };
+    return free.find(leadsIn) ?? free[0];
+}
+
 // Buys a room, onto a cell if one's given and it's free, or else put away. Its place in the
 // house's rooms, or -1 if it can't be.
-export function buyRoom(save: SaveData, id: string, at?: readonly [number, number]): number {
+export function buyRoom(
+    save: SaveData,
+    id: string,
+    at?: readonly [number, number],
+    turn = 0,
+): number {
     const house = save.house;
     const room = HOUSE_ROOM_BY_ID.get(id);
     if (
@@ -415,7 +488,7 @@ export function buyRoom(save: SaveData, id: string, at?: readonly [number, numbe
         return -1;
     }
     const free = at && isOnPlot(house.plot, at[0], at[1]) && !getRoomIndexAt(house, at[0], at[1]);
-    house.rooms.push(free ? { id, at: [at[0], at[1]] } : { id });
+    house.rooms.push(free ? { id, at: [at[0], at[1]], ...(turn && { turn }) } : { id });
     return house.rooms.length - 1;
 }
 
@@ -455,6 +528,21 @@ export function placeRoom(house: SavedHouse, index: number, x: number, y: number
         }
     }
     room.at = [x, y];
+    return true;
+}
+
+// Puts a room on a cell as placeRoom does, and turns it, and the one it changes places with, if
+// there'd be no way in as they were
+export function moveRoom(house: SavedHouse, index: number, x: number, y: number): boolean {
+    const from = house.rooms[index]?.at;
+    if (!placeRoom(house, index, x, y)) {
+        return false;
+    }
+    faceRoom(house, index);
+    const other = from && findRoomIndex(house, from[0], from[1]);
+    if (other !== undefined) {
+        faceRoom(house, other);
+    }
     return true;
 }
 
@@ -498,11 +586,6 @@ export function turnRoom(house: SavedHouse, index: number, turns = 1): boolean {
 
 // ---- Furnishing ----
 
-// Whether a kind's sold yet: once any room it comes with is owned
-export function hasKind(house: SavedHouse, kind: HouseKindDef): boolean {
-    return house.rooms.some(({ id }) => kind.rooms.includes(id));
-}
-
 export function countStored(house: SavedHouse, key: string): number {
     return house.stored?.[key] ?? 0;
 }
@@ -541,7 +624,7 @@ export function canHoldPieces(
 }
 
 // Why a piece can't be put somewhere: where it is (housePlacing.ts), or what it takes to have it
-export type FurnishProblem = PlacingProblem | "house" | "locked" | "need" | "coins";
+export type FurnishProblem = PlacingProblem | "house" | "need" | "coins";
 
 // A room's furniture with a piece put in, or moved: at is the one it's instead of
 function withPiece(room: SavedRoom, piece: PlacedPiece, at?: number): PlacedPiece[] {
@@ -582,9 +665,6 @@ export function findFurnishProblem(
     }
     const old = at === undefined ? undefined : saved.pieces?.[at];
     const isOwned = old?.[0] === piece[0] || countStored(house, piece[0]) > 0;
-    if (!isOwned && !hasKind(house, furniture.kind)) {
-        return "locked";
-    }
     if (!isOwned && !meetsHouseNeed(save, furniture.piece.needs)) {
         return "need";
     }

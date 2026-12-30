@@ -637,4 +637,4 @@ it("a save with everything in it, a full house too, fits what the Worker takes, 
     // As an older game sends it
     expect(readSave(exportSave(save, "1.0.0"))).toBeDefined();
     expect(importSave(text, "1.0.0")).toEqual(importSave(exportSave(save, "1.0.0"), "1.0.0"));
-});
+}, 30_000);

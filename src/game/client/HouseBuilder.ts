@@ -277,6 +277,16 @@ export class HouseBuilder {
         return true;
     }
 
+    // Takes a piece straight from where it stands, for the mouse to drag
+    grab(at: PiecePlace): boolean {
+        this.picked = at;
+        if (!this.takePicked()) {
+            return false;
+        }
+        this.byPointer = true;
+        return true;
+    }
+
     private hold(hand: HouseHand): void {
         this.hand = hand;
         this.byPointer = false;
@@ -507,6 +517,10 @@ export class HouseBuilder {
         }
         const { from } = hand;
         const { room, saved } = fit;
+        if (from?.room === room && String(this.getHeldPiece()) === String(saved)) {
+            // Back where it was, which is nothing to undo
+            return this.drop();
+        }
         const put = (save: SaveData) =>
             from ? movePiece(save, from, room, saved) : putPiece(save, room, saved);
         this.placed.push(...toWorld(getRoomLocs([fit.piece]), fit.corner));
@@ -580,7 +594,7 @@ export class HouseBuilder {
     // Picks what's at a spot on screen, cast onto the ground and onto what's over it. What's picked
     // already is taken in hand.
     pickAt(cast: (height: number) => { x: number; y: number } | undefined): boolean {
-        const found = this.findAt(cast);
+        const found = this.findPiece(cast);
         const { picked } = this;
         if (found && found.room === picked?.room && found.piece === picked.piece) {
             return this.takePicked();
@@ -589,7 +603,7 @@ export class HouseBuilder {
         return found !== undefined;
     }
 
-    private findAt(
+    findPiece(
         cast: (height: number) => { x: number; y: number } | undefined,
     ): PiecePlace | undefined {
         for (const standing of [true, false]) {

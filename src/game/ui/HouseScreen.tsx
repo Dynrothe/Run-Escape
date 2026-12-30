@@ -14,15 +14,15 @@ import { t } from "../i18n";
 import { Coins } from "./Coins";
 import "./House.css";
 import { CoinsShort, ComfortList, FeastList, HouseToasts, RankProgress } from "./HouseParts";
-import { HouseVisit } from "./HouseVisit";
+import { HouseShare, HouseVisit } from "./HouseVisit";
 import { TabBar } from "./TabBar";
 import { useMenuKeys } from "./menuKeys";
 
 // The House screen, from the title or a co-op room's Menu: buying the deed, what the house does for
-// your runs, the way into it, and other players' houses to visit
+// your runs, the way into it, other players' houses to visit, and yours for them to
 
 type Props = { ui: UiSnapshot; client: GameClient };
-type Tab = "home" | "visit";
+type Tab = "home" | "visit" | "share";
 
 function rollName(): HouseName {
     const roll = (names: readonly string[]) => Math.floor(Math.random() * names.length);
@@ -48,6 +48,9 @@ export function HouseScreen({ ui, client }: Props): JSX.Element {
                     tabs={[
                         { id: "home", name: t("ui.house.tab_home") },
                         { id: "visit", name: t("ui.house.tab_visit") },
+                        ...(save.house
+                            ? [{ id: "share" as const, name: t("ui.house.tab_share") }]
+                            : []),
                     ]}
                     open={tab}
                     onOpen={open}
@@ -62,6 +65,8 @@ export function HouseScreen({ ui, client }: Props): JSX.Element {
                 >
                     {tab === "visit" ? (
                         <HouseVisit ui={ui} client={client} />
+                    ) : tab === "share" && save.house ? (
+                        <HouseShare ui={ui} client={client} />
                     ) : save.house ? (
                         <>
                             <div className="ui-house-front">

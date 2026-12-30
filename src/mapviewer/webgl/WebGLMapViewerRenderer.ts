@@ -893,6 +893,9 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
         }
 
         const frameCount = this.stats.frameCount;
+        // One that takes a loaded square's place (MapManager.reloadMap) doesn't fade in from black
+        // again: a house would go dark at every piece put down in it
+        const timeLoaded = this.mapManager.getMap(mapX, mapY)?.timeLoaded ?? time;
         const square = WebGLMapSquare.load(
             this.mapViewer,
             this.app,
@@ -903,7 +906,7 @@ export class WebGLMapViewerRenderer extends MapViewerRenderer<WebGLMapSquare> {
             textureMaterials,
             sceneUniformBuffer,
             mapData,
-            time,
+            timeLoaded,
             frameCount,
             this.lightMap,
         );
