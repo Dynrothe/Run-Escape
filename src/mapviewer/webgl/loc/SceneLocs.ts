@@ -10,7 +10,7 @@ import { INVALID_HSL_COLOR } from "../../../rs/util/ColorUtil";
 import { InteractType } from "../../webgl/InteractType";
 import { ContourGroundType, SceneModel } from "../buffer/SceneBuffer";
 import { SceneLocEntity } from "./SceneLocEntity";
-import { isRoofLoc, isTileDrawn } from "./UpperLevels";
+import { isOverheadLoc, isRoofLoc, isTileDrawn } from "./UpperLevels";
 
 export type SceneLocs = {
     locs: SceneModel[];
@@ -183,8 +183,12 @@ export function getSceneLocs(
                     continue;
                 }
 
+                const overhead = tile.minLevel > maxLevel;
+                const firstLoc = locs.length;
+                const firstLocEntity = locEntities.length;
+
                 const isHidden = (loc: SceneLoc) =>
-                    (tile.minLevel > maxLevel && isRoofLoc(loc)) ||
+                    (overhead && isRoofLoc(loc)) ||
                     leftOut?.(getIdFromTag(loc.tag), tileX, tileY) === true;
 
                 if (tile.floorDecoration && !isHidden(tile.floorDecoration)) {
@@ -373,6 +377,13 @@ export function getSceneLocs(
                             ),
                         );
                     }
+                }
+
+                for (let i = firstLoc; i < locs.length; i++) {
+                    locs[i].overhead = overhead || isOverheadLoc(locs[i].interactId);
+                }
+                for (let i = firstLocEntity; i < locEntities.length; i++) {
+                    locEntities[i].overhead = overhead;
                 }
             }
         }

@@ -315,6 +315,9 @@ export class WebGLMapSquare {
             mapData.cullBoxes,
             mapData.drawRangeBoxes,
             mapData.drawRangeAlphaBoxes,
+
+            mapData.overheadBoxes,
+            mapData.overheadFloors,
         );
     }
 
@@ -378,6 +381,10 @@ export class WebGLMapSquare {
         readonly cullBoxes?: Float32Array,
         readonly drawRangeBoxes?: Uint16Array,
         readonly drawRangeAlphaBoxes?: Uint16Array,
+
+        // Set when it draws floors over its own (SdMapData)
+        readonly overheadBoxes?: Uint8Array,
+        readonly overheadFloors?: Int16Array,
     ) {
         this.id = getMapSquareId(mapX, mapY);
         this.npcDataTextureOffsets = new Array(NPC_DATA_TEXTURE_BUFFER_SIZE).fill(-1);
@@ -401,14 +408,17 @@ export class WebGLMapSquare {
         }
     }
 
-    updateBoxVisibility(frustum: Frustum): void {
+    // hideOverhead leaves out what's on the floors above
+    updateBoxVisibility(frustum: Frustum, hideOverhead: boolean): void {
         const boxes = this.cullBoxes;
         if (!boxes) {
             return;
         }
         const visible = this.boxVisible;
+        const hidden = hideOverhead ? this.overheadBoxes : undefined;
         for (let i = 0; i < visible.length; i++) {
-            visible[i] = frustum.intersectsBoxAt(boxes, i * FLOATS_PER_BOX) ? 1 : 0;
+            visible[i] =
+                hidden?.[i] !== 1 && frustum.intersectsBoxAt(boxes, i * FLOATS_PER_BOX) ? 1 : 0;
         }
     }
 

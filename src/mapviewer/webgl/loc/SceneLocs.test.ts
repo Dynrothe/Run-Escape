@@ -18,8 +18,8 @@ const locTypes = {
     load: () => ({ isInteractive: 0, clipType: 0, obstructsGround: false, contourGroundType: 0 }),
 } as unknown as LocTypeLoader;
 
-function placeLoc(scene: Scene, x: number, y: number, id: number): void {
-    const tile = (scene.tiles[0][x][y] ??= new SceneTile(0, x, y));
+function placeLoc(scene: Scene, x: number, y: number, id: number, level = 0): void {
+    const tile = (scene.tiles[level][x][y] ??= new SceneTile(level, x, y));
     const tag = calculateEntityTag(x, y, EntityType.LOC, true, id);
     tile.locs.push(
         new Loc(
@@ -65,6 +65,26 @@ describe("getSceneLocs", () => {
         expect(drawn([3218, 3217, BUSH])).toEqual(all.filter((loc) => loc !== `${BUSH}@18`));
         // Another id on its tile, or its id on another tile, isn't it
         expect(drawn([3218, 3217, BUSH + 1, 3220, 3217, BUSH])).toEqual(all);
+    });
+
+    test("marks what's overhead, and only that", () => {
+        const size = Scene.MAP_SQUARE_SIZE + BORDER * 2;
+        const scene = new Scene(2, size, size);
+        placeLoc(scene, 20, 20, BUSH);
+        placeLoc(scene, 20, 20, STATUE, 1);
+        // The ground's flagged to show the floors over it
+        scene.tileRenderFlags[0][20][20] = 0x2;
+        // A level up, but the ground floor's own
+        placeLoc(scene, 30, 30, BUSH + 1, 1);
+        scene.tileRenderFlags[1][30][30] = 0x8;
+        scene.setTileMinLevels();
+        const { locs } = getSceneLocs(locTypes, scene, BORDER, 0, 0);
+        const overhead = locs.map((loc) => [loc.interactId, loc.overhead === true]);
+        expect(overhead).toEqual([
+            [BUSH, false],
+            [STATUE, true],
+            [BUSH + 1, false],
+        ]);
     });
 
     test("leaves out nothing without hidden locs", () => {

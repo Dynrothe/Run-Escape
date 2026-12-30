@@ -2733,6 +2733,20 @@ turns it on; those squares have no LOD or interact draws, which the viewer needs
 doesn't. The boxes follow what `main.vert.glsl` does to a vertex (`CullGrid.addInstance`), so a change
 to where the shader puts things needs one there too. `render-stats.ts --cull=8` checks it.
 
+A map draws its own plane, and roofs are never in it. Some ground is flagged to show the floors over
+it too, which on the game's maps is mostly Prifddinas's walkways and their towers
+(`UpperLevels.ts`). Those are baked as overhead (`ModelInfo.overhead`), in boxes of their own, and
+as RuneScape hides the roof you're under, the frame leaves all of them out while one's in the way:
+`GameWebGLRenderer.updateOverhead` follows a line from the hero to the camera, through where each
+square says its floors are (`SdMapData.overheadFloors`, from `OverheadFloors.ts`). It goes by the
+line rather than the tile the hero's on, since the camera looks from the south and a walkway hides
+who's a little north of it. They go a little before the hero's under one and come back further out,
+so an edge doesn't flicker. All go together, as Prifddinas's are one structure. The crowns of its giant
+trees are on the ground floor in the cache but as high as the camera, so they're listed as overhead
+by id (`isOverheadLoc`), and count from their bottom to their top. Settings' Always hide roofs
+(`DisplaySettings.hideRoofs`, off by default) leaves all of it out all the time. It's only what's
+drawn: nothing in `Sim` knows of it.
+
 Actors are culled as spheres in `ActorRenderer.draw`, by `ActorModel.reach`: the furthest any vertex
 gets from the model's origin in any frame of any animation, so bosses' big swings count. Without
 `WEBGL_multi_draw` (Safari, Firefox) every draw is a real draw call, so `InstanceList.sortByFrame`

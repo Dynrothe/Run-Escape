@@ -31,6 +31,18 @@ the version in the corner).
 - Burnt Varrock's walls and scenery no longer hang just above the ground, and the Chambers of
   Xeric's tightrope is under your feet, not across your ankles.
 
+## 0.44.1 - 2026-12-28
+
+### Added
+
+- Always hide roofs, in Settings and the pause menu: what's overhead is never drawn, not only
+  while you're under it.
+
+### Fixed
+
+- Prifddinas's walkways, towers and giant trees no longer hide you and the monsters round you: as
+  in RuneScape, they go while you're under them, and come back once you're clear.
+
 ## 0.44.0 - 2026-12-22
 
 ### Added

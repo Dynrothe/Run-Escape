@@ -1033,6 +1033,22 @@ describe("the screen filters and sprite mode", () => {
         vi.unstubAllGlobals();
     });
 
+    test("hide roofs only while you're under them, unless they're saved as always hidden", () => {
+        const stored = new Map<string, string>();
+        vi.stubGlobal("window", {
+            localStorage: {
+                getItem: (key: string) => stored.get(key) ?? null,
+                setItem: (key: string, value: string) => stored.set(key, value),
+            },
+        });
+        expect(loadDisplaySettings().hideRoofs).toBe(false);
+        const { client, store } = createClient(createSim(), false);
+        client.toggleHideRoofs();
+        expect(store.getSnapshot().display.hideRoofs).toBe(true);
+        expect(loadDisplaySettings().hideRoofs).toBe(true);
+        vi.unstubAllGlobals();
+    });
+
     test("changed, reach the renderer from the next frame", () => {
         vi.stubGlobal("window", { localStorage: { setItem() {} } });
         const sim = createSim();

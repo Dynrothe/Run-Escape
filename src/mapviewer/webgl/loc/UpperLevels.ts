@@ -28,6 +28,16 @@ export function isRoofLoc(loc: SceneLoc): boolean {
     return PRIFDDINAS_ROOF_LOCS.some(([first, last]) => id >= first && id <= last);
 }
 
+// The crowns of Prifddinas's giant trees and of the crystal tree in its middle. The cache has them
+// on the ground floor, for all that they start 6 to 8 tiles up and reach as high as the camera,
+// where one fills the screen.
+const PRIFDDINAS_CROWN_LOCS = new Set([36375, 36389]);
+
+// Whether scenery's as good as on a floor above, wherever the cache has it
+export function isOverheadLoc(id: number): boolean {
+    return PRIFDDINAS_CROWN_LOCS.has(id);
+}
+
 // Whether a walkway runs over the tile or right beside it, two levels or more
 // above plane: its railings stand on the tile next to its floor, and a roof sits
 // straight on its building, one level up. Some maps have floor decorations with

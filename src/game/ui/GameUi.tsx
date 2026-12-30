@@ -637,6 +637,19 @@ function PickupTimerSetting({ ui, client }: ScreenProps): JSX.Element {
     );
 }
 
+// What's overhead is hidden while you're under it either way (GameWebGLRenderer.updateOverhead)
+function HideRoofsSetting({ ui, client }: ScreenProps): JSX.Element {
+    return (
+        <Setting name={t("settings.hide_roofs.name")} text={t("settings.hide_roofs.desc")}>
+            <Toggle
+                on={ui.display.hideRoofs}
+                label={t("settings.hide_roofs.name")}
+                onToggle={() => client.toggleHideRoofs()}
+            />
+        </Setting>
+    );
+}
+
 // The Scabaras room's puzzle helper: on at Entry, and at any raid level once the room's been
 // beaten (SaveData.scabarasBeaten). The toggle's always there, so it can be turned off at Entry too.
 function PuzzleHelperSetting({ ui, client }: ScreenProps): JSX.Element {
@@ -1061,6 +1074,7 @@ export function SettingsPanel({
                         </Setting>
                         <GearPanelSetting ui={ui} client={client} />
                         <PickupTimerSetting ui={ui} client={client} />
+                        <HideRoofsSetting ui={ui} client={client} />
                         <FrameRateSetting ui={ui} client={client} />
                         <ScreenFilterSetting
                             filters={ui.display.screenFilters}
@@ -5889,6 +5903,7 @@ function PauseSettings({ ui, client }: ScreenProps): JSX.Element {
                     <LanguageSetting />
                     <GearPanelSetting ui={ui} client={client} />
                     <PickupTimerSetting ui={ui} client={client} />
+                    <HideRoofsSetting ui={ui} client={client} />
                     <FrameRateSetting ui={ui} client={client} />
                     <ScreenFilterSetting
                         filters={ui.display.screenFilters}

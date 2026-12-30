@@ -55,6 +55,22 @@ describe("CullGrid", () => {
         expect(maxX).toBeGreaterThanOrEqual(1000 / 128);
     });
 
+    test("what's overhead has boxes of its own, so it can be hidden without the rest", () => {
+        const grid = new CullGrid(8, makeScene(0, 0, 0), BORDER);
+        const ground = grid.cellBox(0, 0);
+        expect(grid.getOverheadBoxes()).toBeUndefined();
+        const above = grid.cellBox(0, 0, true);
+        expect(above).not.toBe(ground);
+        expect(grid.cellBox(100, 100, true)).toBe(above);
+        const at = { ...instanceAt(64, 64, ContourGroundType.NONE), overhead: true };
+        expect(grid.addInstance(at, getModelBounds(SMALL_MODEL))).toBe(above);
+        // Wider than a cell, so a box to itself, which is overhead too
+        const wide = getModelBounds({ ...SMALL_MODEL, verticesX: [-1000, 1000] });
+        const own = grid.addInstance(at, wide);
+        expect(own).not.toBe(above);
+        expect(Array.from(grid.getOverheadBoxes()!)).toEqual([0, 1, 1]);
+    });
+
     test("points outside the square go to the nearest cell", () => {
         const grid = new CullGrid(8, makeScene(0, 0, 0), BORDER);
         expect(grid.cellBox(-500, -500)).toBe(grid.cellBox(0, 0));
